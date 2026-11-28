@@ -2,21 +2,22 @@ title: S.O.K
 description: Developer documentation for S.O.K (Storage Organisation Kit), the desktop app that organizes movies, TV shows, music, books and games.
 logo: docs/assets/logo.svg
 accent: "#FB6048"
-# Colors of the S.O.K app (src/sok/ui/theme.py): the macOS light theme and the
-# dark theme.
+# Colors of the S.O.K app (src/sok/ui/tokens.py, the art direction of 1.6):
+# the light theme and the dark theme. The borders are the hairline color
+# ("line") laid over the background.
 theme:
   light:
-    background: "#FFFFFF"
-    surface: "#F5F5F7"
-    text: "#1D1D1F"
-    mutedText: "#6E6E73"
-    border: "#E3E3E8"
+    background: "#F4F3EF"
+    surface: "#FFFFFF"
+    text: "#1B1B19"
+    mutedText: "#5D5C57"
+    border: "#E3E2DE"
   dark:
-    background: "#121212"
-    surface: "#1E1E1E"
-    text: "#F5F5F7"
-    mutedText: "#B3B3B3"
-    border: "#333333"
+    background: "#080808"
+    surface: "#121211"
+    text: "#F3F2EF"
+    mutedText: "#A9A7A1"
+    border: "#191919"
 site: https://sokteam.github.io
 social:
   github: https://github.com/SOKTeam/S.O.K

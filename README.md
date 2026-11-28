@@ -88,8 +88,8 @@ or a home server.
 
 Transform a messy folder of episodes into a media-server-ready series.
 
-- **Smart detection**: guesses the series from the file names and reads the
-  season and episode numbers (`S01E02`, `1x02`).
+- **Smart detection**: groups the episodes by series, several series at
+  once, and reads the season and episode numbers (`S01E02`, `1x02`).
 - **Clean structure**: `breaking.bad.s01e01.720p.mkv` ➔
   `Breaking Bad/Season 1/Breaking Bad S01E01 Pilot.mkv`.
 - **Sources**: TMDB and TVDB.
@@ -145,7 +145,8 @@ For ROM and ISO collectors.
 - **Move, hard link or copy**: a hard link leaves the original in place, so
   torrents keep seeding, without using more space.
 - **Subtitles follow their video**: `Movie.fr.srt` becomes
-  `Dune (2021).fr.srt` next to its movie.
+  `Dune (2021).fr.srt` next to its movie. A subtitle without a language
+  gets the one of its text, and those of a `Subs` folder follow too.
 - **Your naming rules**: change the name of every type in the settings, and
   describe how your own files are named so S.O.K reads them right.
 - **Posters and covers** (optional): saved where Plex, Jellyfin and Kodi look
@@ -190,7 +191,13 @@ The same engine, in a Docker image with a web interface, for a NAS or a home
 server: point it at your download folders, review the proposed names in a
 table, and rename everything at once or row by row. It uses **hard links** by
 default, so torrents keep seeding. The interface looks like the app, with its
-light, orange and dark themes.
+light and dark themes, and works on phones too.
+
+A new season goes into the folder the series already has in your library,
+even when it is named differently. In copy or move mode, it can also convert
+the videos to MKV without losing quality, fill in the languages of their
+audio and subtitle tracks, and write their title, year and poster into them.
+Before anything moves, it checks that the disks keep enough free room.
 
 Turn on the **automatic sorting** and it does it alone: every few minutes it
 looks at your download folders, waits for each download to finish, and
@@ -291,34 +298,25 @@ database, translations and building the Windows, macOS and Linux packages.
 
 **✅ Available**
 
-- Movies, TV shows, music, books and games
-- Windows, macOS (Apple Silicon) and Linux (AppImage) apps
-- Built-in updates
-- Automatic detection of the media type
-- A more reliable "Ready" status: the title and year must match
-- History of renamed files, with undo
-- Move, hard link or copy; subtitles follow their video
-- **S.O.K Server**: a Docker image with a web interface in the look of the
-  app (light, orange and dark themes), hard links by default, several
-  destination folders per media type, files already processed left out
-- S.O.K Server sorts new files automatically once downloaded, then notifies
-  Discord, Jellyfin, Plex, a webhook or a script
+- Movies, TV shows, music, books and games, recognized automatically
+- Apps for Windows, macOS (Apple Silicon) and Linux, with built-in updates
+- A reliable "Ready" status and a history with undo; move, hard link or copy,
+  and subtitles follow their video
+- **S.O.K Server**: a Docker image with a web interface that sorts new files
+  on its own and tells Discord, Jellyfin, Plex, a webhook or a script
 - A live demo of S.O.K Server on the website
+- Subtitles: their language read from their text, and those of a `Subs`
+  folder renamed with their video
+- S.O.K Server: new seasons join the series already in your library; videos
+  converted to MKV, with their track languages and their information written
+  in
 
 **➡️ Next**
 
-- S.O.K Server: a new season joins the series already in your library, even
-  when its folder is named differently
-- S.O.K Server: check and fix the language of the audio tracks and subtitles
-  of a video
-- Subtitles: the language of a subtitle file found from its text, and the
-  subtitles of a `Subs` folder renamed with their video
-- S.O.K Server: convert videos to MKV, without losing quality
-- S.O.K Server: write the title, year, poster and more into the video files
+- S.O.K Server: fetch downloads from a seedbox over SFTP
 
 **🔭 Later**
 
-- S.O.K Server: fetch downloads from a seedbox over SFTP
 - A mobile app for S.O.K Server
 
 ---
