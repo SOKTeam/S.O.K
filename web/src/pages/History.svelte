@@ -22,6 +22,7 @@
   } from "../lib/history";
   import { sectionsOf, type Section } from "../lib/historyGroups";
   import { i18n, t, tn } from "../lib/i18n.svelte";
+  import { languageNames } from "../lib/format";
   import { setLight } from "../lib/light.svelte";
   import { decoded, follow, hold, href, router } from "../lib/router.svelte";
   import { bigPosterUrl, posterUrl } from "../lib/rows";
@@ -312,9 +313,34 @@
           { label: t("web_from", "From"), value: fromOf(open) },
           { label: t("web_to", "To"), value: toOf(open) },
           { label: t("web_transfer", "Transfer"), value: transferOf(open) },
+          ...languageFacts(open),
         ]
       : [],
   );
+
+  /** The track languages a rename wrote, and the videos it could not. */
+  function languageFacts(op: Operation): Fact[] {
+    const written = op.files.flatMap((file) => [
+      ...(file.languages?.audio ?? []),
+      ...(file.languages?.subtitles ?? []),
+    ]);
+    const failed = op.files.filter((file) => file.languages_error).length;
+    const list: Fact[] = [];
+    if (written.length) {
+      list.push({
+        label: t("web_fact_languages_written", "Track languages"),
+        value: languageNames(written, i18n.language),
+      });
+    }
+    if (failed) {
+      list.push({
+        label: t("web_fact_languages_not_written", "Languages not written"),
+        value: tn("web_videos", failed, "{n} video", "{n} videos"),
+        tone: "caution",
+      });
+    }
+    return list;
+  }
 
   // The files of the scene: the first ones, each with its subtitles.
   const FILES_SHOWN = 4;

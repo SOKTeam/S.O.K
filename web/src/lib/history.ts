@@ -9,6 +9,9 @@ export interface HistoryFile {
   mode: "move" | "link" | "copy";
   /** Converted to MKV on the way. */
   converted?: boolean;
+  /** The track languages written into it, per kind, and why not, if so. */
+  languages?: { audio?: string[]; subtitles?: string[] } | null;
+  languages_error?: string | null;
   undone: boolean;
   /** The new path of the video a subtitle goes with. */
   follows: string | null;

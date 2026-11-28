@@ -24,6 +24,11 @@ either (not_enough_space). A video converted to MKV (convert_to_mkv, copy
 or move mode) is a new file: it needs its size even on the same disk. The
 files renamed leave the table; a file that fails (a conversion too), or is
 skipped as a duplicate, stays on its row with why.
+
+In copy or move mode, the MKV videos renamed get the languages the user
+gave their tracks without one, and with fill_track_languages those S.O.K is
+sure of (track_languages.py); the history notes them. A video whose languages
+cannot be written stays renamed, with a warning.
 """
 
 import asyncio
@@ -38,10 +43,11 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sok.config.config_manager import ConfigManager
 from sok.core.batch import STATUS_READY
-from sok.core.history import COPY, LINK, MOVE, content_kind, record
+from sok.core.history import COPY, LINK, MOVE, Journal, content_kind, record
 from sok.file_operations.artwork import save_artwork
 from sok.file_operations.base_operations import can_hard_link
-from sok.file_operations.remux import convertible
+from sok.file_operations.remux import MKV, convertible
+from sok.file_operations.track_languages import TrackLanguageError, fill_languages
 from sok.server.db import Database
 from sok.server.events import EventBus
 from sok.server.history import History
@@ -56,6 +62,13 @@ from sok.server.settings import (
     SERVER_SETTINGS,
     Settings,
 )
+from sok.server.tracks import (
+    VIDEO_TYPES,
+    choices_for,
+    original_of,
+    selected_candidate,
+    titles_of,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,9 +82,6 @@ INTERRUPTED = "interrupted"
 NOT_ENOUGH_SPACE = "not_enough_space"
 # Decimal, as the disks of the interface count.
 GB = 1000**3
-
-# The tabs whose files can be converted to MKV.
-VIDEO_TYPES = ("movies", "tv")
 
 # Why a file stayed on its row (rows.errors).
 ALREADY_EXISTS = "already_exists"
@@ -202,7 +212,8 @@ class Renamer:
         with self._db.transaction() as conn:
             rows = conn.execute(
                 "SELECT * FROM rows WHERE media_type = ? AND status = ?"
-                " AND selected IS NOT NULL AND folder_pending = 0 ORDER BY id",
+                " AND selected IS NOT NULL AND folder_pending = 0"
+                " AND language_pending = 0 ORDER BY id",
                 (media_type, STATUS_READY),
             ).fetchall()
         if row_ids is not None:
@@ -240,6 +251,14 @@ class Renamer:
     def _to_mkv(self) -> bool:
         """Whether the videos are converted to MKV (never with hard links)."""
         return self._settings is not None and self._settings.to_mkv()
+
+    def _writes_tracks(self) -> bool:
+        """Whether the renames may write track languages (not hard links)."""
+        return self._settings is not None and self._settings.writes_tracks()
+
+    def _fill(self) -> bool:
+        """Whether the renames write the missing track languages."""
+        return self._settings is not None and self._settings.fill_languages()
 
     def _margin(self) -> int:
         """The bytes a rename leaves free on each disk."""
@@ -334,6 +353,8 @@ class Renamer:
                     "media_type": media_type,
                     "auto": bool(auto),
                     "renamed": len(result["moved"]),
+                    # Videos renamed whose track languages were not written.
+                    "languages_failed": len(result.get("warnings", [])),
                     "files": [
                         {"from": str(m["from"]), "to": str(m["to"])}
                         for m in result["moved"]
@@ -370,6 +391,14 @@ class Renamer:
         ops = self._searcher.batch_ops(media_type)
         # Only the videos can be converted to MKV.
         options = {"to_mkv": self._to_mkv()} if media_type in VIDEO_TYPES else {}
+        # The languages of the tracks: never with hard links; the guesses with
+        # fill_track_languages, the user's choices always.
+        write = media_type in VIDEO_TYPES and self._writes_tracks()
+        auto = self._fill()
+        row_of = {str(f): row for row, _, _, files in plans for f in files}
+        # Read before the files move: a choice holds for an unchanged file.
+        picked = {path: choices_for(row, path) for path, row in row_of.items()}
+        warnings: List[Dict[str, str]] = []
         with record(content_kind(first), store=self._history) as journal:
             for destination, mappings in mappings_by_dest.items():
                 start = len(reports)
@@ -388,6 +417,10 @@ class Renamer:
                         batch, destination, progress_callback=progress, **options
                     )
                     _spread_errors(report, [f for f, _ in batch])
+                    if write:
+                        warnings += _fill_languages(
+                            report, row_of, picked, auto, journal
+                        )
                     reports.append(report)
                     done_before += len(batch)
                 moved = [m for r in reports[start:] for m in r.get("moved", [])]
@@ -398,6 +431,9 @@ class Renamer:
             "subtitles": [s for r in reports for s in r.get("subtitles", [])],
             "skipped": [s for r in reports for s in r.get("skipped", [])],
             "errors": [e for r in reports for e in r.get("errors", [])],
+            # The files renamed whose track languages could not be written.
+            "warnings": warnings,
+            "languages": sum(1 for move in journal.moves if move.languages),
             "operation": journal.operation_id,
         }
 
@@ -466,6 +502,9 @@ class Renamer:
                 "subtitles": len(result["subtitles"]),
                 "skipped": result["skipped"],
                 "errors": result["errors"],
+                "warnings": result.get("warnings", []),
+                # The videos whose track languages were written.
+                "languages": result.get("languages", 0),
                 "operation": result["operation"],
                 # The posters of the rows renamed, for the history.
                 "covers": result.get("covers", []),
@@ -534,6 +573,55 @@ def _series_organizer(ops: Any, item: Any) -> Any:
         )
 
     return organize
+
+
+def _fill_languages(
+    report: Dict[str, Any],
+    row_of: Dict[str, Any],
+    picked: Dict[str, Dict[Tuple[str, int], str]],
+    auto: bool,
+    journal: Journal,
+) -> List[Dict[str, str]]:
+    """Write the missing track languages into the MKV videos a batch renamed,
+    and note them in the history: the user's choices (picked, by source),
+    and with auto (fill_track_languages) what S.O.K is sure of.
+
+    A video whose languages cannot be written stays renamed: its warning is
+    returned, {"file", "warning"}, and kept in the history.
+    """
+    warnings = []
+    moves = {move.target: move for move in journal.moves}
+    for moved in report.get("moved", []):
+        target = str(moved["to"])
+        if not target.lower().endswith(MKV):
+            continue
+        source = str(moved["from"])
+        choices = picked.get(source) or {}
+        if not auto and not choices:
+            continue
+        row = row_of.get(source)
+        candidate = selected_candidate(row) if row is not None else None
+        move = moves.get(target)
+        try:
+            written = fill_languages(
+                target,
+                titles_of(candidate),
+                original_of(candidate),
+                release_name=Path(moved["from"]).name,
+                choices=choices,
+                auto=auto,
+            )
+        except Exception as exc:  # noqa: BLE001 - the video is renamed already
+            if not isinstance(exc, TrackLanguageError):
+                logger.exception("Track languages of %s", target, exc_info=exc)
+            logger.warning("%s: %s", target, exc)
+            warnings.append({"file": str(moved["from"]), "warning": str(exc)})
+            if move is not None:
+                move.languages_error = str(exc)
+            continue
+        if written and move is not None:
+            move.languages = written
+    return warnings
 
 
 def _spread_errors(report: Dict[str, Any], files: List[Path]) -> None:

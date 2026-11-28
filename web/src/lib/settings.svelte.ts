@@ -38,6 +38,10 @@ export interface SettingsData {
   notifications: Notifications;
   /** Whether mkvmerge is installed, for the convert_to_mkv setting. */
   mkvmerge: boolean;
+  /** Whether mkvpropedit is installed, for the fill_track_languages setting. */
+  mkvpropedit: boolean;
+  /** The languages a track can be given by hand (codes). */
+  track_languages?: string[];
   /** The version of the server, and the folder of its database. */
   about: { version: string; data: string };
 }

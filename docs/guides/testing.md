@@ -40,7 +40,11 @@ no test ever writes to yours. Take it as an argument to read what a rename
 recorded. `fake_mkvmerge` answers for `mkvmerge` (`FakeMkvmerge`: the MKV is a
 copy of the original), so the conversion to MKV is tested without
 MKVToolNix; set its `fail`, `tracks` or `duration` to make a conversion
-go wrong.
+go wrong. The track languages are tested the same way: the `mkvtoolnix`
+fixtures of `tests/unit/test_track_languages.py` and
+`tests/server/test_fill_languages.py` answer for `mkvmerge --identify` and
+`mkvpropedit` (`FakeMkvToolNix`, with `fail`), and point `SOK_MKVEXTRACT` to a
+missing program so no subtitle is extracted.
 
 ## Tests of the web interface
 

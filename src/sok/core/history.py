@@ -67,6 +67,11 @@ class Move:
     mode: str = MOVE
     # Converted to MKV on the way (remux.py): the target is a new file.
     converted: bool = False
+    # The track languages written into the target (track_languages.py), per
+    # kind: {"audio": ["fr"]}; and why they could not be, if so. Undoing
+    # keeps them.
+    languages: Optional[Dict[str, List[str]]] = None
+    languages_error: Optional[str] = None
 
 
 @dataclass
@@ -324,7 +329,8 @@ def _put_back(move: Move) -> Optional[str]:
         return MISSING
     remove = False
     back = back_path(move)
-    if move.converted:
+    if move.converted or (move.mode == COPY and move.languages):
+        # A copy whose languages were written is no longer the same size.
         if os.path.exists(move.source):
             remove = True
         elif os.path.exists(back):

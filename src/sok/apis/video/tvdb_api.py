@@ -164,6 +164,7 @@ class TVDBApi(BaseAPI):
                         "first_air_date": item.get("first_air_date", ""),
                         "poster_path": item.get("image_url", ""),
                         "media_type": "tv",
+                        "primary_language": item.get("primary_language"),
                     }
                 )
 
@@ -202,6 +203,7 @@ class TVDBApi(BaseAPI):
                         "release_date": item.get("first_air_date", ""),
                         "poster_path": item.get("image_url", ""),
                         "media_type": "movie",
+                        "primary_language": item.get("primary_language"),
                     }
                 )
 

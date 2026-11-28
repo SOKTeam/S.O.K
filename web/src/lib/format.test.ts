@@ -6,6 +6,9 @@ import {
   dayKey,
   fill,
   fillParts,
+  channelsText,
+  languageName,
+  languageNames,
   parentFolder,
   pickLanguage,
   pluralForm,
@@ -120,5 +123,32 @@ describe("commonFolder", () => {
     expect(commonFolder(["/media/Movies"])).toBe("/media/Movies");
     expect(commonFolder(["/a/x", "/b/y"])).toBe("/");
     expect(commonFolder([])).toBe("");
+  });
+});
+
+describe("languageNames", () => {
+  it("names the languages once, in the language of the interface", () => {
+    expect(languageNames(["fr", "en", "fr"], "en")).toBe("French and English");
+    expect(languageNames(["de"], "fr")).toBe("allemand");
+  });
+
+  it("keeps a code it does not know", () => {
+    expect(languageNames(["zz"], "en")).toBe("zz");
+  });
+});
+
+describe("languageName", () => {
+  it("names a language, or keeps an unknown code", () => {
+    expect(languageName("ja", "fr")).toBe("japonais");
+    expect(languageName("zz", "en")).toBe("zz");
+  });
+});
+
+describe("channelsText", () => {
+  it("says the channels as people do", () => {
+    expect(channelsText(6)).toBe("5.1");
+    expect(channelsText(2)).toBe("2.0");
+    expect(channelsText(4)).toBe("4 ch");
+    expect(channelsText(null)).toBe("");
   });
 });

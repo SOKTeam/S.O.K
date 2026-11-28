@@ -268,7 +268,10 @@ an error of the report, never copied instead. A file already at its destination
 
 S.O.K Server can also convert the videos to MKV while renaming them, in
 `move` or `copy` mode only (`to_mkv` of the video batches, see
-[Conversion to MKV](/server/overview/#conversion-to-mkv)).
+[Conversion to MKV](/server/overview/#conversion-to-mkv)), and fill in the
+languages of their audio and subtitle tracks once they are in place
+(`sok.file_operations.track_languages`, see
+[Track languages](/server/overview/#track-languages)).
 
 Before a rename in `link` mode, the pages call `hard_link_blocked`
 (`sok/ui/controllers/file_mode.py`): `can_hard_link` makes one test link per
@@ -402,7 +405,10 @@ for a link, the same size for a copy); with the source gone, it goes back in its
 place, and with another file there, it stays (`OCCUPIED`). The `.backup` of a
 replaced file is put back. A video converted to MKV (`Move.converted`, S.O.K
 Server) is deleted when its original is still there, else goes back where it
-was with the `.mkv` extension (`back_path()`). A poster is deleted once all its files are back. The
+was with the `.mkv` extension (`back_path()`). A copy whose track languages
+were written (`Move.languages`, S.O.K Server) is deleted the same way, its size
+no longer being the original's; the languages of a moved file stay written. A
+poster is deleted once all its files are back. The
 folders the rename created are removed when they are empty (or hold only
 `.DS_Store`, `Thumbs.db` or `desktop.ini`). The UI runs it in `UndoWorker`.
 

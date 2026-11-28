@@ -62,7 +62,16 @@ SERVER_SETTINGS: Dict[str, Any] = {
     # Convert the MP4, M4V, MOV and TS videos to MKV while renaming them,
     # in copy or move mode only (file_operations/remux.py).
     "convert_to_mkv": False,
+    # Write the languages S.O.K is sure of into the audio and subtitle
+    # tracks without one, in copy or move mode only
+    # (file_operations/track_languages.py).
+    "fill_track_languages": False,
+    # When a track has no language S.O.K is sure of: "sort" anyway, or the
+    # row waits for a choice ("wait_audio": for an audio track, "wait_all":
+    # for an audio or subtitle track). See tracks.unsure.
+    "unsure_languages": "sort",
 }
+UNSURE_LANGUAGES = ("sort", "wait_audio", "wait_all")
 AUTO_SORT_MINUTES = (1, 1440)
 FREE_SPACE_MARGIN_GB = (0, 10_000)
 
@@ -258,6 +267,19 @@ class Settings:
             self._config.get("file_mode", MOVE) != LINK
         )
 
+    def writes_tracks(self) -> bool:
+        """Whether a rename may write the languages of the tracks: never
+        with hard links, the file of the torrent."""
+        return self._config.get("file_mode", MOVE) != LINK
+
+    def fill_languages(self) -> bool:
+        """Whether the renames write the missing track languages: the
+        setting is on and the file mode is not a hard link (the file of the
+        torrent)."""
+        return bool(self.value("fill_track_languages")) and (
+            self._config.get("file_mode", MOVE) != LINK
+        )
+
     # ------------------------------------------------------ Notifications
 
     def notify_values(self) -> Dict[str, str]:
@@ -310,7 +332,9 @@ class Settings:
                 raise InvalidSetting("unknown_setting", key)
             valid = (
                 (
-                    key in BOOL_SETTINGS + ("auto_sort", "convert_to_mkv")
+                    key
+                    in BOOL_SETTINGS
+                    + ("auto_sort", "convert_to_mkv", "fill_track_languages")
                     and isinstance(value, bool)
                 )
                 or (
@@ -327,6 +351,7 @@ class Settings:
                 )
                 or (key in FORMAT_SETTINGS and isinstance(value, str) and value.strip())
                 or (key == "file_mode" and value in FILE_MODES)
+                or (key == "unsure_languages" and value in UNSURE_LANGUAGES)
                 or (key == "language" and value in languages)
                 or (
                     key in PREFERRED_API_SETTINGS

@@ -11,11 +11,13 @@
   import Thumb from "../components/media/Thumb.svelte";
   import Facts, { type Fact } from "../components/scene/Facts.svelte";
   import Fan from "../components/scene/Fan.svelte";
+  import TrackLanguages from "../components/scene/TrackLanguages.svelte";
   import { ApiError } from "../lib/api";
   import { posterColor } from "../lib/color";
   import { sizeText } from "../lib/disks";
   import { errorText, searchErrorText } from "../lib/errors";
   import { i18n, t, tn } from "../lib/i18n.svelte";
+  import { languageNames } from "../lib/format";
   import { setLight } from "../lib/light.svelte";
   import type { Page } from "../lib/pages";
   import { decoded, follow, hold, href } from "../lib/router.svelte";
@@ -37,6 +39,7 @@
     titleOf,
     type FolderMatch,
     type Row,
+    type TrackChoice,
   } from "../lib/rows";
   import { undo } from "../lib/history";
   import { renames, startRename } from "../lib/renames.svelte";
@@ -54,7 +57,7 @@
   let openId = $state<number | null>(null);
   // Under 1000px, whether the scene is over the list.
   let sceneOpen = $state(false);
-  let view = $state<"scene" | "pick">("scene");
+  let view = $state<"scene" | "pick" | "tracks">("scene");
   // The selection: its mode, the rows chosen, the row of a Shift range.
   let picking = $state(false);
   let chosen = $state<number[]>([]);
@@ -204,7 +207,8 @@
 
   $effect(() => {
     const url = bigPosterUrl(lit);
-    if (!url) {
+    // The tracks of a row are a working list: the halo goes out.
+    if (!url || (view === "tracks" && !selection.length)) {
       setLight(null);
       return;
     }
@@ -309,6 +313,31 @@
     try {
       replace(await changeRow(open.id, { selected: index }));
       view = "scene";
+    } catch (exc) {
+      error = errorText(exc);
+    }
+  }
+
+  async function chooseLanguage(track: TrackChoice, language: string | null) {
+    if (!open) return;
+    error = "";
+    try {
+      replace(
+        await changeRow(open.id, {
+          track_language: { kind: track.kind, position: track.position, language },
+        }),
+      );
+    } catch (exc) {
+      error = errorText(exc);
+    }
+  }
+
+  /** Let the open row go without the languages it waits for, or not. */
+  async function forceLanguages(forced: boolean) {
+    if (!open) return;
+    error = "";
+    try {
+      replace(await changeRow(open.id, { languages_forced: forced }));
     } catch (exc) {
       error = errorText(exc);
     }
@@ -540,12 +569,56 @@
       if (open.files.length > 1) {
         list.push({ label: t("web_fact_files", "Files"), value: String(open.files.length) });
       }
+      list.push(...trackFacts(open));
       list.push({ label: t("web_mode", "Mode"), value: modeWord() });
     }
     if (service())
       list.push({ label: t("web_fact_found_via", "Recognized via"), value: service() });
     return list;
   });
+
+  /** The tracks of the videos of a row without a language, and those a
+   * rename fills in. */
+  function trackFacts(row: Row): Fact[] {
+    const read = row.files.map((file) => file.tracks).filter((tracks) => tracks != null);
+    // The tracks of the row (the 2nd audio track of every episode is one),
+    // when the server gives them; else those of each file.
+    const listed = row.track_languages?.tracks;
+    const audio = listed
+      ? listed.filter((track) => track.kind === "audio").length
+      : read.reduce((sum, tracks) => sum + tracks.audio, 0);
+    const subtitles = listed
+      ? listed.filter((track) => track.kind === "subtitles").length
+      : read.reduce((sum, tracks) => sum + tracks.subtitles, 0);
+    const filled = read.flatMap((tracks) => tracks.filled);
+    // They open the tracks, to give them a language.
+    const onclick = row.track_languages ? () => (view = "tracks") : undefined;
+    const list: Fact[] = [];
+    const count = (n: number) => tn("web_tracks", n, "{n} track", "{n} tracks");
+    if (audio) {
+      list.push({
+        label: t("web_fact_audio_no_language", "Audio without a language"),
+        value: count(audio),
+        tone: "caution",
+        onclick,
+      });
+    }
+    if (subtitles) {
+      list.push({
+        label: t("web_fact_subtitles_no_language", "Subtitles without a language"),
+        value: count(subtitles),
+        tone: "caution",
+        onclick,
+      });
+    }
+    if (filled.length) {
+      list.push({
+        label: t("web_fact_languages_filled", "Filled in when renaming"),
+        value: languageNames(filled, i18n.language),
+      });
+    }
+    return list;
+  }
 
   const selectionFacts = $derived.by<Fact[]>(() => {
     const total = selection.reduce((sum, row) => sum + (row.size ?? 0), 0);
@@ -594,10 +667,37 @@
   ]);
 </script>
 
+{#snippet languageQuestion(row: Row)}
+  <!-- It waits for the languages of its tracks: the question first. -->
+  <div class="mt-6 w-full">
+    <p class="text-[17px] font-semibold tracking-[-0.01em]">
+      {t("web_language_pending_title", "Which language?")}
+    </p>
+    <p class="mt-1 text-[13.5px] text-muted">
+      {t(
+        "web_language_pending_why",
+        "A track has no language S.O.K is sure of: the video waits for your choice before it is put away.",
+      )}
+    </p>
+    <div class="mt-3.5 flex flex-wrap gap-2.5">
+      <button type="button" class="key key-sm" onclick={() => (view = "tracks")}>
+        {t("web_language_pending_choose", "Choose the languages")}
+      </button>
+      <button type="button" class="key key-sm" onclick={() => forceLanguages(true)}>
+        {t("web_languages_force", "Put away without these languages")}
+      </button>
+    </div>
+  </div>
+{/snippet}
+
 {#snippet status(row: Row)}
   {#if row.folder_pending}
     <span class="text-[12.5px] text-accent-text"
       >{t("web_status_folder_to_pick", "folder to pick")}</span
+    >
+  {:else if row.language_pending}
+    <span class="text-[12.5px] text-accent-text"
+      >{t("web_status_language_to_pick", "language to pick")}</span
     >
   {:else if row.status === "ok"}
     <Gauge notches={5} />
@@ -1050,6 +1150,26 @@
               )}
             </p>
           {/if}
+          {#if rename.result?.languages}
+            <p class="mt-2 text-[14px] text-muted">
+              {tn(
+                "web_languages_filled",
+                rename.result.languages,
+                "Track languages filled in for {n} video.",
+                "Track languages filled in for {n} videos.",
+              )}
+            </p>
+          {/if}
+          {#if rename.result?.warnings?.length}
+            <p class="mt-2 text-[14px] text-caution">
+              {tn(
+                "web_languages_failed",
+                rename.result.warnings.length,
+                "Track languages not written for {n} video: it is put away all the same.",
+                "Track languages not written for {n} videos: they are put away all the same.",
+              )}
+            </p>
+          {/if}
           {#if left.length}
             <p class="label mt-6 mb-2">
               {tn("web_left_in_place", left.length, "{n} left in place", "{n} left in place")}
@@ -1112,6 +1232,18 @@
           {tn(`web_chosen_${mediaType}`, selection.length, "{n} movie chosen", "{n} movies chosen")}
         </p>
         <div class="mt-[26px] w-full"><Facts facts={selectionFacts} /></div>
+      {:else if open && view === "tracks" && open.track_languages}
+        <!-- The tracks without a language, to give them one. -->
+        <TrackLanguages
+          title={titleOf(open)}
+          subtitle={episodic ? seasonLine(open) : was(open)}
+          languages={open.track_languages}
+          codes={settings.data?.track_languages ?? []}
+          pending={Boolean(open.language_pending)}
+          onchoose={chooseLanguage}
+          onforce={forceLanguages}
+          onclose={() => (view = "scene")}
+        />
       {:else if open && view === "pick"}
         <!-- What is it? The results, and a search. -->
         <div class="flex w-full flex-1 flex-col self-stretch">
@@ -1223,6 +1355,11 @@
               </span>
             {/each}
           </div>
+          {#if open.language_pending}{@render languageQuestion(open)}{/if}
+          {@const tracks = trackFacts(open)}
+          {#if tracks.length}
+            <div class="mt-[22px] w-full"><Facts facts={tracks} /></div>
+          {/if}
         {:else if music}
           <p class="mt-[26px] text-center text-[30px] leading-[1.1] font-[650] tracking-[-0.035em]">
             {titleOf(open)}
@@ -1266,6 +1403,7 @@
               {[match?.year, match?.by].filter(Boolean).join(" · ")}
             </p>
           {/if}
+          {#if open.language_pending}{@render languageQuestion(open)}{/if}
           <div class="mt-[26px] w-full"><Facts {facts} /></div>
         {/if}
         {@const existing = existingFolder(open)}

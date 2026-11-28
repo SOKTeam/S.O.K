@@ -29,6 +29,8 @@ SOK_CONFIG_DIR=/tmp/sok-config uv run sok-server
 | `SOK_AUTH=none`                | Turns the login off, behind a reverse proxy that asks for one          |
 | `SOK_LOG_LEVEL`                | Level of the log: `DEBUG`, `INFO` (default)…                           |
 | `SOK_MKVMERGE`                 | Path of `mkvmerge`, when it is not in the `PATH` (conversion to MKV)   |
+| `SOK_MKVPROPEDIT`              | Path of `mkvpropedit` (track languages); next to `mkvmerge` by default |
+| `SOK_MKVEXTRACT`               | Path of `mkvextract` (subtitle text); next to `mkvmerge` by default    |
 | `SOK_WEB_DIR`                  | Folder of the built interface, `web/dist` of the repository by default |
 
 Without a built interface (no `index.html` in `SOK_WEB_DIR`), the server
@@ -58,8 +60,10 @@ docker run -p 8080:8080 -v ./config:/config -v /mnt/storage:/data sok-server
   `SOK_HOST=0.0.0.0`, `SOK_PORT=8080`, `PUID=1000`, `PGID=1000`. `TZ` works
   (tzdata is installed).
 - **MKVToolNix.** The command-line tools of the Debian package `mkvtoolnix`
-  (no interface) give `mkvmerge`, for [the conversion to MKV](#conversion-to-mkv).
-  It is GPL and runs as a separate program.
+  (no interface) give `mkvmerge`, for [the conversion to MKV](#conversion-to-mkv)
+  and for reading the tracks, and `mkvpropedit` and `mkvextract`, for
+  [the track languages](#track-languages). They are GPL and run as separate
+  programs.
 - **User.** `packaging/docker/entrypoint.sh` starts as root, gives `/config` to
   `PUID:PGID` and runs the server as that user (`setpriv`), so its files belong
   to the user of the NAS. The media folders keep their owners. Started with
@@ -275,8 +279,9 @@ interface at each change and sends the `/api` requests to the server.
   `OpenBox` for what an open line sets). The blocks: **Folders** (the
   sources, then the destinations of each type, the first one "default";
   `FolderRole`), **Behavior** (the file mode, the hard link problems, the
-  switches, the last one "Convert videos to MKV" with its hint, greyed in
-  link mode or without `mkvmerge`), **Automatic sorting**, **Notifications**, **File names**,
+  switches, then "Convert videos to MKV" and "Fill in track languages", each
+  with its hint, greyed in link mode or without `mkvmerge` / `mkvpropedit`),
+  **Automatic sorting**, **Notifications**, **File names**,
   **Sources** (per media type: "Searched first", then each service and the
   state of its key: free, set, to set up, set by an environment variable),
   **Appearance** (theme of the browser, language), **Account** and
@@ -453,7 +458,7 @@ interface at each change and sends the `/api` requests to the server.
 
 | Field           | Contents                                                                                                                                                                                                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`      | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb` and `convert_to_mkv` (`SETTINGS` in `settings.py`) |
+| `settings`      | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages` and `unsure_languages` (`SETTINGS` in `settings.py`) |
 | `languages`     | The languages of the interface                                                                                                                                                                                                                                           |
 | `services`      | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`                                                                                                                                                      |
 | `keys`          | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                             |
@@ -461,6 +466,8 @@ interface at each change and sends the `/api` requests to the server.
 | `link_checks`   | In `link` mode, one check per source and destination: `ok`, `problem`, `tested`                                                                                                                                                                                          |
 | `notifications` | `discord`, `webhook`: `{"set"}`; `jellyfin`, `plex`: `{"url", "set"}`; `script`: whether `SOK_AFTER_RENAME` is set (see [Notifications](#notifications))                                                                                                                 |
 | `mkvmerge`      | Whether `mkvmerge` is installed (`mkvmerge_path()`), for `convert_to_mkv`                                                                                                                                                                                                |
+| `mkvpropedit`   | Whether `mkvpropedit` is installed (`mkvpropedit_path()`), for `fill_track_languages`                                                                                                                                                                                    |
+| `track_languages` | The languages a track can be given by hand (`LANGUAGE_CODES`)                                                                                                                                                                                                          |
 | `about`         | `version` of the server, and `data`: the folder of its database (`SOK_CONFIG_DIR`, `/config` in Docker)                                                                                                                                                                  |
 
 - **Where they are kept.** The settings and the keys shared with the desktop
@@ -469,7 +476,8 @@ interface at each change and sends the `/api` requests to the server.
   and the settings of the server only (`SERVER_SETTINGS`: `auto_sort`, off by
   default, `auto_sort_minutes`, 5 by default, from 1 to 1440, and
   `free_space_margin_gb`, 1 by default, from 0 to 10000, and
-  `convert_to_mkv`, off by default) in the `options` table.
+  `convert_to_mkv` and `fill_track_languages`, off by default, and
+  `unsure_languages`, `sort` by default) in the `options` table.
 - **Changing them.** `PATCH /api/settings` takes any of `settings`, `keys`,
   `folders` and `notifications`. Everything is checked before anything is saved; the first problem
   answers `422` with `{"code", "item"}` in `detail`: `unknown_setting`,
@@ -566,6 +574,9 @@ are deleted. A new row is `pending` until it is searched.
 - The files already processed are left out and counted in `scan.processed`
   (see [Files already processed](#files-already-processed)).
 - An analysis cut by a restart of the server is `interrupted` at the next start.
+- After making the rows, it reads the tracks of the videos of the Movies and
+  TV tabs (`TrackCache.refresh`, see [Track languages](#track-languages)),
+  during the `detect` phase.
 - `GET /api/settings/disks` gives the disks of the destination folders, then of
   the source folders (`server/disks.py`): one entry per volume, named after
   its first folder, with its `folders`, `total` and `free` bytes; a missing
@@ -627,18 +638,23 @@ analysis only searches the new rows.
 | `candidates`                          | `id`, `title`, `original_title`, `by` (the artist of an album or a track, the authors of a book), `year`, `poster`, `overview` (300 characters), and for a book `publisher` and `isbn` (or `null`) of each result                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `files`                               | `path`, `name` and `new_name` of each file, or `null` before a match: for movies the file name the formats give (`generate_new_filename`); for episodes the series and season folders with that name (`Severance/Season 1/Severance S01E01 Good News About Hell.mkv`, or a season folder that already exists in the destination: `episode_folder`); for the other kinds the path under the destination, as the desktop batches move them (`batch_target`): `Daft Punk - Discovery/01 - One More Time.mp3`, `Frank Herbert/Frank Herbert - Dune (1965)/Frank Herbert - Dune (1965).epub`, `Super Nintendo/Chrono Trigger (USA).smc` |
 | `files[].error`                       | Why the last rename left the file: `{"code": "already_exists" or "failed", "message"}`, or `null`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `files[].tracks`                      | The audio and subtitle tracks without a language and the languages a rename fills in: `{"audio", "subtitles", "filled"}`, or `null` (see [Track languages](#track-languages))                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `destination`                         | Index of the destination folder of its type                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `size`                                | The size of its files still there, in bytes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `quality`                             | The quality read from the first file name (`"2160p · x265 · DTS"`), or `null`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `episodes_found`                      | For a series: how many episode titles were found, or `null`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `series_folder`, `folder_pending`     | For a series: the folders it already has (see below), or `null`, and whether the row waits for a choice among them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `language_pending`, `track_languages` | Whether it waits for the languages of its tracks (`unsure_languages`), and its tracks without a language, or `null` (see [Track languages](#track-languages))                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 `PATCH /api/rows/{id}` with `selected` makes the row Ready, as picking a match
 does in the desktop app; for a series, it reads the episodes of the new choice.
 `destination` is an index in the destination folders of its type
 (`invalid_destination` beyond them). `folder` picks one of the existing
 folders of a series (an index in `series_folder.matches`) or `"new"` for a new
-one (`invalid_folder` otherwise).
+one (`invalid_folder` otherwise). `track_language` (`{"kind", "position",
+"language"}`) gives a track of its videos a language, or `null` to give it back
+to S.O.K (see [Track languages](#track-languages); `invalid_track_language` for
+a row that is not a video, a kind, place or language it does not know).
 
 ### Existing series folders
 
@@ -735,7 +751,9 @@ deleted. A file skipped (`skip_duplicates`) or failed stays, with its reason in
 `rows.errors`. `GET /api/renames/current` gives the last rename: `status`
 (`running`, `done`, `failed`, `interrupted`), `progress` (`{"done",
 "total"}`, also sent as `progress` events with `"phase": "rename"`), and once
-done `result`: `renamed`, `subtitles`, `skipped`, `errors` and the id of the
+done `result`: `renamed`, `subtitles`, `skipped`, `errors`, `languages` (the
+videos whose track languages were written), `warnings` (`{"file",
+"warning"}`: the videos renamed whose languages were not) and the id of the
 `operation` in the history.
 
 ### Conversion to MKV
@@ -767,6 +785,98 @@ the MKV would be a new file, and the torrent would keep the old one.
 The history saves `converted` on the file. Undoing it deletes the MKV when the
 original is still there (a copy), else puts it back where the video was, with
 its old name and `.mkv` (`back_path()`), never over another file.
+
+### Track languages
+
+A track without a language (`und`) makes Jellyfin, Plex or a TV pick the wrong
+sound or subtitles. `sok.file_operations.track_languages` reads and fills
+them; `sok.server.tracks` keeps what is read.
+
+- **Reading.** `read_tracks()` runs `mkvmerge --identify` (MKV, MP4, TS…) and
+  keeps the audio and subtitle tracks: `id`, `number` (the track number of an
+  MKV, for `mkvpropedit`; `null` elsewhere), `kind`, `language` (`null` for
+  `und`), `name`, `text` (a text subtitle). An analysis reads the videos of
+  the Movies and TV rows into the `tracks` table, with their size and
+  `mtime_ns`: the next analyses read only the new or changed files, and the
+  files no longer analyzed are forgotten. A read has 60 seconds (a sleeping
+  disk); without `mkvmerge` nothing is read.
+- **The row.** `files[].tracks` gives `{"audio", "subtitles"}`, the tracks
+  without a language, and `filled`, the languages a rename writes
+  (`describe_tracks`): the user's choices, and with `fill_track_languages` on
+  those S.O.K is sure of from the names; only with a file mode other than
+  `link` and a video that is an MKV once renamed (an MP4 when `convert_to_mkv`
+  is on). `null` before a read. The scene shows "Audio without a language",
+  "Subtitles without a language" (they open the tracks) and "Filled in when
+  renaming".
+- **Giving a language by hand.** `track_languages` of a row (`row_tracks`)
+  lists the tracks without a language of its videos, one entry per kind and
+  place (`position`: the 2nd audio track stays the 2nd once converted, its
+  mkvmerge id may not), for all its files: `missing` in how many of the
+  `files` read, what S.O.K does (`language` and `reason` from
+  `explain_languages`: `name`, `release`, `original`, `text`; without a
+  language `multi`, `several`, `picture`, `unknown`), the user's `choice`,
+  `blocked` (`link`, `convert`: nothing can be written, with why), `auto`
+  (`fill_track_languages`) and the `original` language. The scene opens them
+  in a view of its own (`TrackLanguages.svelte`, the halo of the poster goes
+  out): each track says what it gets and why, and a click on it gives the
+  words Automatic, the language of the interface, English, the original
+  language, then "Other language…" for all of `track_languages` of `GET
+  /api/settings` (`LANGUAGE_CODES`, the languages S.O.K knows). A choice goes
+  into `rows.track_choices` (`{"choices": {"audio:2": "ja"}, "files": {path:
+  [size, mtime_ns]}}`): it holds for the files of the row at that time, while
+  they keep their size and date (`choices_for`); a file changed or added later
+  is not concerned. For a series, one choice covers every episode.
+- **Waiting for a choice.** `unsure_languages` says what a rename does with a
+  track whose language is not sure: `sort` (by default) puts the video away
+  anyway; `wait_audio` (an audio track) and `wait_all` (an audio or subtitle
+  track) make the row wait (`tracks.unsure`, `language_pending` of the row,
+  kept by `Searcher.refresh_languages()` after each analysis, search, change
+  of a row and change of the settings). A track is sure when it has a
+  language, a choice, or a guess S.O.K writes (`fill_track_languages` on);
+  a text subtitle (read while renaming), hard links and an MP4 not converted
+  never make a row wait. A waiting row is to pick (`statusOf` and the counts
+  of the summary, as `folder_pending`), shows "language to pick", and neither
+  "Sort" nor the automatic sorting takes it (`_ready_rows` of the `Renamer`
+  and of the `Watcher`). Its scene asks "Which language?" under its title,
+  with "Choose the languages" and "Put away without these languages":
+  `PATCH /api/rows/{id}` with `languages_forced: true` lets it go as it is
+  (`forced` in `track_choices`, for its files of now, while they do not
+  change; `false` makes it wait again). A row let go after the automatic
+  sorting passed is sorted by a click on "Sort", or with the next new file.
+- **What is sure** (`plan_languages`, then `subtitle_texts`), for each track
+  without a language:
+  1. its name: a language word ("French AC3 5.1", "Français", "English SDH"),
+     a code only in a name of three words at most ("FR AC3 5.1"), "VFF"; "VO"
+     or "Original" for a sound is the original language, "VOSTFR" for a
+     subtitle is French. Two languages in a name give nothing;
+  2. a text subtitle: `mkvextract` writes the start of all of them in one pass
+     (it stops at 1 MB each, or after 15 minutes), then the strict guess of the
+     external subtitles (`guess_language`);
+  3. the only audio track of a video: the tags of the name the file had before
+     its rename, after its last year or episode (`release_words`; without
+     one, the words of the name that are not of a title, so that "The French
+     Dispatch" is not French): one language (`FRENCH`, `TRUEFRENCH`, `VFF`,
+     `GERMAN`, `ITA`…) gives it; none, or `VOSTFR`, gives the original language
+     of the result picked (`original_language` of TMDB, `primary_language` of
+     TVDB). `MULTI`, `DUAL`, `DL`, two languages, or several audio tracks give
+     nothing.
+- **Writing.** Never in `link` mode, the file is the torrent's
+  (`Settings.writes_tracks()`). The `Renamer` reads the choices of each file
+  before it moves, then calls `fill_languages()` on each MKV video of a batch
+  once it is in place, with its `choices` (they win over the guesses) and
+  `auto` (`Settings.fill_languages()`): with `fill_track_languages` off, only
+  the choices are written, and a video without one is not touched. It writes the
+  copy in `copy` mode (the original is untouched), the file itself in `move`
+  mode, the new MKV after a conversion. `mkvpropedit --edit track:@N --set
+  language=xx` changes only the header; the file is read again and must have
+  the same tracks with their new languages. The history saves `languages`
+  (`{"audio": ["fr"], "subtitles": ["en"]}`) on the file.
+- **When it fails** (`TrackLanguageError`: no `mkvpropedit`, an error, the
+  languages not there afterwards), the video stays renamed: the result has a
+  warning, the history `languages_error`, and the notification a line.
+- **Undo** keeps the languages written. A copy whose languages were written
+  is no longer the size of its original: undoing deletes it while the
+  original is there (as a converted copy).
 
 ## Automatic sorting
 
@@ -818,7 +928,9 @@ the rename, as they are.
 | Script   | `SOK_AFTER_RENAME` only (environment)               | Runs the command, the event as JSON on its standard input                       |
 
 - **The event**: `{"event": "renamed", "date", "media_type", "auto",
-"renamed", "files": [{"from", "to"}]}`; a test sends `"event": "test"` with
+"renamed", "languages_failed", "files": [{"from", "to"}]}` (`languages_failed`:
+  the videos renamed whose track languages were not written, see
+  [Track languages](#track-languages)); a test sends `"event": "test"` with
   no file.
 - **A problem**: when the automatic sorting cannot rename a tab for lack of
   room, the `Renamer` sends `{"event": "not_enough_space", "date",
@@ -858,8 +970,10 @@ newest), with its `media_type`.
 to 3 posters of the rows it renamed, kept in the result of its rename by
 `Renamer`; `[]` before 1.6), and `files`:
 `index`, `source`, `target`, `mode`, `converted` (to MKV, see
-[Conversion to MKV](#conversion-to-mkv)), `undone`, `follows` (the new path of
-the video of a subtitle). The scene says "moved, converted to MKV".
+[Conversion to MKV](#conversion-to-mkv)), `languages` and `languages_error`
+(see [Track languages](#track-languages)), `undone`, `follows` (the new path
+of the video of a subtitle). The scene says "moved, converted to MKV", the
+track languages written and the videos whose languages were not.
 
 `POST /api/history/{id}/undo` undoes the whole operation, or with `{"index"}`
 one file and its subtitles. It answers `restored` (the paths put back),
@@ -903,7 +1017,7 @@ new entry.
 | `sessions`       | The open sessions: `token_hash`, `created`, `expires`                                                                                                                                                             |
 | `folders`        | The folders: `role` (`sources` or a media type), `position`, `path`                                                                                                                                               |
 | `scans`          | The analyses: `started`, `finished`, `status`, `error`, `missing_sources`, `processed`, `auto`                                                                                                                    |
-| `rows`           | The rows of the tabs: `key`, `media_type`, `kind`, `title`, `files`, then the search (`query`, `year`, `candidates`, `selected`, `status`), `destination`, `details`, `errors`, `series_folder`, `folder_pending` |
+| `rows`           | The rows of the tabs: `key`, `media_type`, `kind`, `title`, `files`, then the search (`query`, `year`, `candidates`, `selected`, `status`), `destination`, `details`, `errors`, `series_folder`, `folder_pending`, `track_choices`, `language_pending` |
 | `series_folders` | The folders S.O.K put each series in: `series` (`tmdb:1396`), `path`, `date`                                                                                                                                      |
 | `to_check`       | The files to check of the last analysis                                                                                                                                                                           |
 | `type_choices`   | The types the user gave to files to check                                                                                                                                                                         |
@@ -911,6 +1025,7 @@ new entry.
 | `options`        | The settings of the server only, the notification fields and the last automatic sorting: `key`, `value` (JSON)                                                                                                    |
 | `processed`      | The files already processed: `path`, `size`, `mtime_ns`, `target`, `operation_id`, `date`                                                                                                                         |
 | `history`        | The rename history: `id`, `position`, `date`, `kind`, `media_type`, and the `operation` as JSON                                                                                                                   |
+| `tracks`         | The tracks read of the videos: `path`, `size`, `mtime_ns`, `tracks` (JSON, `null` when `mkvmerge` cannot read the file)                                                                                           |
 
 `Database.transaction()` runs a block of statements together, under a lock: the
 requests of the server share one connection.
