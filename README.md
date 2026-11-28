@@ -58,24 +58,24 @@ or a home server.
     <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/tv-shows-linux-dark.png"><img src="docs/assets/screenshots/tv-shows-linux-light.png" alt="TV shows: the preview of the new names on Windows and Linux"></picture></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><sub>TV shows: the preview of the new names</sub></td>
+    <td colspan="2" align="center"><sub>TV shows: several series at once, each episode with its new name</sub></td>
   </tr>
   <tr>
     <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/movies-mac-dark.png"><img src="docs/assets/screenshots/movies-mac-light.png" alt="Movies: one match per file on macOS"></picture></td>
     <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/movies-linux-dark.png"><img src="docs/assets/screenshots/movies-linux-light.png" alt="Movies: one match per file on Windows and Linux"></picture></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><sub>Movies: one match per file</sub></td>
+    <td colspan="2" align="center"><sub>Movies: one match per file, and where it will be stored</sub></td>
   </tr>
   <tr>
     <th colspan="2">S.O.K Server, in the browser</th>
   </tr>
   <tr>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/server-movies-dark.png"><img src="docs/assets/screenshots/server-movies-light.png" alt="S.O.K Server: the Movies tab, with the results of a file to pick"></picture></td>
-    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/server-tv-dark.png"><img src="docs/assets/screenshots/server-tv-light.png" alt="S.O.K Server: the TV Shows tab, with the episodes of a series and their new names"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/server-movies-dark.png"><img src="docs/assets/screenshots/server-movies-light.png" alt="S.O.K Server: the Movies screen, each movie with its poster and the one selected on the scene"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/server-tv-dark.png"><img src="docs/assets/screenshots/server-tv-light.png" alt="S.O.K Server: the TV Shows screen, with the episodes of a series and their new names"></picture></td>
   </tr>
   <tr>
-    <td colspan="2" align="center"><sub>S.O.K Server: pick a result in the row, unfold a series</sub></td>
+    <td colspan="2" align="center"><sub>S.O.K Server: what each file is, and a series with its episodes</sub></td>
   </tr>
 </table>
 <!-- markdownlint-enable MD013 -->
