@@ -34,8 +34,6 @@ from PySide6.QtCore import (
     QEvent,
     Qt,
     QTimer,
-    QPropertyAnimation,
-    QEasingCurve,
     QPoint,
     QPointF,
     QRectF,
@@ -176,7 +174,6 @@ class MainWindow(QMainWindow):
         self._theme_name = theme_pref
 
         self._drag_pos = None
-        self._restore_rect = None
 
         self._setup_window()
         self._build()
@@ -506,8 +503,10 @@ class MainWindow(QMainWindow):
                 # (drag to the top, Super+Up), not only the button.
                 full = self.windowState() & Qt.WindowState.WindowFullScreen
                 grips.set_visible(not (is_max or full))
-                self._max_btn._icon_name = "restore" if is_max else "square"
-                self._max_btn.update()
+            max_btn = getattr(self, "_max_btn", None)
+            if max_btn is not None:
+                max_btn._icon_name = "restore" if is_max else "square"
+                max_btn.update()
         elif event.type() == QEvent.Type.ApplicationPaletteChange:
             c = self._palette(self.dark)
             if c["accent"] != self.c["accent"]:
@@ -544,59 +543,15 @@ class MainWindow(QMainWindow):
     def _toggle_maximize(self):
         """Toggle between maximized and normal window states.
 
-        Animates the transition smoothly. On Linux the window manager does
-        it: Wayland does not let an app place its own window.
+        The switch is the system's own, at once: animating the geometry made
+        the window lay itself out again at every step (about 15 times in
+        250 ms) and the content jerked on Windows. changeEvent() then updates
+        the key and the corners.
         """
-        if IS_LINUX:
-            if self.isMaximized():
-                self.showNormal()
-            else:
-                self.showMaximized()
-            return
-
-        screen = self.screen().availableGeometry()
-        start_rect = self.geometry()
-
         if self.isMaximized():
-            end_rect = (
-                self._restore_rect if self._restore_rect else self.normalGeometry()
-            )
-
-            self._anim_geo = QPropertyAnimation(self, b"geometry")
-            self._anim_geo.setDuration(250)
-            self._anim_geo.setStartValue(start_rect)
-            self._anim_geo.setEndValue(end_rect)
-            self._anim_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
-
-            def on_restore_finished():
-                """Handle animation completion for window restore."""
-                self.showNormal()
-                self._max_btn._icon_name = "square"
-                self._max_btn.update()
-                self._style(is_maximized=False)
-
-            self._anim_geo.finished.connect(on_restore_finished)
-            self._anim_geo.start()
-
+            self.showNormal()
         else:
-            self._restore_rect = self.geometry()
-            end_rect = screen
-
-            self._anim_geo = QPropertyAnimation(self, b"geometry")
-            self._anim_geo.setDuration(250)
-            self._anim_geo.setStartValue(start_rect)
-            self._anim_geo.setEndValue(end_rect)
-            self._anim_geo.setEasingCurve(QEasingCurve.Type.OutCubic)
-
-            def on_max_finished():
-                """Handle animation completion for window maximize."""
-                self.showMaximized()
-                self._max_btn._icon_name = "restore"
-                self._max_btn.update()
-                self._style(is_maximized=True)
-
-            self._anim_geo.finished.connect(on_max_finished)
-            self._anim_geo.start()
+            self.showMaximized()
 
     def resizeEvent(self, event):
         """Keep the macOS title across the full window width and the Linux
