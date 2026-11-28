@@ -314,6 +314,7 @@
           { label: t("web_to", "To"), value: toOf(open) },
           { label: t("web_transfer", "Transfer"), value: transferOf(open) },
           ...languageFacts(open),
+          ...metadataFacts(open),
         ]
       : [],
   );
@@ -335,6 +336,27 @@
     if (failed) {
       list.push({
         label: t("web_fact_languages_not_written", "Languages not written"),
+        value: tn("web_videos", failed, "{n} video", "{n} videos"),
+        tone: "caution",
+      });
+    }
+    return list;
+  }
+
+  /** The videos a rename wrote the information into, and those it could not. */
+  function metadataFacts(op: Operation): Fact[] {
+    const written = op.files.filter((file) => file.metadata?.length).length;
+    const failed = op.files.filter((file) => file.metadata_error).length;
+    const list: Fact[] = [];
+    if (written) {
+      list.push({
+        label: t("web_fact_metadata_written", "Information written"),
+        value: tn("web_videos", written, "{n} video", "{n} videos"),
+      });
+    }
+    if (failed) {
+      list.push({
+        label: t("web_fact_metadata_not_written", "Information not written"),
         value: tn("web_videos", failed, "{n} video", "{n} videos"),
         tone: "caution",
       });
@@ -438,9 +460,9 @@
       class={tab === "operations" ? "text-ink" : "hover:text-muted"}
       aria-current={tab === "operations" ? "page" : undefined}
     >
-      {t("web_renames_word", "Renames")}<small class="ml-1 font-mono text-[11.5px] font-medium"
-        >{operations?.length ?? ""}</small
-      >
+      {t("web_renames_word", "Renames")}<small class="ml-1 font-mono text-[11.5px] font-medium">
+        {operations?.length ?? ""}
+      </small>
     </a>
     <a
       href={href("/history/processed")}
@@ -449,8 +471,10 @@
       aria-current={tab === "processed" ? "page" : undefined}
     >
       {t("web_processed", "Already processed")}<small
-        class="ml-1 font-mono text-[11.5px] font-medium">{processed?.length ?? ""}</small
+        class="ml-1 font-mono text-[11.5px] font-medium"
       >
+        {processed?.length ?? ""}
+      </small>
     </a>
     {#if picking}
       <button type="button" class="key key-sm -my-2 ml-auto" onclick={endPicking}>
@@ -474,9 +498,9 @@
       {/each}
     </div>
     <h1 class="m-0 text-[52px] leading-[1.04] font-[650] tracking-[-0.04em]">
-      {t("web_history_empty_1", "No rename")}<span class="text-muted"
-        >{t("web_history_empty_2", " yet.")}</span
-      >
+      {t("web_history_empty_1", "No rename")}<span class="text-muted">
+        {t("web_history_empty_2", " yet.")}
+      </span>
     </h1>
     <p class="mt-3 max-w-[640px] text-[16px] leading-[1.45] text-muted">
       {t(
@@ -650,9 +674,9 @@
               </div>
             </div>
             <span class="text-right font-mono text-[12.5px] text-faint">{shortDay(file.date)}</span>
-            <span class="text-right font-mono text-[12.5px] text-faint"
-              >{sizeText(file.size, i18n.language)}</span
-            >
+            <span class="text-right font-mono text-[12.5px] text-faint">
+              {sizeText(file.size, i18n.language)}
+            </span>
           </div>
         {:else}
           <p class="px-3.5 py-6 text-[14px] text-muted">
@@ -721,14 +745,14 @@
                 {/if}
               </div>
               {#if left}
-                <span class="text-right text-[12.5px] text-caution"
-                  >{t("web_stayed", "stayed")}</span
-                >
+                <span class="text-right text-[12.5px] text-caution">
+                  {t("web_stayed", "stayed")}
+                </span>
               {:else if back}
                 {#if !file.follows}
-                  <span class="text-[12.5px] text-muted"
-                    >✓ {t("web_put_back_done", "Put back")}</span
-                  >
+                  <span class="text-[12.5px] text-muted">
+                    ✓ {t("web_put_back_done", "Put back")}
+                  </span>
                 {/if}
               {:else if !file.follows && !open.undone}
                 <button
@@ -750,8 +774,10 @@
                     stroke-width="1.5"
                     stroke-linecap="round"
                     stroke-linejoin="round"
-                    aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.5-3.5M3 3v2.5h2.5" /></svg
+                    aria-hidden="true"
                   >
+                    <path d="M3 8a5 5 0 1 0 1.5-3.5M3 3v2.5h2.5" />
+                  </svg>
                 </button>
               {/if}
             </div>
@@ -774,14 +800,14 @@
               )}
             </b>
             {#if report.skipped.length}
-              <br /><span class="text-caution"
-                >{tn(
+              <br /><span class="text-caution">
+                {tn(
                   "web_files_stayed",
                   report.skipped.length,
                   "{n} left where it is",
                   "{n} left where they are",
-                )}</span
-              >: {reasonText(report.skipped[0].reason)}.
+                )}
+              </span>: {reasonText(report.skipped[0].reason)}.
             {/if}
           </p>
         {/if}

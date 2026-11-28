@@ -29,6 +29,11 @@ In copy or move mode, the MKV videos renamed get the languages the user
 gave their tracks without one, and with fill_track_languages those S.O.K is
 sure of (track_languages.py); the history notes them. A video whose languages
 cannot be written stays renamed, with a warning.
+
+With write_metadata, in copy or move mode too, the MKV and MP4 videos get the
+information of their movie or episode and its poster (metadata.py,
+file_metadata.py): a movie's details are fetched once, before the files move.
+A video whose information cannot be written stays renamed, with a warning.
 """
 
 import asyncio
@@ -36,6 +41,7 @@ import json
 import logging
 import os
 import shutil
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,12 +52,18 @@ from sok.core.batch import STATUS_READY
 from sok.core.history import COPY, LINK, MOVE, Journal, content_kind, record
 from sok.file_operations.artwork import save_artwork
 from sok.file_operations.base_operations import can_hard_link
+from sok.file_operations.file_metadata import (
+    MetadataError,
+    download_cover,
+    write_metadata,
+)
 from sok.file_operations.remux import MKV, convertible
 from sok.file_operations.track_languages import TrackLanguageError, fill_languages
 from sok.server.db import Database
 from sok.server.events import EventBus
 from sok.server.history import History
 from sok.server.jobs import RENAME, Busy, Jobs
+from sok.server.metadata import poster_path, video_info
 from sok.server.notify import Notifier
 from sok.server.search import Searcher, poster_of
 from sok.server.settings import (
@@ -260,6 +272,26 @@ class Renamer:
         """Whether the renames write the missing track languages."""
         return self._settings is not None and self._settings.fill_languages()
 
+    def _writes_metadata(self) -> bool:
+        """Whether the renames write the information into the videos."""
+        return self._settings is not None and self._settings.writes_metadata()
+
+    async def _movie_details(
+        self, media_type: str, plans: List[Tuple[Any, Any, str, List[Path]]]
+    ) -> Dict[int, Dict[str, Any]]:
+        """The details of each movie renamed, by row id, when its information
+        is written: its director and genres."""
+        if media_type != "movies" or not self._writes_metadata():
+            return {}
+        found: Dict[int, Dict[str, Any]] = {}
+        for row, item, _, _ in plans:
+            if item is None:
+                continue
+            details = await self._searcher.movie_details(row)
+            if details:
+                found[row["id"]] = details
+        return found
+
     def _margin(self) -> int:
         """The bytes a rename leaves free on each disk."""
         key = "free_space_margin_gb"
@@ -331,7 +363,8 @@ class Renamer:
                     for row_id in row_ids
                 ]
             plans = [self._plan(row) for row in rows if row is not None]
-            result = await asyncio.to_thread(self._rename, media_type, plans)
+            details = await self._movie_details(media_type, plans)
+            result = await asyncio.to_thread(self._rename, media_type, plans, details)
             result["covers"] = _covers(plans, result)
             if media_type == "tv":
                 self._remember_folders(plans, result)
@@ -355,6 +388,8 @@ class Renamer:
                     "renamed": len(result["moved"]),
                     # Videos renamed whose track languages were not written.
                     "languages_failed": len(result.get("warnings", [])),
+                    # And those whose information was not written.
+                    "metadata_failed": len(result.get("metadata_warnings", [])),
                     "files": [
                         {"from": str(m["from"]), "to": str(m["to"])}
                         for m in result["moved"]
@@ -370,11 +405,15 @@ class Renamer:
         return row, self._searcher.media_item(row), destination, files
 
     def _rename(
-        self, media_type: str, plans: List[Tuple[Any, Any, str, List[Path]]]
+        self,
+        media_type: str,
+        plans: List[Tuple[Any, Any, str, List[Path]]],
+        details: Optional[Dict[int, Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Rename the files of the rows, as one operation of the history.
 
-        Runs in a thread: the file operations block.
+        Runs in a thread: the file operations block. details: the details of
+        the movies whose information is written, by row id.
         """
         total = sum(len(files) for _, item, _, files in plans if item is not None)
         done_before = 0
@@ -399,33 +438,46 @@ class Renamer:
         # Read before the files move: a choice holds for an unchanged file.
         picked = {path: choices_for(row, path) for path, row in row_of.items()}
         warnings: List[Dict[str, str]] = []
-        with record(content_kind(first), store=self._history) as journal:
-            for destination, mappings in mappings_by_dest.items():
-                start = len(reports)
-                if media_type == "movies":
-                    batches = [(mappings, ops.organize_movies_batch)]
-                elif media_type == "tv":
-                    # One series at a time, with its own folder.
-                    batches = [
-                        ([(f, item) for f in files], _series_organizer(ops, item))
-                        for item, files in _by_item(mappings)
-                    ]
-                else:
-                    batches = [(mappings, ops.organize_items_batch)]
-                for batch, organize in batches:
-                    report = organize(
-                        batch, destination, progress_callback=progress, **options
-                    )
-                    _spread_errors(report, [f for f, _ in batch])
-                    if write:
-                        warnings += _fill_languages(
-                            report, row_of, picked, auto, journal
+        # The information of the movies and episodes, with their posters
+        # downloaded once into a folder that goes at the end.
+        info = (
+            _Information(ops, details or {})
+            if media_type in VIDEO_TYPES and self._writes_metadata()
+            else None
+        )
+        try:
+            with record(content_kind(first), store=self._history) as journal:
+                for destination, mappings in mappings_by_dest.items():
+                    start = len(reports)
+                    if media_type == "movies":
+                        batches = [(mappings, ops.organize_movies_batch)]
+                    elif media_type == "tv":
+                        # One series at a time, with its own folder.
+                        batches = [
+                            ([(f, item) for f in files], _series_organizer(ops, item))
+                            for item, files in _by_item(mappings)
+                        ]
+                    else:
+                        batches = [(mappings, ops.organize_items_batch)]
+                    for batch, organize in batches:
+                        report = organize(
+                            batch, destination, progress_callback=progress, **options
                         )
-                    reports.append(report)
-                    done_before += len(batch)
-                moved = [m for r in reports[start:] for m in r.get("moved", [])]
-                if self._config.get("download_posters") and moved:
-                    save_artwork(mappings, moved, destination)
+                        _spread_errors(report, [f for f, _ in batch])
+                        if write:
+                            warnings += _fill_languages(
+                                report, row_of, picked, auto, journal
+                            )
+                        if info is not None:
+                            info.write(report, row_of, journal)
+                        reports.append(report)
+                        done_before += len(batch)
+                    moved = [m for r in reports[start:] for m in r.get("moved", [])]
+                    if self._config.get("download_posters") and moved:
+                        save_artwork(mappings, moved, destination)
+        finally:
+            if info is not None:
+                info.close()
         return {
             "moved": [m for r in reports for m in r.get("moved", [])],
             "subtitles": [s for r in reports for s in r.get("subtitles", [])],
@@ -434,6 +486,9 @@ class Renamer:
             # The files renamed whose track languages could not be written.
             "warnings": warnings,
             "languages": sum(1 for move in journal.moves if move.languages),
+            # The videos whose information was written, and those it failed.
+            "metadata": sum(1 for move in journal.moves if move.metadata),
+            "metadata_warnings": info.warnings if info is not None else [],
             "operation": journal.operation_id,
         }
 
@@ -505,6 +560,9 @@ class Renamer:
                 "warnings": result.get("warnings", []),
                 # The videos whose track languages were written.
                 "languages": result.get("languages", 0),
+                # The videos whose information was written, and those not.
+                "metadata": result.get("metadata", 0),
+                "metadata_warnings": result.get("metadata_warnings", []),
                 "operation": result["operation"],
                 # The posters of the rows renamed, for the history.
                 "covers": result.get("covers", []),
@@ -622,6 +680,66 @@ def _fill_languages(
         if written and move is not None:
             move.languages = written
     return warnings
+
+
+class _Information:
+    """Write the information of their movie or episode into the videos a
+    rename moved (write_metadata), and note it in the history."""
+
+    def __init__(self, ops: Any, details: Dict[int, Dict[str, Any]]) -> None:
+        self._ops = ops
+        self._details = details
+        self._folder = tempfile.TemporaryDirectory(prefix="sok-covers-")
+        # Poster path of a search result → the image downloaded, or None.
+        self._covers: Dict[str, Optional[str]] = {}
+        # The videos whose information could not be written: {"file",
+        # "warning"}.
+        self.warnings: List[Dict[str, str]] = []
+
+    def _cover(self, row: Any) -> Optional[str]:
+        path = poster_path(row)
+        if path is None:
+            return None
+        if path not in self._covers:
+            self._covers[path] = download_cover(path, self._folder.name)
+        return self._covers[path]
+
+    def write(
+        self, report: Dict[str, Any], row_of: Dict[str, Any], journal: Journal
+    ) -> None:
+        """Write into each video a batch renamed; one that fails stays
+        renamed, with its warning."""
+        moves = {move.target: move for move in journal.moves}
+        for moved in report.get("moved", []):
+            source, target = str(moved["from"]), str(moved["to"])
+            row = row_of.get(source)
+            if row is None:
+                continue
+            info = video_info(
+                row,
+                source,
+                self._details.get(row["id"]),
+                getattr(self._ops, "extract_info_from_filename", None),
+            )
+            if info is None:
+                continue
+            move = moves.get(target)
+            try:
+                info.cover = self._cover(row)
+                written = write_metadata(target, info)
+            except Exception as exc:  # noqa: BLE001 - the video is renamed already
+                if not isinstance(exc, MetadataError):
+                    logger.exception("Information of %s", target, exc_info=exc)
+                logger.warning("%s: %s", target, exc)
+                self.warnings.append({"file": source, "warning": str(exc)})
+                if move is not None:
+                    move.metadata_error = str(exc)
+                continue
+            if written and move is not None:
+                move.metadata = written
+
+    def close(self) -> None:
+        self._folder.cleanup()
 
 
 def _spread_errors(report: Dict[str, Any], files: List[Path]) -> None:

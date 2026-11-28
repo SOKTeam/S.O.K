@@ -692,13 +692,13 @@
 
 {#snippet status(row: Row)}
   {#if row.folder_pending}
-    <span class="text-[12.5px] text-accent-text"
-      >{t("web_status_folder_to_pick", "folder to pick")}</span
-    >
+    <span class="text-[12.5px] text-accent-text">
+      {t("web_status_folder_to_pick", "folder to pick")}
+    </span>
   {:else if row.language_pending}
-    <span class="text-[12.5px] text-accent-text"
-      >{t("web_status_language_to_pick", "language to pick")}</span
-    >
+    <span class="text-[12.5px] text-accent-text">
+      {t("web_status_language_to_pick", "language to pick")}
+    </span>
   {:else if row.status === "ok"}
     <Gauge notches={5} />
   {:else if row.status === "ambiguous"}
@@ -812,9 +812,9 @@
         {:else}
           {t("web_found_in", "Found in {sources}.", { sources: sourcesText })}
         {/if}
-        {#if count("ok")}<b class="font-medium text-ink"
-            >{tn("web_n_ready", count("ok"), "{n} recognized", "{n} recognized")}</b
-          >{/if}{#if count("ambiguous")}{count("ok") ? ", " : ""}{tn(
+        {#if count("ok")}<b class="font-medium text-ink">
+            {tn("web_n_ready", count("ok"), "{n} recognized", "{n} recognized")}
+          </b>{/if}{#if count("ambiguous")}{count("ok") ? ", " : ""}{tn(
             "web_n_wait_you",
             count("ambiguous"),
             "{n} waits for you",
@@ -903,8 +903,10 @@
               <div class="mt-0.5 truncate text-[12.5px] text-muted">
                 {#if row.status === "ok"}
                   {match?.by ?? ""}{#if match?.year}{match?.by ? " · " : ""}<span
-                      class="font-mono text-[12px] text-faint">{match.year}</span
-                    >{/if}
+                      class="font-mono text-[12px] text-faint"
+                    >
+                      {match.year}
+                    </span>{/if}
                 {:else if row.status === "ambiguous"}
                   <span class="text-accent-text">{t("web_status_to_pick", "to pick")}</span>
                 {:else}
@@ -956,16 +958,17 @@
                     ? t("web_unknown_title", "Unknown title")
                     : titleOf(row)}
                   {#if books}
-                    {#if match?.by}<span class="ml-2 text-[14px] font-normal text-muted"
-                        >{match.by}</span
-                      >{/if}{#if formatOf(row.files[0])}<span class="tag ml-2"
-                        >{formatOf(row.files[0])}</span
-                      >{/if}
+                    {#if match?.by}<span class="ml-2 text-[14px] font-normal text-muted">
+                        {match.by}
+                      </span>{/if}{#if formatOf(row.files[0])}<span class="tag ml-2">
+                        {formatOf(row.files[0])}
+                      </span>{/if}
                   {:else if games && platformOf(row)}<span class="tag ml-2">{platformOf(row)}</span>
                   {:else if match?.year}<small
                       class="ml-2 font-mono text-[12.5px] font-normal text-faint"
-                      >{match.year}</small
-                    >{/if}
+                    >
+                      {match.year}
+                    </small>{/if}
                 </div>
                 {#if episodic}
                   <div class="mt-[3px] truncate text-[13px] text-faint">{seasonLine(row)}</div>
@@ -982,9 +985,9 @@
                   <div
                     class="grid grid-cols-[62px_minmax(0,1fr)] gap-3 border-t border-line py-[7px]"
                   >
-                    <span class="font-mono text-[12.5px] text-faint"
-                      >{episodeCode(file) ?? "—"}</span
-                    >
+                    <span class="font-mono text-[12.5px] text-faint">
+                      {episodeCode(file) ?? "—"}
+                    </span>
                     <div class="min-w-0">
                       <div class="truncate text-[14px]">{episodeTitle(file) ?? "—"}</div>
                       <div class="mt-0.5 truncate font-mono text-[11.5px] text-faint">
@@ -1071,9 +1074,9 @@
               disabled={!selection.length || renames.running}
               onclick={renameNow}
             >
-              {t("web_rename_selection", "Put away the selection")}<span class="legend"
-                >{selection.length}</span
-              >
+              {t("web_rename_selection", "Put away the selection")}<span class="legend">
+                {selection.length}
+              </span>
             </button>
           </div>
         </div>
@@ -1081,14 +1084,14 @@
     {:else}
       <div class="dock flex flex-wrap items-center gap-2.5 pt-4">
         {#if renaming}
-          <button type="button" class="key" disabled
-            >{t("web_putting_away", "Putting away…")}</button
-          >
+          <button type="button" class="key" disabled>
+            {t("web_putting_away", "Putting away…")}
+          </button>
         {:else if selection.length}
           <button type="button" class="key key-primary" onclick={renameNow}>
-            {t("web_rename_selection", "Put away the selection")}<span class="legend"
-              >{selection.length}</span
-            >
+            {t("web_rename_selection", "Put away the selection")}<span class="legend">
+              {selection.length}
+            </span>
           </button>
         {:else if rows?.length}
           <button
@@ -1097,9 +1100,9 @@
             disabled={!ready.length || renames.running}
             onclick={renameNow}
           >
-            {t(`web_rename_all_${mediaType}`, "Put away the movies")}<span class="legend"
-              >{units(ready)}</span
-            >
+            {t(`web_rename_all_${mediaType}`, "Put away the movies")}<span class="legend">
+              {units(ready)}
+            </span>
           </button>
         {/if}
       </div>
@@ -1157,6 +1160,26 @@
                 rename.result.languages,
                 "Track languages filled in for {n} video.",
                 "Track languages filled in for {n} videos.",
+              )}
+            </p>
+          {/if}
+          {#if rename.result?.metadata}
+            <p class="mt-2 text-[14px] text-muted">
+              {tn(
+                "web_metadata_written",
+                rename.result.metadata,
+                "Information written into {n} video.",
+                "Information written into {n} videos.",
+              )}
+            </p>
+          {/if}
+          {#if rename.result?.metadata_warnings?.length}
+            <p class="mt-2 text-[14px] text-caution">
+              {tn(
+                "web_metadata_failed",
+                rename.result.metadata_warnings.length,
+                "Information not written into {n} video: it is put away all the same.",
+                "Information not written into {n} videos: they are put away all the same.",
               )}
             </p>
           {/if}
@@ -1288,9 +1311,9 @@
                     {[candidate.year, candidate.by].filter(Boolean).join(" · ")}
                   </span>
                   {#if candidate.overview}
-                    <span class="mt-1 line-clamp-2 text-[12.5px] leading-[1.4] text-faint"
-                      >{candidate.overview}</span
-                    >
+                    <span class="mt-1 line-clamp-2 text-[12.5px] leading-[1.4] text-faint">
+                      {candidate.overview}
+                    </span>
                   {/if}
                 </span>
                 {#if index === open.selected}
@@ -1473,12 +1496,12 @@
             <p class="text-[13px] text-muted">{t("web_will_go_here", "Will be put here")}</p>
             <p class="mt-1.5 font-mono text-[13px] leading-[1.4] [overflow-wrap:anywhere]">
               {#if existing && targetOf(open).startsWith(`${existing.path}/`)}
-                <span class="text-ink"
-                  >{#each breakable(`${existing.path}/`) as part, i (i)}{part}<wbr />{/each}</span
-                ><span class="text-faint"
-                  >{#each breakable(targetOf(open).slice(existing.path.length + 1)) as part, i (i)}{part}<wbr
-                    />{/each}</span
-                >
+                <span class="text-ink">
+                  {#each breakable(`${existing.path}/`) as part, i (i)}{part}<wbr />{/each}
+                </span><span class="text-faint">
+                  {#each breakable(targetOf(open).slice(existing.path.length + 1)) as part, i (i)}{part}<wbr
+                    />{/each}
+                </span>
               {:else}
                 {#each breakable(targetOf(open)) as part, i (i)}{part}<wbr />{/each}
               {/if}

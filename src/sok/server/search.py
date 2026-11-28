@@ -322,6 +322,26 @@ class Searcher:
                 ),
             )
 
+    async def movie_details(self, row: Any) -> Optional[Dict[str, Any]]:
+        """The details of the movie picked for a row, with its credits: the
+        director and the genres a rename writes into the file
+        (write_metadata). None when they fail: the file then gets what the
+        search result gives."""
+        candidate = selected_candidate(row)
+        if not candidate or candidate.get("id") is None:
+            return None
+        try:
+            manager = self._manager(MediaType.VIDEO)
+            return await manager.get_details(
+                str(candidate["id"]),
+                ContentType.MOVIE,
+                language=self._language,
+                append_to_response="credits",
+            )
+        except (APIError, SearchStopped, ValueError) as exc:
+            logger.warning("Details failed for movie %s: %s", candidate["id"], exc)
+            return None
+
     async def _series_details(self, candidate: Dict[str, Any]) -> Optional[Dict]:
         """The seasons and the episode titles of a series; None if they fail."""
         manager = self._manager(MediaType.VIDEO)

@@ -211,6 +211,9 @@ def describe(
                 # The track languages written, and why not, if so.
                 "languages": move.languages,
                 "languages_error": move.languages_error,
+                # The information written (its fields), and why not, if so.
+                "metadata": move.metadata,
+                "metadata_error": move.metadata_error,
                 "undone": move.undone,
                 # The new path of the video a subtitle goes with.
                 "follows": move.follows,
