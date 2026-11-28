@@ -455,3 +455,27 @@ def test_hard_links_never_wait(tmp_path, mkvtoolnix):
         assert row_of(client)["language_pending"] is False
     finally:
         client.__exit__(None, None, None)
+
+
+def released(client):
+    with client.app.state.db.transaction() as conn:
+        return [r["released"] for r in conn.execute("SELECT released FROM rows")]
+
+
+def test_a_row_let_go_is_released_for_the_automatic_sorting(multi):
+    wait_for(multi, "wait_audio")
+    row = row_of(multi)
+    assert released(multi) == [0]
+
+    multi.patch(f"/api/rows/{row['id']}", json={"languages_forced": True})
+
+    assert released(multi) == [1]
+
+
+def test_sorting_anyway_again_releases_the_rows_that_waited(multi):
+    wait_for(multi, "wait_audio")
+
+    wait_for(multi, "sort")
+
+    assert row_of(multi)["language_pending"] is False
+    assert released(multi) == [1]
