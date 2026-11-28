@@ -795,7 +795,7 @@
     "batch_empty_title_movies": "Brak filmów do uporządkowania.",
     "batch_empty_title_books": "Brak książek do uporządkowania.",
     "batch_empty_title_games": "Brak gier do uporządkowania.",
-    "batch_empty_text_movies": "Upuść tu folder z filmami. S.O.K znajdzie każdy tytuł i jego plakat, a potem umieści każdy film w osobnym folderze.",
+    "batch_empty_text_movies": "Upuść tu folder z filmami. S.O.K znajdzie każdy tytuł i jego plakat, a potem zmieni nazwę każdego filmu i go uporządkuje.",
     "batch_empty_text_books": "Upuść tu folder z e-bookami. S.O.K znajdzie każdą książkę, jej autora i okładkę, a potem odłoży ją pod autorem.",
     "batch_empty_text_games": "Upuść tu folder z ROM-ami lub ISO. S.O.K rozpozna konsolę, znajdzie tytuł i okładkę, a potem odłoży każdą grę na miejsce.",
     "batch_action_movies": "Uporządkuj filmy",

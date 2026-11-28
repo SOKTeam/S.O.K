@@ -739,7 +739,7 @@
     "batch_empty_title_movies": "Keine Filme zum Sortieren.",
     "batch_empty_title_books": "Keine Bücher zum Sortieren.",
     "batch_empty_title_games": "Keine Spiele zum Sortieren.",
-    "batch_empty_text_movies": "Leg hier einen Ordner mit Filmen ab. S.O.K findet jeden Titel und sein Poster und legt jeden Film in seinen eigenen Ordner.",
+    "batch_empty_text_movies": "Leg hier einen Ordner mit Filmen ab. S.O.K findet jeden Titel und sein Poster, dann benennt es jeden Film um und räumt ihn ein.",
     "batch_empty_text_books": "Leg hier einen Ordner mit E-Books ab. S.O.K findet jedes Buch, seinen Autor und sein Cover und ordnet es unter seinem Autor ein.",
     "batch_empty_text_games": "Leg hier einen Ordner mit ROMs oder ISOs ab. S.O.K erkennt die Konsole, findet Titel und Cover und legt jedes Spiel an seinen Platz.",
     "batch_action_movies": "Filme sortieren",

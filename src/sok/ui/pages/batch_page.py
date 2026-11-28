@@ -118,7 +118,7 @@ KIND_TEXTS: Dict[str, Dict[str, Tuple[str, ...]]] = {
         "empty_text": (
             "batch_empty_text_movies",
             "Drop a folder of movies here. S.O.K finds each title and its "
-            "poster, then puts every movie in its own folder.",
+            "poster, then renames and puts away every movie.",
         ),
         "action": ("batch_action_movies", "Sort the movies"),
         "pick": ("batch_pick_movies", "Which movie is it?"),
