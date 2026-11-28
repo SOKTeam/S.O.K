@@ -63,8 +63,10 @@ class ExampleApi(BaseAPI):
   request with the shared `aiohttp` session and returns the decoded JSON. The
   endpoint is appended to the base URL.
 - A session per event loop (`_ensure_session()`): background workers each run
-  their own loop, and a session cannot be reused on another one.
-- `async with` support and `close()`.
+  their own loop, often at the same time, and a session cannot be reused on
+  another one. The worker closes them when its loop ends.
+- `async with` support and `close()`, which close the session of the running
+  loop only.
 
 Raise the exceptions of `sok.core.exceptions` (`APIAuthenticationError`,
 `APIRateLimitError`, `APINotFoundError`…) rather than generic ones: the media
