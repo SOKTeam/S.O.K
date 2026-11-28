@@ -72,6 +72,11 @@ class Move:
     # keeps them.
     languages: Optional[Dict[str, List[str]]] = None
     languages_error: Optional[str] = None
+    # The information written into the target (file_metadata.py): the
+    # fields, ["title", "year", "cover"]; and why it could not be, if so.
+    # Undoing keeps it.
+    metadata: Optional[List[str]] = None
+    metadata_error: Optional[str] = None
 
 
 @dataclass
@@ -329,8 +334,9 @@ def _put_back(move: Move) -> Optional[str]:
         return MISSING
     remove = False
     back = back_path(move)
-    if move.converted or (move.mode == COPY and move.languages):
-        # A copy whose languages were written is no longer the same size.
+    if move.converted or (move.mode == COPY and (move.languages or move.metadata)):
+        # A copy whose languages or information were written is no longer
+        # the same size.
         if os.path.exists(move.source):
             remove = True
         elif os.path.exists(back):

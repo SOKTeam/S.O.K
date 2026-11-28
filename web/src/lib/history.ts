@@ -12,6 +12,9 @@ export interface HistoryFile {
   /** The track languages written into it, per kind, and why not, if so. */
   languages?: { audio?: string[]; subtitles?: string[] } | null;
   languages_error?: string | null;
+  /** The information written into it (its fields), and why not, if so. */
+  metadata?: string[] | null;
+  metadata_error?: string | null;
   undone: boolean;
   /** The new path of the video a subtitle goes with. */
   follows: string | null;

@@ -66,6 +66,10 @@ SERVER_SETTINGS: Dict[str, Any] = {
     # tracks without one, in copy or move mode only
     # (file_operations/track_languages.py).
     "fill_track_languages": False,
+    # Write the information of the movie or episode (title, year, director,
+    # genres, summary, poster) into the MKV and MP4 videos, in copy or move
+    # mode only (file_operations/file_metadata.py).
+    "write_metadata": False,
     # When a track has no language S.O.K is sure of: "sort" anyway, or the
     # row waits for a choice ("wait_audio": for an audio track, "wait_all":
     # for an audio or subtitle track). See tracks.unsure.
@@ -280,6 +284,14 @@ class Settings:
             self._config.get("file_mode", MOVE) != LINK
         )
 
+    def writes_metadata(self) -> bool:
+        """Whether the renames write the information of the movies and
+        episodes into the videos: the setting is on and the file mode is not
+        a hard link (the file of the torrent)."""
+        return bool(self.value("write_metadata")) and (
+            self._config.get("file_mode", MOVE) != LINK
+        )
+
     # ------------------------------------------------------ Notifications
 
     def notify_values(self) -> Dict[str, str]:
@@ -334,7 +346,12 @@ class Settings:
                 (
                     key
                     in BOOL_SETTINGS
-                    + ("auto_sort", "convert_to_mkv", "fill_track_languages")
+                    + (
+                        "auto_sort",
+                        "convert_to_mkv",
+                        "fill_track_languages",
+                        "write_metadata",
+                    )
                     and isinstance(value, bool)
                 )
                 or (

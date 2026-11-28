@@ -114,8 +114,9 @@ class Notifier:
 
         Args:
             event: {"media_type", "auto", "renamed", "files": [{"from",
-                "to"}]}, and "languages_failed" (videos renamed whose track
-                languages were not written); "event" and "date" are added.
+                "to"}]}, "languages_failed" (videos renamed whose track
+                languages were not written) and "metadata_failed" (whose
+                information was not); "event" and "date" are added.
 
         Returns:
             For each target set, None when it worked, else why it failed.
@@ -306,6 +307,14 @@ class Notifier:
                     "notify_languages_failed",
                     "Track languages not written: {n}",
                     n=event["languages_failed"],
+                )
+            )
+        if event.get("metadata_failed"):
+            lines.append(
+                t(
+                    "notify_metadata_failed",
+                    "Information not written: {n}",
+                    n=event["metadata_failed"],
                 )
             )
         return "\n".join(lines)

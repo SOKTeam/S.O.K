@@ -44,7 +44,11 @@ go wrong. The track languages are tested the same way: the `mkvtoolnix`
 fixtures of `tests/unit/test_track_languages.py` and
 `tests/server/test_fill_languages.py` answer for `mkvmerge --identify` and
 `mkvpropedit` (`FakeMkvToolNix`, with `fail`), and point `SOK_MKVEXTRACT` to a
-missing program so no subtitle is extracted.
+missing program so no subtitle is extracted. The information written into the
+videos too: `tests/unit/test_file_metadata.py` builds a small MP4 that
+`mutagen` reads (`small_mp4`) and fakes `mkvpropedit`;
+`tests/server/test_write_metadata.py` fakes MKVToolNix, the poster download
+and the details of the movie (`movie_details`, with its credits).
 
 ## Tests of the web interface
 

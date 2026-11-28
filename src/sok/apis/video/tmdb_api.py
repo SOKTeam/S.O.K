@@ -97,7 +97,9 @@ class TMDBApi(BaseAPI):
         language = kwargs.get("language", "en")
 
         if content_type == ContentType.MOVIE:
-            return await self.get_movie_details(item_id, language)
+            return await self.get_movie_details(
+                item_id, language, kwargs.get("append_to_response")
+            )
         elif content_type == ContentType.TV_SERIES:
             return await self.get_tv_details(item_id, language)
         else:
@@ -176,19 +178,26 @@ class TMDBApi(BaseAPI):
         return await self._make_request("search/tv", params, self._get_headers())
 
     async def get_movie_details(
-        self, movie_id: str, language: str = "en"
+        self,
+        movie_id: str,
+        language: str = "en",
+        append_to_response: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Get detailed movie information.
 
         Args:
             movie_id: TMDB movie ID.
             language: Language code for results.
+            append_to_response: More in the same request, such as "credits"
+                (the director, for the information written into the files).
 
         Returns:
             Dictionary with movie metadata.
         """
         params = self._get_base_params()
         params["language"] = language
+        if append_to_response:
+            params["append_to_response"] = append_to_response
         return await self._make_request(
             f"movie/{movie_id}", params, self._get_headers()
         )

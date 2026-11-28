@@ -97,6 +97,7 @@ pull it without logging in.
 | `server/search.py`, `server/api/rows.py`      | `Searcher`: the search of the rows, their changes and what the tabs show; its routes |
 | `server/jobs.py`                              | `Jobs`: the slot of the background work, one analysis or one rename at a time        |
 | `server/renames.py`                           | `Renamer`: the renames                                                               |
+| `server/metadata.py`                          | What a rename writes into a video: `video_info()` of a row (`write_metadata`)        |
 | `server/history.py`                           | `History`: the rename history in the database                                        |
 | `server/api/renames.py`                       | The routes of the renames and of the history                                         |
 | `server/api/web.py`                           | Serves the built interface (`web/dist`)                                              |
@@ -458,7 +459,7 @@ interface at each change and sends the `/api` requests to the server.
 
 | Field           | Contents                                                                                                                                                                                                                                                                 |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`      | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages` and `unsure_languages` (`SETTINGS` in `settings.py`) |
+| `settings`      | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages` and `write_metadata` (`SETTINGS` in `settings.py`) |
 | `languages`     | The languages of the interface                                                                                                                                                                                                                                           |
 | `services`      | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`                                                                                                                                                      |
 | `keys`          | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                             |
@@ -466,7 +467,7 @@ interface at each change and sends the `/api` requests to the server.
 | `link_checks`   | In `link` mode, one check per source and destination: `ok`, `problem`, `tested`                                                                                                                                                                                          |
 | `notifications` | `discord`, `webhook`: `{"set"}`; `jellyfin`, `plex`: `{"url", "set"}`; `script`: whether `SOK_AFTER_RENAME` is set (see [Notifications](#notifications))                                                                                                                 |
 | `mkvmerge`      | Whether `mkvmerge` is installed (`mkvmerge_path()`), for `convert_to_mkv`                                                                                                                                                                                                |
-| `mkvpropedit`   | Whether `mkvpropedit` is installed (`mkvpropedit_path()`), for `fill_track_languages`                                                                                                                                                                                    |
+| `mkvpropedit`   | Whether `mkvpropedit` is installed (`mkvpropedit_path()`), for `fill_track_languages` and the MKV videos of `write_metadata`                                                                                                                                            |
 | `track_languages` | The languages a track can be given by hand (`LANGUAGE_CODES`)                                                                                                                                                                                                          |
 | `about`         | `version` of the server, and `data`: the folder of its database (`SOK_CONFIG_DIR`, `/config` in Docker)                                                                                                                                                                  |
 
@@ -476,8 +477,8 @@ interface at each change and sends the `/api` requests to the server.
   and the settings of the server only (`SERVER_SETTINGS`: `auto_sort`, off by
   default, `auto_sort_minutes`, 5 by default, from 1 to 1440, and
   `free_space_margin_gb`, 1 by default, from 0 to 10000, and
-  `convert_to_mkv` and `fill_track_languages`, off by default, and
-  `unsure_languages`, `sort` by default) in the `options` table.
+  `convert_to_mkv`, `fill_track_languages` and `write_metadata`, off by
+  default, and `unsure_languages`, `sort` by default) in the `options` table.
 - **Changing them.** `PATCH /api/settings` takes any of `settings`, `keys`,
   `folders` and `notifications`. Everything is checked before anything is saved; the first problem
   answers `422` with `{"code", "item"}` in `detail`: `unknown_setting`,
@@ -879,6 +880,59 @@ them; `sok.server.tracks` keeps what is read.
   is no longer the size of its original: undoing deletes it while the
   original is there (as a converted copy).
 
+### Information in the files
+
+With `write_metadata` on, a rename writes the information of the movie or the
+episode into its video, as music files have their tags and covers: a player,
+Windows Explorer or Finder then show the real title, the year and the poster
+instead of the name of the release. `sok.file_operations.file_metadata`
+writes it; `sok.server.metadata` says what to write.
+
+- **What.** A movie (`video_info()`): its title, its date
+  (`release_date`), its directors, its genres, its summary (`overview`) and its
+  poster. An episode: its series, its season and number (read from the name
+  the file had before its rename, `extract_info_from_filename`), the title of
+  the episode (`episodes` of the details of the row) and the poster of the
+  series. No cast. The texts are in the language of the settings, as the
+  names.
+- **The details of a movie.** Before the files move, the `Renamer` asks
+  `Searcher.movie_details()` for each movie renamed: one more request to the
+  video service, with `append_to_response=credits` for TMDB (its crew gives
+  the directors, `job` `Director`; the OMDb `Director` works too). A request
+  that fails leaves the movie with what its search result gives. Nothing is
+  asked with the setting off, or in `link` mode.
+- **The poster** of the result picked (`poster_path`) is downloaded once per
+  rename at 780 pixels wide (`download_cover`, `w780` for TMDB), into a
+  temporary folder deleted at the end; a JPEG or a PNG only, 10 MB at most. A
+  poster that fails leaves the video with its other information.
+- **An MKV** (`mkvpropedit`, `Settings.writes_metadata()`): `--edit info --set
+  title=` gives the title of the file ("Dune", or "Severance - S01E02 - Half
+  Loop"), `--tags global:` the Matroska tags (`mkv_tags`: `TITLE`,
+  `DATE_RELEASED`, `DIRECTOR`, `GENRE`, `SUMMARY` at level 50 for a movie; the
+  series at 70, the season at 60 and the episode at 50 with `PART_NUMBER`),
+  and the poster becomes the `cover.jpg` attachment (an old `cover.*` is
+  deleted first). Only the header changes. The global tags are all replaced;
+  the tags of the tracks stay. The MKV is read again (`mkvmerge --identify`):
+  the same tracks, its new title, a cover.
+- **An MP4 or M4V** (`mutagen`, no tool needed): the iTunes tags `©nam`,
+  `©day`, `©gen`, `desc` (255 characters) and `ldes`, the directors in
+  `iTunMOVI`, `stik` (9 a movie, 10 an episode), `tvsh`, `tvsn`, `tves`,
+  `tven` for an episode, and the poster in `covr`. It is read again: the same
+  duration, its title. AVI and TS get nothing.
+- **When.** S.O.K replaces the information already there: the title of a
+  release is often wrong. Never in `link` mode (the switch is greyed): the
+  copy in `copy` mode, the file itself in `move` mode, the new MKV after a
+  conversion, after its track languages. It applies to every rename, by hand
+  or automatic. Without `mkvpropedit`, only the MP4 videos get it.
+- **The result** gives `metadata` (the videos written) and
+  `metadata_warnings`; the history saves `metadata` (the fields written:
+  `title`, `year`, `director`, `genres`, `summary`, `season`, `episode`,
+  `episode_title`, `cover`) or `metadata_error` on the file, and the
+  notification counts `metadata_failed`.
+- **When it fails** (`MetadataError`), the video stays renamed, with its
+  warning. **Undo** keeps the information; a copy written into is deleted
+  while its original is there (as for the track languages).
+
 ## Automatic sorting
 
 `Watcher` (`server/watcher.py`) runs as a task of the server from its start.
@@ -940,10 +994,11 @@ the rename, as they are.
 | Script   | `SOK_AFTER_RENAME` only (environment)               | Runs the command, the event as JSON on its standard input                       |
 
 - **The event**: `{"event": "renamed", "date", "media_type", "auto",
-"renamed", "languages_failed", "files": [{"from", "to"}]}` (`languages_failed`:
-  the videos renamed whose track languages were not written, see
-  [Track languages](#track-languages)); a test sends `"event": "test"` with
-  no file.
+"renamed", "languages_failed", "metadata_failed", "files": [{"from", "to"}]}`
+  (`languages_failed`: the videos renamed whose track languages were not
+  written, see [Track languages](#track-languages); `metadata_failed`: whose
+  information was not, see [Information in the files](#information-in-the-files));
+  a test sends `"event": "test"` with no file.
 - **A problem**: when the automatic sorting cannot rename a tab for lack of
   room, the `Renamer` sends `{"event": "not_enough_space", "date",
 "media_type", "auto": true, "renamed": 0, "files": [], "destination",
@@ -983,9 +1038,11 @@ to 3 posters of the rows it renamed, kept in the result of its rename by
 `Renamer`; `[]` before 1.6), and `files`:
 `index`, `source`, `target`, `mode`, `converted` (to MKV, see
 [Conversion to MKV](#conversion-to-mkv)), `languages` and `languages_error`
-(see [Track languages](#track-languages)), `undone`, `follows` (the new path
-of the video of a subtitle). The scene says "moved, converted to MKV", the
-track languages written and the videos whose languages were not.
+(see [Track languages](#track-languages)), `metadata` and `metadata_error`
+(see [Information in the files](#information-in-the-files)), `undone`,
+`follows` (the new path of the video of a subtitle). The scene says "moved,
+converted to MKV", the track languages written and the videos whose
+languages were not, and the videos whose information was written or not.
 
 `POST /api/history/{id}/undo` undoes the whole operation, or with `{"index"}`
 one file and its subtitles. It answers `restored` (the paths put back),

@@ -309,6 +309,26 @@
           ),
   );
 
+  // The information of the movie or episode is written into the files: copy
+  // or move only. An MKV needs mkvpropedit, an MP4 nothing.
+  const metadataPossible = $derived(mode !== "link");
+  const metadataText = $derived(
+    mode === "link"
+      ? t(
+          "web_fill_languages_link",
+          "Not with hard links: the file is the torrent's, it must not change. Choose Copy or Move.",
+        )
+      : !data?.mkvpropedit
+        ? t(
+            "web_write_metadata_missing",
+            "MP4 only: mkvpropedit (MKVToolNix), which writes into the MKV files, is not installed on this server. The Docker image has it.",
+          )
+        : t(
+            "web_write_metadata_hint",
+            "A movie gets its title, year, director, genres, summary and poster; an episode its series, season, number and title. MKV and MP4 only.",
+          ),
+  );
+
   // A track without a sure language: sort anyway, or the row waits.
   const UNSURE = ["sort", "wait_audio", "wait_all"] as const;
   type Unsure = (typeof UNSURE)[number];
@@ -686,6 +706,14 @@
               onchange={(checked) => save({ settings: { fill_track_languages: checked } })}
             />
             {@render hint(languagesText)}
+            <!-- Written into the file: never with hard links. -->
+            <Switch
+              label={t("web_write_metadata", "Write the information into the files")}
+              checked={metadataPossible && Boolean(data.settings.write_metadata)}
+              disabled={!metadataPossible}
+              onchange={(checked) => save({ settings: { write_metadata: checked } })}
+            />
+            {@render hint(metadataText)}
           </div>
           <!-- When a track has no sure language: sort anyway, or wait for a choice. -->
           <Line label={t("web_unsure_languages", "Unsure language")}>
@@ -927,10 +955,12 @@
               <p class="text-faint">{EXAMPLES[example].before}</p>
               <p class="mt-1.5 text-ink">
                 {#if small}{#each small as piece, i (i)}<span
-                      class={piece.filled ? "text-accent-text" : ""}>{piece.text}</span
-                    >{/each}{:else}<span class="font-sans text-faint"
-                    >{t("web_preview_none", "No name with this model.")}</span
-                  >{/if}
+                      class={piece.filled ? "text-accent-text" : ""}
+                    >
+                      {piece.text}
+                    </span>{/each}{:else}<span class="font-sans text-faint">
+                    {t("web_preview_none", "No name with this model.")}
+                  </span>{/if}
               </p>
             </div>
           </div>
@@ -1094,9 +1124,9 @@
               tone="ui"
             />
             <div class="mt-2.5">
-              <button type="button" class="key key-sm" onclick={logOut}
-                >{t("web_log_out", "Log out")}</button
-              >
+              <button type="button" class="key key-sm" onclick={logOut}>
+                {t("web_log_out", "Log out")}
+              </button>
             </div>
           {/if}
         </div>
@@ -1166,14 +1196,9 @@
           >
             <span class="font-mono text-[13px] text-faint">{clock(op.date)}</span>
             <span class="min-w-0 truncate">
-              <b class="font-medium text-ink"
-                >{tn(
-                  "web_files_sorted",
-                  videos(op).length,
-                  "{n} file sorted",
-                  "{n} files sorted",
-                )}</b
-              >{#if titleOf(op)}, {titleOf(op)}{/if}
+              <b class="font-medium text-ink">
+                {tn("web_files_sorted", videos(op).length, "{n} file sorted", "{n} files sorted")}
+              </b>{#if titleOf(op)}, {titleOf(op)}{/if}
             </span>
             <span class="font-mono text-[12.5px] text-faint">auto</span>
           </div>
@@ -1202,18 +1227,20 @@
             stroke-width="40"
             stroke-linejoin="round"
             stroke-linecap="round"
-            ><path d="M124 121 256 62 442 146 256 229 70 146 70 360 256 446 442 360 442 146" /><path
+          >
+            <path d="M124 121 256 62 442 146 256 229 70 146 70 360 256 446 442 360 442 146" /><path
               d="M256 284V446"
               class="stroke-accent"
-            /></svg
-          >
+            />
+          </svg>
         </div>
         <div class="min-w-0">
           <p class="text-[14px] font-semibold">
             S.O.K Server{#if message.date}<small
                 class="ml-2 font-mono text-[11px] font-normal text-faint"
-                >{clock(message.date)}</small
-              >{/if}
+              >
+                {clock(message.date)}
+              </small>{/if}
           </p>
           <div class="mt-1 text-[14px] leading-[1.5] text-muted">
             <p><b class="font-semibold text-ink">S.O.K Server</b> · {message.type}</p>

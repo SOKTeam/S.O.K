@@ -12,6 +12,10 @@ export interface RenameResult {
    * number of videos that got some (S.O.K Server 1.6). */
   warnings?: { file: string; warning: string }[];
   languages?: number;
+  /** The videos renamed whose information was not written, and the number
+   * of videos that got it (write_metadata). */
+  metadata_warnings?: { file: string; warning: string }[];
+  metadata?: number;
   /** The operation of the history. */
   operation: string | null;
 }
