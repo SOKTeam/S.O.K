@@ -15,6 +15,9 @@ Handles HTTP session management, request lifecycle, and connection pooling.
 """
 
 import asyncio
+import threading
+import weakref
+
 import aiohttp
 from typing import Dict, Any, Optional
 from sok.core.exceptions import (
@@ -26,6 +29,20 @@ from sok.core.exceptions import (
     APITimeoutError,
 )
 from sok.core.interfaces import MediaAPI
+
+
+# Every API client made, to close their sessions when an event loop ends.
+_CLIENTS: "weakref.WeakSet[BaseAPI]" = weakref.WeakSet()
+
+
+async def close_loop_sessions() -> None:
+    """Close the sessions every API client opened in the running event loop.
+
+    A search worker calls it before closing its loop, so no session is left
+    open on a loop that is gone.
+    """
+    for client in list(_CLIENTS):
+        await client.close()
 
 
 class BaseAPI(MediaAPI):
@@ -49,89 +66,84 @@ class BaseAPI(MediaAPI):
         """
         self.api_key: str = api_key
         self.base_url: str = base_url
-        self._session: Optional[aiohttp.ClientSession] = None
-        self._session_loop: Optional[object] = None
+        # One session per event loop. Each search worker runs its own loop
+        # in its own thread, and several pages search at once (a drop on
+        # the home page fills Movies and TV Shows, both on TMDB): a worker
+        # must never close or reuse the session of another one.
+        self._sessions: Dict[asyncio.AbstractEventLoop, aiohttp.ClientSession] = {}
+        self._sessions_lock = threading.Lock()
+        _CLIENTS.add(self)
+
+    @staticmethod
+    def _running_loop() -> Optional[asyncio.AbstractEventLoop]:
+        try:
+            return asyncio.get_running_loop()
+        except RuntimeError:
+            return None
 
     @property
     def session(self) -> Optional[aiohttp.ClientSession]:
-        """Get the HTTP session.
-
-        Returns:
-            The aiohttp ClientSession if valid for current event loop, None otherwise.
-        """
-        return self._session
+        """The HTTP session of the running event loop, or None."""
+        loop = self._running_loop()
+        with self._sessions_lock:
+            return self._sessions.get(loop) if loop is not None else None
 
     @session.setter
     def session(self, value: Optional[aiohttp.ClientSession]) -> None:
-        """Set the HTTP session.
+        """Set the HTTP session of the running event loop.
 
         Args:
             value: The aiohttp ClientSession to use, or None to clear.
         """
-        self._session = value
-        if value is not None:
-            try:
-                self._session_loop = asyncio.get_running_loop()
-            except RuntimeError:
-                self._session_loop = None
-
-    def _is_session_valid(self) -> bool:
-        """Check if the current session is valid for the running event loop.
-
-        Returns:
-            True if session exists, is not closed, and belongs to current loop.
-        """
-        if self._session is None or self._session.closed:
-            return False
-        try:
-            current_loop = asyncio.get_running_loop()
-            return self._session_loop is current_loop
-        except RuntimeError:
-            return False
+        loop = self._running_loop()
+        if loop is None:
+            return
+        with self._sessions_lock:
+            if value is None:
+                self._sessions.pop(loop, None)
+            else:
+                self._sessions[loop] = value
 
     async def _ensure_session(self) -> aiohttp.ClientSession:
-        """Return a session bound to the running event loop.
+        """Return the session of the running event loop, opening it if needed.
 
-        Each worker runs its own event loop and closes it when done, so a
-        session kept from an earlier search would fail with "Event loop is
-        closed". A new one is opened whenever the loop changed.
+        The sessions of the loops already closed (workers that ended) are
+        forgotten; those of the other running loops are left alone.
 
         Returns:
             The aiohttp session for the current event loop.
         """
-        session = self._session
-        if session is None or not self._is_session_valid():
-            if session and not session.closed:
-                try:
-                    await session.close()
-                except Exception:
-                    pass
-            session = aiohttp.ClientSession()
-            self._session = session
-            self._session_loop = asyncio.get_running_loop()
-        return session
+        loop = asyncio.get_running_loop()
+        with self._sessions_lock:
+            for other in [one for one in self._sessions if one.is_closed()]:
+                del self._sessions[other]
+            session = self._sessions.get(loop)
+            if session is None or session.closed:
+                session = aiohttp.ClientSession()
+                self._sessions[loop] = session
+            return session
 
     async def __aenter__(self) -> "BaseAPI":
         """Enter async context manager.
 
-        Creates a new aiohttp session bound to the current event loop.
+        Opens a session for the current event loop.
 
         Returns:
             Self for use in async with statement.
         """
-        self._session = aiohttp.ClientSession()
-        self._session_loop = asyncio.get_running_loop()
+        await self._ensure_session()
         return self
 
     async def __aexit__(self, *args) -> None:
         """Exit async context manager.
 
-        Closes the aiohttp session and cleans up resources.
+        Closes the session of the current event loop.
         """
-        if self._session:
-            await self._session.close()
-            self._session = None
-            self._session_loop = None
+        loop = asyncio.get_running_loop()
+        with self._sessions_lock:
+            session = self._sessions.pop(loop, None)
+        if session is not None:
+            await session.close()
 
     async def _make_request(
         self,
@@ -244,14 +256,17 @@ class BaseAPI(MediaAPI):
         return ""
 
     async def close(self) -> None:
-        """Close the aiohttp session.
+        """Close the aiohttp session of the running event loop.
 
-        Safe to call multiple times. Errors during close are silently ignored.
+        The sessions of other loops belong to other workers and are left
+        alone. Safe to call multiple times. Errors during close are silently
+        ignored.
         """
-        if self._session:
+        loop = asyncio.get_running_loop()
+        with self._sessions_lock:
+            session = self._sessions.pop(loop, None)
+        if session is not None:
             try:
-                await self._session.close()
+                await session.close()
             except Exception:
                 pass
-            self._session = None
-            self._session_loop = None

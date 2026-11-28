@@ -17,6 +17,7 @@ import logging
 from typing import Optional
 from PySide6.QtCore import QObject, Signal
 from sok.config.config_manager import ConfigManager, get_config_manager
+from sok.apis.base_api import close_loop_sessions
 from sok.core.exceptions import APIError
 from sok.ui.errors import error_message
 
@@ -62,6 +63,11 @@ class BaseWorker(QObject):
             try:
                 self.execute()
             finally:
+                # The sessions opened by this loop die with it.
+                try:
+                    self._loop.run_until_complete(close_loop_sessions())
+                except Exception as exc:
+                    logger.debug("Closing the sessions failed: %s", exc)
                 self._loop.close()
         except APIError as exc:
             # The technical message goes to the log, the user gets a

@@ -133,9 +133,14 @@ static files that it serves. See [S.O.K Server](/server/overview/).
 Renaming follows a similar path, through the file operations instead of the
 APIs: see [The path of a rename](/architecture/organizing/).
 
-Each worker has its own event loop, so an API opens a new HTTP session when the
-loop changes (`BaseAPI._ensure_session()`): a session can only be used on the
-loop that created it.
+Each worker has its own event loop, and several run at once: a drop on the
+home page fills Movies and TV Shows, which both search TMDB in their own
+thread. So an API keeps one HTTP session per event loop
+(`BaseAPI._ensure_session()`, behind a lock): a session can only be used on the
+loop that created it, and a worker never closes the session of another one.
+Before closing its loop, the worker closes the sessions opened on it
+(`close_loop_sessions()` in `BaseWorker.run`); the sessions of loops already
+closed are forgotten.
 
 :::caution
 Widgets and `QPixmap` must only be created in the GUI thread. Workers
