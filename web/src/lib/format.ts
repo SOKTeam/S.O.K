@@ -21,6 +21,50 @@ export function pickLanguage(
   return null;
 }
 
+/** The name of a language in a language: ("ja", "fr") → "japonais". A
+ * code the browser does not know stays as it is. */
+export function languageName(code: string, language: string): string {
+  try {
+    return new Intl.DisplayNames([language], { type: "language" }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** The channels of a sound as people say them: 6 → "5.1", 2 → "2.0". */
+export function channelsText(channels: number | null): string {
+  if (!channels) return "";
+  const named: Record<number, string> = {
+    1: "1.0",
+    2: "2.0",
+    3: "2.1",
+    6: "5.1",
+    7: "6.1",
+    8: "7.1",
+  };
+  return named[channels] ?? `${channels} ch`;
+}
+
+/** The names of languages in a language, without repeats: ["fr", "pt-BR"]
+ * → "French, Brazilian Portuguese". A code the browser does not know stays
+ * as it is. */
+export function languageNames(codes: readonly string[], language: string): string {
+  let names: Intl.DisplayNames | null = null;
+  try {
+    names = new Intl.DisplayNames([language], { type: "language" });
+  } catch {
+    names = null;
+  }
+  const words = [...new Set(codes)].map((code) => {
+    try {
+      return names?.of(code) ?? code;
+    } catch {
+      return code;
+    }
+  });
+  return new Intl.ListFormat(language, { type: "conjunction" }).format(words);
+}
+
 /** The folder that holds a path: "/data/movies" → "/data", "/data" → "/". */
 export function parentFolder(path: string): string {
   return path.replace(/\/[^/]+\/?$/, "") || "/";

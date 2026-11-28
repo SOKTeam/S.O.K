@@ -114,7 +114,8 @@ class Notifier:
 
         Args:
             event: {"media_type", "auto", "renamed", "files": [{"from",
-                "to"}]}; "event" and "date" are added.
+                "to"}]}, and "languages_failed" (videos renamed whose track
+                languages were not written); "event" and "date" are added.
 
         Returns:
             For each target set, None when it worked, else why it failed.
@@ -299,4 +300,12 @@ class Notifier:
         lines += [f"• {name}" for name in names[:MAX_LISTED]]
         if len(names) > MAX_LISTED:
             lines.append(t("notify_more", "…and {n} more", n=len(names) - MAX_LISTED))
+        if event.get("languages_failed"):
+            lines.append(
+                t(
+                    "notify_languages_failed",
+                    "Track languages not written: {n}",
+                    n=event["languages_failed"],
+                )
+            )
         return "\n".join(lines)

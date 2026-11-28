@@ -54,6 +54,7 @@ from sok.server.history import unchanged
 from sok.server.jobs import SCAN, Busy, Jobs
 from sok.server.search import Searcher, SearchStopped, poster_of, search_error
 from sok.server.settings import MEDIA_TYPES, SOURCES, Settings
+from sok.server.tracks import VIDEO_TYPES, TrackCache
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +174,7 @@ class Scans:
         self._events = events
         self._searcher = searcher
         self._jobs = jobs
+        self._tracks = TrackCache(db)
         # Phase of the running analysis (detect, search) and its progress.
         self._progress: Optional[Dict[str, Any]] = None
         with db.transaction() as conn:
@@ -236,12 +238,16 @@ class Scans:
                     "UPDATE scans SET processed = ? WHERE id = ?", (skipped, scan_id)
                 )
             self._save(report)
+            # The tracks of the videos, for their languages.
+            await asyncio.to_thread(self._tracks.refresh, self._video_files())
             self._set_progress("search", 0, 0)
             await self._searcher.search_pending(
                 lambda done, total: self._set_progress("search", done, total)
             )
             # The folders of the series, new or kept: the library changed.
             await asyncio.to_thread(self._searcher.refresh_folders)
+            # The rows waiting for the languages of their tracks.
+            await asyncio.to_thread(self._searcher.refresh_languages)
         except SearchStopped as exc:
             self._finish(scan_id, FAILED, search_error(exc), missing)
             return
@@ -329,6 +335,16 @@ class Scans:
                 ],
             )
 
+    def _video_files(self) -> List[str]:
+        """The files of the rows of the Movies and TV tabs."""
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT files FROM rows WHERE media_type IN"
+                f" ({', '.join('?' * len(VIDEO_TYPES))})",
+                VIDEO_TYPES,
+            ).fetchall()
+        return [file for row in rows for file in json.loads(row["files"])]
+
     def _finish(
         self,
         scan_id: int,
@@ -368,8 +384,10 @@ class Scans:
                 for media_type in MEDIA_TYPES
             }
             for row in conn.execute(
-                # A series waiting for the choice of its folder is to pick.
-                "SELECT media_type, CASE WHEN folder_pending THEN ? ELSE status"
+                # A series waiting for the choice of its folder, or a video
+                # for the languages of its tracks, is to pick.
+                "SELECT media_type, CASE WHEN folder_pending OR language_pending"
+                " THEN ? ELSE status"
                 " END AS status, COUNT(*) AS n FROM rows GROUP BY 1, 2",
                 (STATUS_AMBIGUOUS,),
             ):

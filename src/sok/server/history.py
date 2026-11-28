@@ -208,6 +208,9 @@ def describe(
                 "mode": move.mode,
                 # Converted to MKV on the way.
                 "converted": move.converted,
+                # The track languages written, and why not, if so.
+                "languages": move.languages,
+                "languages_error": move.languages_error,
                 "undone": move.undone,
                 # The new path of the video a subtitle goes with.
                 "follows": move.follows,

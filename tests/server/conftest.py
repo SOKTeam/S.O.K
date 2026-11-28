@@ -55,6 +55,7 @@ class FakeManager:
                 "title": "Dune",
                 "release_date": "2021-09-15",
                 "poster_path": "/dune.jpg",
+                "original_language": "en",
             },
             {"id": 841, "title": "Dune", "release_date": "1984-12-14"},
         ],

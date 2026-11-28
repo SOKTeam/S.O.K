@@ -66,6 +66,18 @@ from sok.media.factory import create_media_item
 from sok.media.video.series import Series
 from sok.server.db import Database
 from sok.server.settings import Settings
+from sok.file_operations.track_languages import KINDS, LANGUAGE_CODES
+from sok.server.tracks import (
+    VIDEO_TYPES,
+    TrackCache,
+    choices_for,
+    describe_tracks,
+    row_tracks,
+    selected_candidate,
+    unsure,
+    with_choice,
+    with_forced,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -173,6 +185,7 @@ class Searcher:
 
     def __init__(self, db: Database, config: ConfigManager, settings: Settings) -> None:
         self._db = db
+        self._tracks = TrackCache(db)
         self._config = config
         self._settings = settings
         self._video = VideoFileOperations()
@@ -262,6 +275,7 @@ class Searcher:
         await self._save_match(row_id, kind, match)
         if kind == "episode":
             self.refresh_folders([row_id])
+        self.refresh_languages([row_id])
 
     def _matcher(self, kind: str) -> BatchMatcher:
         search = SEARCHES[kind]
@@ -350,9 +364,11 @@ class Searcher:
         destination: Optional[int] = None,
         destinations: int = 1,
         folder: Optional[Union[int, str]] = None,
+        track_language: Optional[Dict[str, Any]] = None,
+        languages_forced: Optional[bool] = None,
     ) -> None:
-        """Pick a candidate (the row is then Ready), a destination folder, or
-        the folder of a series that has several.
+        """Pick a candidate (the row is then Ready), a destination folder,
+        the folder of a series that has several, or the language of a track.
 
         Args:
             row_id: The row.
@@ -361,13 +377,29 @@ class Searcher:
             destinations: How many destination folders the media type has.
             folder: Index of the existing folder of the series picked, or
                 NEW_FOLDER for a new one.
+            track_language: {"kind", "position", "language"}: the language
+                of a track of its videos (None: back to automatic), for all
+                its files.
+            languages_forced: True sorts the row without the languages it
+                waits for (unsure_languages); False makes it wait again.
 
         Raises:
             UnknownRow: No row has this id.
-            InvalidChange: invalid_selection, invalid_destination or
-                invalid_folder.
+            InvalidChange: invalid_selection, invalid_destination,
+                invalid_folder or invalid_track_language.
         """
         row = self._row(row_id)
+        choices = None
+        if track_language is not None:
+            choices = self._track_choice(row, track_language)
+        if languages_forced is not None:
+            if row["media_type"] not in VIDEO_TYPES:
+                raise InvalidChange("invalid_track_language")
+            choices = with_forced(
+                row if choices is None else {**dict(row), "track_choices": choices},
+                json.loads(row["files"]),
+                languages_forced,
+            )
         candidates = json.loads(row["candidates"])
         if selected is not None and not 0 <= selected < len(candidates):
             raise InvalidChange("invalid_selection")
@@ -389,6 +421,11 @@ class Searcher:
                     "UPDATE rows SET selected = ?, status = ?, details = ? WHERE id = ?",
                     (selected, STATUS_READY, details, row_id),
                 )
+            if choices is not None:
+                conn.execute(
+                    "UPDATE rows SET track_choices = ? WHERE id = ?",
+                    (choices, row_id),
+                )
             if destination is not None:
                 conn.execute(
                     "UPDATE rows SET destination = ? WHERE id = ?",
@@ -396,8 +433,63 @@ class Searcher:
                 )
         if selected is not None and row["kind"] == "episode":
             self.refresh_folders([row_id])
+        self.refresh_languages([row_id])
+
+    def refresh_languages(self, row_ids: Optional[Iterable[int]] = None) -> None:
+        """Say again which video rows wait for the languages of their tracks
+        (language_pending, the unsure_languages setting): after an
+        analysis, a choice, a search, or a change of the settings.
+
+        Args:
+            row_ids: These rows only; every video row when None.
+        """
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM rows WHERE media_type IN"
+                f" ({', '.join('?' * len(VIDEO_TYPES))})",
+                VIDEO_TYPES,
+            ).fetchall()
+        if row_ids is not None:
+            wanted = set(row_ids)
+            rows = [r for r in rows if r["id"] in wanted]
+        mode = self._settings.value("unsure_languages")
+        fill, to_mkv = self._settings.fill_languages(), self._settings.to_mkv()
+        writable = self._settings.writes_tracks()
+        updates = []
+        for row in rows:
+            files = json.loads(row["files"])
+            # Only a Ready row waits: the others are to pick or search already.
+            waits = row["status"] == STATUS_READY and unsure(
+                row, files, self._tracks.tracks(files), fill, to_mkv, writable, mode
+            )
+            updates.append((int(waits), row["id"]))
+        with self._db.transaction() as conn:
+            conn.executemany(
+                "UPDATE rows SET language_pending = ? WHERE id = ?", updates
+            )
 
     # ------------------------------------------------- Existing series folder
+
+    @staticmethod
+    def _track_choice(row: Any, change: Dict[str, Any]) -> str:
+        """The track_choices of a row with one more choice, as JSON.
+
+        Raises:
+            InvalidChange: invalid_track_language, for a row that is not a
+                video, a kind, place or language S.O.K does not know.
+        """
+        kind, position = change.get("kind"), change.get("position")
+        language = change.get("language")
+        if (
+            row["media_type"] not in VIDEO_TYPES
+            or kind not in KINDS
+            or not isinstance(position, int)
+            or isinstance(position, bool)
+            or position < 1
+            or (language is not None and language not in LANGUAGE_CODES)
+        ):
+            raise InvalidChange("invalid_track_language")
+        return with_choice(row, json.loads(row["files"]), kind, position, language)
 
     def _video_service(self) -> str:
         """The service of the ids of the series: "tvdb" or "tmdb"."""
@@ -561,6 +653,11 @@ class Searcher:
             if item is not None
             else [None] * len(files)
         )
+        video = row["media_type"] in VIDEO_TYPES
+        tracks = self._tracks.tracks(files) if video else {}
+        candidate = selected_candidate(row)
+        fill, to_mkv = self._settings.fill_languages(), self._settings.to_mkv()
+        writable = self._settings.writes_tracks()
         return {
             "id": row["id"],
             "media_type": row["media_type"],
@@ -579,6 +676,17 @@ class Searcher:
                     "new_name": name,
                     # Why the last rename left the file: {"code", "message"}.
                     "error": errors.get(path),
+                    # The tracks without a language, and those a rename
+                    # fills in; None when not read (not a video).
+                    "tracks": describe_tracks(
+                        tracks.get(path),
+                        path,
+                        candidate,
+                        fill,
+                        to_mkv,
+                        choices_for(row, path),
+                        writable,
+                    ),
                 }
                 for path, name in zip(files, names)
             ],
@@ -587,6 +695,14 @@ class Searcher:
             # whether the row waits for a choice among them.
             "series_folder": json.loads(row["series_folder"] or "null"),
             "folder_pending": bool(row["folder_pending"]),
+            # Whether it waits for the languages of its tracks
+            # (unsure_languages): it is to pick, never sorted until then.
+            "language_pending": bool(row["language_pending"]),
+            # The tracks without a language of its videos, for the user to
+            # give them one (see tracks.row_tracks); None when not read.
+            "track_languages": row_tracks(row, files, tracks, fill, to_mkv, writable)
+            if video
+            else None,
             # What the scene shows without opening the files.
             "size": _size(files),
             "quality": _quality(files[0]) if files else None,

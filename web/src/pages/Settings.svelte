@@ -289,6 +289,59 @@
           ),
   );
 
+  // The track languages are written into the files: copy or move only, with
+  // mkvpropedit.
+  const languagesPossible = $derived(Boolean(data?.mkvpropedit) && mode !== "link");
+  const languagesText = $derived(
+    !data?.mkvpropedit
+      ? t(
+          "web_fill_languages_missing",
+          "mkvpropedit (MKVToolNix) is not installed on this server. The Docker image has it.",
+        )
+      : mode === "link"
+        ? t(
+            "web_fill_languages_link",
+            "Not with hard links: the file is the torrent's, it must not change. Choose Copy or Move.",
+          )
+        : t(
+            "web_fill_languages_hint",
+            "Audio and subtitle tracks without a language get the one S.O.K is sure of: from the track name, the subtitle text or the file name. MKV only: an MP4 gets them once converted.",
+          ),
+  );
+
+  // A track without a sure language: sort anyway, or the row waits.
+  const UNSURE = ["sort", "wait_audio", "wait_all"] as const;
+  type Unsure = (typeof UNSURE)[number];
+  function unsureName(value: Unsure): string {
+    switch (value) {
+      case "wait_audio":
+        return t("web_unsure_wait_audio", "Wait for audio");
+      case "wait_all":
+        return t("web_unsure_wait_all", "Wait for all");
+      default:
+        return t("web_unsure_sort", "Sort anyway");
+    }
+  }
+  function unsureText(value: Unsure): string {
+    switch (value) {
+      case "wait_audio":
+        return t(
+          "web_unsure_wait_audio_hint",
+          "A video with an audio track whose language is not sure waits for your choice: neither the automatic sorting nor “Sort” put it away until then.",
+        );
+      case "wait_all":
+        return t(
+          "web_unsure_wait_all_hint",
+          "A video with an audio or subtitle track whose language is not sure waits for your choice. A text subtitle, read when renaming, never makes it wait.",
+        );
+      default:
+        return t(
+          "web_unsure_sort_hint",
+          "The videos are put away even when a track keeps no language.",
+        );
+    }
+  }
+
   // ------------------------------------------------------------ Automatic sorting
 
   async function saveAuto(on: boolean) {
@@ -625,7 +678,25 @@
               onchange={(checked) => save({ settings: { convert_to_mkv: checked } })}
             />
             {@render hint(mkvText)}
+            <!-- Written into the file: never with hard links, and only with mkvpropedit. -->
+            <Switch
+              label={t("web_fill_languages", "Fill in track languages")}
+              checked={languagesPossible && Boolean(data.settings.fill_track_languages)}
+              disabled={!languagesPossible}
+              onchange={(checked) => save({ settings: { fill_track_languages: checked } })}
+            />
+            {@render hint(languagesText)}
           </div>
+          <!-- When a track has no sure language: sort anyway, or wait for a choice. -->
+          <Line label={t("web_unsure_languages", "Unsure language")}>
+            <Choice
+              label={t("web_unsure_languages", "Unsure language")}
+              options={UNSURE.map((value) => ({ value, label: unsureName(value) }))}
+              value={(data.settings.unsure_languages as Unsure) ?? "sort"}
+              onchoose={(value) => save({ settings: { unsure_languages: value } })}
+            />
+          </Line>
+          {@render hint(unsureText((data.settings.unsure_languages as Unsure) ?? "sort"))}
           <Line label={t("web_free_space_keep", "Keep free on each disk")}>
             <label
               class="flex h-7 items-center gap-1 rounded-[7px] bg-raised px-2.5 font-mono text-[13px] text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] focus-within:shadow-[inset_0_0_0_1px_var(--color-accent)]"

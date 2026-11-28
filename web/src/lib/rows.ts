@@ -25,6 +25,49 @@ export interface RowFile {
   new_name: string | null;
   /** Why the last rename left the file. */
   error: { code: string; message: string } | null;
+  /** Of a video once its tracks are read (S.O.K Server 1.6): the audio and
+   * subtitle tracks without a language, and the languages a rename fills
+   * in (fill_track_languages). */
+  tracks?: TrackLanguages | null;
+}
+
+export interface TrackLanguages {
+  audio: number;
+  subtitles: number;
+  filled: string[];
+}
+
+/** A track without a language of the videos of a row (its kind and place,
+ * for all its files), and what S.O.K does with it. */
+export interface TrackChoice {
+  kind: "audio" | "subtitles";
+  /** Its place among the tracks of its kind, from 1. */
+  position: number;
+  name: string;
+  codec: string;
+  channels: number | null;
+  text: boolean;
+  /** In how many of the files read it has no language. */
+  missing: number;
+  /** What S.O.K guesses, and why (or why not, with no language). */
+  language: string | null;
+  reason: "name" | "release" | "original" | "text" | "multi" | "several" | "picture" | "unknown";
+  /** The language the user gave it. */
+  choice: string | null;
+}
+
+export interface RowTrackLanguages {
+  /** The files read. */
+  files: number;
+  /** Why nothing can be written: hard links, or an MP4 not converted. */
+  blocked: "link" | "convert" | null;
+  /** Whether S.O.K writes its guesses (fill_track_languages). */
+  auto: boolean;
+  /** Whether the user let the row go without the languages it waited for. */
+  forced: boolean;
+  /** The original language of the result picked. */
+  original: string | null;
+  tracks: TrackChoice[];
 }
 
 export interface Row {
@@ -50,6 +93,11 @@ export interface Row {
    * Server, absent before 1.6), and whether the row waits for a choice. */
   series_folder?: SeriesFolder | null;
   folder_pending?: boolean;
+  /** Whether it waits for the languages of its tracks (unsure_languages). */
+  language_pending?: boolean;
+  /** The tracks without a language of its videos (S.O.K Server 1.6), or
+   * null when none was read. */
+  track_languages?: RowTrackLanguages | null;
 }
 
 /** A folder of the library that already holds a series. */
@@ -76,7 +124,7 @@ export interface SeriesFolder {
 /** The status the screens show: a series waiting for the choice of its
  * folder is to pick, though its match is Ready. */
 export function statusOf(row: Row): RowStatus {
-  return row.folder_pending ? "ambiguous" : row.status;
+  return row.folder_pending || row.language_pending ? "ambiguous" : row.status;
 }
 
 /** The existing folder a row goes into, or null for a new one. */
@@ -103,7 +151,16 @@ export async function loadRows(mediaType: string): Promise<Row[]> {
 
 export function changeRow(
   id: number,
-  change: { selected?: number; destination?: number; folder?: number | "new" },
+  change: {
+    selected?: number;
+    destination?: number;
+    folder?: number | "new";
+    /** The language of a track for all the files of the row; null gives it
+     * back to S.O.K. */
+    track_language?: { kind: string; position: number; language: string | null };
+    /** True: sorted without the languages it waits for; false: waits again. */
+    languages_forced?: boolean;
+  },
 ): Promise<Row> {
   return api<Row>(`/api/rows/${id}`, { method: "PATCH", body: change });
 }

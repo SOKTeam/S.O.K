@@ -114,6 +114,10 @@ describe("statusOf", () => {
     expect(statusOf(series({ folder_pending: false }))).toBe("ok");
     expect(statusOf(series({ status: "missing" }))).toBe("missing");
   });
+
+  it("makes a video waiting for its track languages a row to pick", () => {
+    expect(statusOf(series({ language_pending: true }))).toBe("ambiguous");
+  });
 });
 
 describe("existingFolder", () => {

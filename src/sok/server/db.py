@@ -128,6 +128,16 @@ MIGRATIONS: List[str] = [
         date TEXT NOT NULL
     );
     """,
+    """
+    CREATE TABLE tracks (
+        path TEXT PRIMARY KEY,
+        size INTEGER NOT NULL,
+        mtime_ns INTEGER NOT NULL,
+        tracks TEXT
+    );
+    ALTER TABLE rows ADD COLUMN track_choices TEXT;
+    ALTER TABLE rows ADD COLUMN language_pending INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 
