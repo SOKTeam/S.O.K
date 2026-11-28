@@ -739,7 +739,7 @@
     "batch_empty_title_movies": "Ninguna película por ordenar.",
     "batch_empty_title_books": "Ningún libro por ordenar.",
     "batch_empty_title_games": "Ningún juego por ordenar.",
-    "batch_empty_text_movies": "Suelta aquí una carpeta de películas. S.O.K encuentra cada título y su póster, y pone cada película en su propia carpeta.",
+    "batch_empty_text_movies": "Suelta aquí una carpeta de películas. S.O.K encuentra cada título y su póster, y luego renombra y guarda cada película.",
     "batch_empty_text_books": "Suelta aquí una carpeta de libros electrónicos. S.O.K encuentra cada libro, su autor y su portada, y lo guarda bajo su autor.",
     "batch_empty_text_games": "Suelta aquí una carpeta de ROMs o ISOs. S.O.K reconoce la consola, encuentra el título y la carátula, y pone cada juego en su sitio.",
     "batch_action_movies": "Ordenar las películas",

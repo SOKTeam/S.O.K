@@ -739,7 +739,7 @@
     "batch_empty_title_movies": "Aucun film à ranger.",
     "batch_empty_title_books": "Aucun livre à ranger.",
     "batch_empty_title_games": "Aucun jeu à ranger.",
-    "batch_empty_text_movies": "Dépose ici un dossier de films. S.O.K retrouve chaque titre et son affiche, puis range chaque film dans son dossier.",
+    "batch_empty_text_movies": "Dépose ici un dossier de films. S.O.K retrouve chaque titre et son affiche, puis renomme et range chaque film.",
     "batch_empty_text_books": "Dépose ici un dossier de livres numériques. S.O.K retrouve chaque livre, son auteur et sa couverture, puis le range sous son auteur.",
     "batch_empty_text_games": "Dépose ici un dossier de ROMs ou d'ISO. S.O.K reconnaît la console, retrouve le titre et la jaquette, puis range chaque jeu à sa place.",
     "batch_action_movies": "Ranger les films",

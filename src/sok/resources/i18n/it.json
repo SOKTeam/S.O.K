@@ -739,7 +739,7 @@
     "batch_empty_title_movies": "Nessun film da sistemare.",
     "batch_empty_title_books": "Nessun libro da sistemare.",
     "batch_empty_title_games": "Nessun gioco da sistemare.",
-    "batch_empty_text_movies": "Trascina qui una cartella di film. S.O.K trova ogni titolo e la sua locandina, poi mette ogni film nella sua cartella.",
+    "batch_empty_text_movies": "Trascina qui una cartella di film. S.O.K trova ogni titolo e la sua locandina, poi rinomina e mette in ordine ogni film.",
     "batch_empty_text_books": "Trascina qui una cartella di ebook. S.O.K trova ogni libro, il suo autore e la sua copertina, poi lo sistema sotto il suo autore.",
     "batch_empty_text_games": "Trascina qui una cartella di ROM o ISO. S.O.K riconosce la console, trova il titolo e la copertina, poi mette ogni gioco al suo posto.",
     "batch_action_movies": "Sistema i film",

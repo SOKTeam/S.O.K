@@ -739,7 +739,7 @@
     "batch_empty_title_movies": "No movies to sort.",
     "batch_empty_title_books": "No books to sort.",
     "batch_empty_title_games": "No games to sort.",
-    "batch_empty_text_movies": "Drop a folder of movies here. S.O.K finds each title and its poster, then puts every movie in its own folder.",
+    "batch_empty_text_movies": "Drop a folder of movies here. S.O.K finds each title and its poster, then renames and puts away every movie.",
     "batch_empty_text_books": "Drop a folder of ebooks here. S.O.K finds each book, its author and its cover, then files it under its author.",
     "batch_empty_text_games": "Drop a folder of ROMs or ISOs here. S.O.K recognizes the console, finds the title and the cover, then puts every game in its place.",
     "batch_action_movies": "Sort the movies",

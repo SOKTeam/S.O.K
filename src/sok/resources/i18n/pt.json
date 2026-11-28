@@ -739,7 +739,7 @@
     "batch_empty_title_movies": "Nenhum filme por arrumar.",
     "batch_empty_title_books": "Nenhum livro por arrumar.",
     "batch_empty_title_games": "Nenhum jogo por arrumar.",
-    "batch_empty_text_movies": "Larga aqui uma pasta de filmes. O S.O.K encontra cada título e o seu cartaz, e põe cada filme na sua própria pasta.",
+    "batch_empty_text_movies": "Larga aqui uma pasta de filmes. O S.O.K encontra cada título e o seu cartaz, depois muda o nome de cada filme e arruma-o.",
     "batch_empty_text_books": "Larga aqui uma pasta de livros digitais. O S.O.K encontra cada livro, o seu autor e a sua capa, e arruma-o sob o seu autor.",
     "batch_empty_text_games": "Larga aqui uma pasta de ROMs ou ISOs. O S.O.K reconhece a consola, encontra o título e a capa, e põe cada jogo no seu lugar.",
     "batch_action_movies": "Arrumar os filmes",
