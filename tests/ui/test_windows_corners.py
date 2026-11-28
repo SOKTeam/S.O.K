@@ -56,3 +56,25 @@ def test_the_window_keys_take_the_ink_of_the_theme(qtbot, monkeypatch):
     window._close_btn._hovered = True
     assert window._close_btn.icon_color() == "#FFFFFF"
     assert "border-radius: 12px;" in window.styleSheet()
+
+
+def test_the_maximize_key_switches_at_once(qtbot, monkeypatch):
+    # The geometry was animated over 250 ms: the window laid itself out
+    # again at each step and the content jerked on Windows. The switch is
+    # now the system's own, and the key follows the state.
+    monkeypatch.setattr(main_window, "IS_MACOS", False)
+    monkeypatch.setattr(main_window, "IS_WINDOWS", True)
+    monkeypatch.setattr(main_window, "IS_LINUX", False)
+    monkeypatch.setattr(main_window, "round_native_corners", lambda _w: True)
+    monkeypatch.setattr(MainWindow, "_setup_services", lambda self: None)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window.show()
+
+    window._toggle_maximize()
+    qtbot.waitUntil(window.isMaximized, timeout=1000)
+    assert window._max_btn._icon_name == "restore"
+
+    window._toggle_maximize()
+    qtbot.waitUntil(lambda: not window.isMaximized(), timeout=1000)
+    assert window._max_btn._icon_name == "square"

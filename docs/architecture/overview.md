@@ -41,7 +41,8 @@ Built in code with PySide6; no Qt Designer file is loaded at run time.
   are placed when the column under them takes its size, not at the
   window's own resize. On Windows the window is opaque and Windows 11 rounds
   its corners (`round_native_corners()` in `platform.py`): see-through, it
-  made the animations stutter. On Linux it is see-through and draws its own
+  made the animations stutter. The maximize key uses the system's own switch, at
+  once: an animated geometry laid the window out again at each step. On Linux it is see-through and draws its own
   rounded corners. On macOS it keeps the
   native title bar, and the windows are tagged sRGB (`use_srgb_windows()` in
   `platform.py`, called before the application is created) so that macOS
