@@ -21,7 +21,10 @@ date as at the check before, and not a download in progress (.part, .!qB,
 When finished files are new (or changed) since the last automatic sorting,
 an analysis runs, then the rows that are Ready are renamed, tab by tab, if
 all their files are finished. The rows to pick, the missing ones and the
-files to check wait in the tables. The analyses and renames it starts are
+files to check wait in the tables. A row the user makes Ready later (a
+match, a series folder, the languages of its tracks: rows.released) is
+renamed at the next check, even with no new file; it is tried once, and a
+failure leaves it on its row with why. The analyses and renames it starts are
 marked "auto"; the history can undo them like the others.
 """
 
@@ -154,6 +157,11 @@ class Watcher:
             if self._seen.get(path) != signature and not self._processed(path)
         ]
         if not new:
+            released = self._released_rows(set(finished))
+            if released:
+                logger.info("Automatic sorting: %d rows released", len(released))
+                await self._sort_released(released)
+                return True
             self._publish()
             return False
         logger.info("Automatic sorting: %d new files", len(new))
@@ -188,10 +196,28 @@ class Watcher:
         if error:
             # A missing key: the rows of the other services can be Ready.
             run["errors"].append(error)
-        for media_type in MEDIA_TYPES:
-            row_ids = self._ready_rows(media_type, finished)
+        await self._rename(run, {m: self._ready_rows(m, finished) for m in MEDIA_TYPES})
+        self._save(run)
+
+    async def _sort_released(self, released: Dict[str, List[int]]) -> None:
+        """Rename the rows the user made Ready since the last check, without
+        an analysis: nothing new came."""
+        run: Dict[str, Any] = {
+            "date": _now(),
+            "scan": None,
+            "renamed": 0,
+            "errors": [],
+        }
+        await self._rename(run, released)
+        self._save(run)
+
+    async def _rename(self, run: Dict[str, Any], rows: Dict[str, List[int]]) -> None:
+        """Rename rows, tab by tab, into the run; each row is tried once:
+        its released mark goes, whatever comes of it."""
+        for media_type, row_ids in rows.items():
             if not row_ids:
                 continue
+            self._unmark(row_ids)
             try:
                 self._renamer.start(media_type, row_ids, auto=True)
             except RenameError as exc:
@@ -203,13 +229,36 @@ class Watcher:
                 run["renamed"] += rename["result"]["renamed"]
             if rename["error"]:
                 run["errors"].append({"media_type": media_type, **rename["error"]})
-        self._save(run)
 
-    def _ready_rows(self, media_type: str, finished: Set[str]) -> List[int]:
+    def _released_rows(self, finished: Set[str]) -> Dict[str, List[int]]:
+        """The rows released by the user, by tab, that a rename takes and
+        whose files are all finished."""
+        found: Dict[str, List[int]] = {}
+        for media_type in MEDIA_TYPES:
+            ids = self._ready_rows(media_type, finished, released=True)
+            if ids:
+                found[media_type] = ids
+        return found
+
+    def _unmark(self, row_ids: List[int]) -> None:
+        with self._db.transaction() as conn:
+            conn.executemany(
+                "UPDATE rows SET released = 0 WHERE id = ?",
+                [(row_id,) for row_id in row_ids],
+            )
+
+    def _ready_rows(
+        self, media_type: str, finished: Set[str], released: bool = False
+    ) -> List[int]:
+        """The Ready rows of a tab whose files are all finished; with
+        released, only those the user released."""
         with self._db.transaction() as conn:
             rows = conn.execute(
                 "SELECT id, files FROM rows WHERE media_type = ? AND status = 'ok'"
-                " AND selected IS NOT NULL ORDER BY id",
+                " AND selected IS NOT NULL AND folder_pending = 0"
+                " AND language_pending = 0"
+                + (" AND released = 1" if released else "")
+                + " ORDER BY id",
                 (media_type,),
             ).fetchall()
         return [

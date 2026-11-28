@@ -9,6 +9,7 @@
 #
 # ===----------------------------------------------------------------------=== #
 import os
+import shutil
 
 import pytest
 from fastapi.testclient import TestClient
@@ -187,3 +188,56 @@ def test_downloads_in_progress_and_hidden_files_are_left_out(tmp_path):
 def test_the_watch_needs_a_login(tmp_path):
     with TestClient(create_app(tmp_path)) as client:
         assert client.get("/api/watch").status_code == 401
+
+
+# ------------------------------------------------------------ Rows released
+
+
+def the_movie_to_pick(client):
+    rows = client.get("/api/rows?type=movies").json()["rows"]
+    return next(r for r in rows if r["files"][0]["name"] == "Dune.mkv")
+
+
+def test_a_row_made_ready_by_hand_is_sorted_at_the_next_check(client, folders):
+    check(client)
+    check(client)
+    scan = client.get("/api/scans/current").json()["scan"]["id"]
+    row = the_movie_to_pick(client)
+
+    # Dune (1984): Dune (2021) is already in the movies.
+    client.patch(f"/api/rows/{row['id']}", json={"selected": 1})
+
+    assert check(client) is True
+    # No new file: no analysis, the row released is renamed alone.
+    assert client.get("/api/scans/current").json()["scan"]["id"] == scan
+    assert client.get("/api/rows?type=movies").json()["rows"] == []
+    run = client.get("/api/watch").json()["last_run"]
+    assert (run["scan"], run["renamed"], run["errors"]) == (None, 1, [])
+    assert check(client) is False
+
+
+def test_a_ready_row_nobody_released_is_not_sorted_again(client):
+    check(client)
+    check(client)
+    operation = client.get("/api/history").json()["operations"][0]["id"]
+    client.post(f"/api/history/{operation}/undo", json={})
+    # An analysis by hand finds the files undone: Ready, but not released.
+    client.post("/api/scans")
+    for _ in range(100):
+        if client.get("/api/scans/current").json()["scan"]["status"] != "running":
+            break
+
+    assert check(client) is False
+
+
+def test_a_released_row_is_tried_once(client, folders):
+    check(client)
+    check(client)
+    row = the_movie_to_pick(client)
+    client.patch(f"/api/rows/{row['id']}", json={"selected": 1})
+    shutil.rmtree(folders["movies"])
+
+    assert check(client) is True
+    assert client.get("/api/watch").json()["last_run"]["errors"]
+
+    assert check(client) is False

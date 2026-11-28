@@ -34,10 +34,21 @@ on Linux and macOS for each pull request to `develop` or `main`.
 
 Name the file `test_<what>.py` and write tests as sentences:
 `test_a_wrong_key_is_an_authentication_error`. Each file builds what it needs,
-so a test reads on its own. The only shared fixture is in `tests/conftest.py`:
+so a test reads on its own. The shared fixtures are in `tests/conftest.py`:
 `rename_history` gives every test a rename history of its own in `tmp_path`, so
 no test ever writes to yours. Take it as an argument to read what a rename
-recorded.
+recorded. `fake_mkvmerge` answers for `mkvmerge` (`FakeMkvmerge`: the MKV is a
+copy of the original), so the conversion to MKV is tested without
+MKVToolNix; set its `fail`, `tracks` or `duration` to make a conversion
+go wrong. The track languages are tested the same way: the `mkvtoolnix`
+fixtures of `tests/unit/test_track_languages.py` and
+`tests/server/test_fill_languages.py` answer for `mkvmerge --identify` and
+`mkvpropedit` (`FakeMkvToolNix`, with `fail`), and point `SOK_MKVEXTRACT` to a
+missing program so no subtitle is extracted. The information written into the
+videos too: `tests/unit/test_file_metadata.py` builds a small MP4 that
+`mutagen` reads (`small_mp4`) and fakes `mkvpropedit`;
+`tests/server/test_write_metadata.py` fakes MKVToolNix, the poster download
+and the details of the movie (`movie_details`, with its credits).
 
 ## Tests of the web interface
 
@@ -146,9 +157,9 @@ pytest-qt gives the `qtbot` fixture. Register each widget you create, so that it
 is closed after the test:
 
 ```python
-def test_only_ready_rows_are_renamed(qtbot):
-    table = MediaBatchTable([".mkv"])
-    qtbot.addWidget(table)
+def test_only_ready_items_are_renamed(qtbot):
+    media = MediaList(make_row, [".mkv"])
+    qtbot.addWidget(media)
     ...
 ```
 

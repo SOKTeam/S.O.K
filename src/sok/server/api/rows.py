@@ -11,11 +11,12 @@
 """The rows of the tabs: /api/rows, /api/rows/{id}, /api/rows/{id}/search.
 
 An error gives a code in "detail": unknown_type, unknown_row,
-invalid_selection, invalid_destination, or the code of a
-stopped search ({"code": "missing_key", "service": "tmdb"}).
+invalid_selection, invalid_destination, invalid_folder,
+invalid_track_language, or the code of a stopped search ({"code":
+"missing_key", "service": "tmdb"}).
 """
 
-from typing import Optional
+from typing import Literal, Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel
@@ -33,11 +34,27 @@ from sok.server.settings import MEDIA_TYPES
 router = APIRouter(prefix="/api/rows", dependencies=[Depends(require_login)])
 
 
+class TrackLanguage(BaseModel):
+    # "audio" or "subtitles", and the place of the track among those of its
+    # kind, from 1.
+    kind: str
+    position: int
+    # A language code of LANGUAGE_CODES; null gives the track back to S.O.K.
+    language: Optional[str] = None
+
+
 class RowChange(BaseModel):
     # Index of the candidate picked: the row is then Ready.
     selected: Optional[int] = None
     # Index of the destination folder of its media type.
     destination: Optional[int] = None
+    # The folder of a series that has several: the index of one of
+    # series_folder.matches, or "new".
+    folder: Optional[Union[int, Literal["new"]]] = None
+    # The language of a track of its videos, for all its files.
+    track_language: Optional[TrackLanguage] = None
+    # True: sorted without the languages it waits for; False: waits again.
+    languages_forced: Optional[bool] = None
 
 
 class RowSearch(BaseModel):
@@ -76,7 +93,13 @@ async def change_row(row_id: int, change: RowChange, request: Request) -> dict:
         media_type = searcher(request).row(row_id)["media_type"]
         destinations = len(request.app.state.settings.folders()[media_type])
         await searcher(request).change(
-            row_id, change.selected, change.destination, destinations
+            row_id,
+            change.selected,
+            change.destination,
+            destinations,
+            change.folder,
+            change.track_language.model_dump() if change.track_language else None,
+            change.languages_forced,
         )
     except UnknownRow:
         raise _not_found()

@@ -14,8 +14,11 @@ The batch engine of the desktop app (BatchMatcher) searches each row, as
 the batch pages of the desktop app do: a movie, a track, a book or a game
 by its file name, a series by its title, an album by its tags or its
 folder. A series that is Ready, or picked by hand, gets its details and
-the titles of its episodes, which name the episodes. A missing key or a
-used quota stops the search (SearchStopped); the rows keep what they had.
+the titles of its episodes, which name the episodes, and the folder it
+already has in a TV destination (refresh_folders): one folder found is
+used as it is, several wait for a choice (rows.folder_pending). A missing
+key or a used quota stops the search (SearchStopped); the rows keep what
+they had.
 """
 
 import json
@@ -23,9 +26,10 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Union
 
 from sok.config.config_manager import ConfigManager
+from sok.file_operations.mixins.parsing import FileParsingMixin
 from sok.core.batch import (
     STATUS_READY,
     BatchMatch,
@@ -46,7 +50,13 @@ from sok.core.batch import (
 from sok.core.exceptions import APIAuthenticationError, APIError, APIRateLimitError
 from sok.core.interfaces import ContentType, MediaType
 from sok.core.media_manager import get_media_manager
-from sok.core.series import fetch_episode_titles, season_folders
+from sok.core.series import (
+    SeriesIdentity,
+    fetch_episode_titles,
+    find_series_folders,
+    season_folders,
+    series_identity,
+)
 from sok.file_operations.book_operations import BookFileOperations
 from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
@@ -56,6 +66,18 @@ from sok.media.factory import create_media_item
 from sok.media.video.series import Series
 from sok.server.db import Database
 from sok.server.settings import Settings
+from sok.file_operations.track_languages import KINDS, LANGUAGE_CODES
+from sok.server.tracks import (
+    VIDEO_TYPES,
+    TrackCache,
+    choices_for,
+    describe_tracks,
+    row_tracks,
+    selected_candidate,
+    unsure,
+    with_choice,
+    with_forced,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -140,11 +162,17 @@ class UnknownRow(LookupError):
 
 
 class InvalidChange(ValueError):
-    """A change of a row that cannot be: invalid_selection, invalid_destination."""
+    """A change of a row that cannot be: invalid_selection,
+    invalid_destination, invalid_folder."""
 
     def __init__(self, code: str) -> None:
         super().__init__(code)
         self.code = code
+
+
+# The choice of a new folder for a series that has some already
+# (rows.series_folder "chosen").
+NEW_FOLDER = "new"
 
 
 def api_language(language: str) -> str:
@@ -157,6 +185,7 @@ class Searcher:
 
     def __init__(self, db: Database, config: ConfigManager, settings: Settings) -> None:
         self._db = db
+        self._tracks = TrackCache(db)
         self._config = config
         self._settings = settings
         self._video = VideoFileOperations()
@@ -242,8 +271,13 @@ class Searcher:
         kind = row["kind"]
         files = [Path(f) for f in json.loads(row["files"])]
         text = (query or "").strip() or None
+        before = _sortable(row)
         match = await self._run(self._matcher(kind).match(files, text))
         await self._save_match(row_id, kind, match)
+        if kind == "episode":
+            self.refresh_folders([row_id])
+        self.refresh_languages([row_id])
+        self._release(row_id, before)
 
     def _matcher(self, kind: str) -> BatchMatcher:
         search = SEARCHES[kind]
@@ -288,6 +322,26 @@ class Searcher:
                 ),
             )
 
+    async def movie_details(self, row: Any) -> Optional[Dict[str, Any]]:
+        """The details of the movie picked for a row, with its credits: the
+        director and the genres a rename writes into the file
+        (write_metadata). None when they fail: the file then gets what the
+        search result gives."""
+        candidate = selected_candidate(row)
+        if not candidate or candidate.get("id") is None:
+            return None
+        try:
+            manager = self._manager(MediaType.VIDEO)
+            return await manager.get_details(
+                str(candidate["id"]),
+                ContentType.MOVIE,
+                language=self._language,
+                append_to_response="credits",
+            )
+        except (APIError, SearchStopped, ValueError) as exc:
+            logger.warning("Details failed for movie %s: %s", candidate["id"], exc)
+            return None
+
     async def _series_details(self, candidate: Dict[str, Any]) -> Optional[Dict]:
         """The seasons and the episode titles of a series; None if they fail."""
         manager = self._manager(MediaType.VIDEO)
@@ -305,8 +359,16 @@ class Searcher:
         except APIError as exc:
             logger.warning("Details failed for series %s: %s", series_id, exc)
             return None
+        identity = series_identity(candidate, details, self._video_service())
         return {
             "id": series_id,
+            # What finds the folder the series already has.
+            "identity": {
+                "title": identity.title,
+                "year": identity.year,
+                "titles": identity.titles,
+                "ids": identity.ids,
+            },
             "number_of_seasons": details.get("number_of_seasons") or 0,
             "seasons": [
                 {"season_number": s.get("season_number"), "name": s.get("name")}
@@ -323,25 +385,51 @@ class Searcher:
         selected: Optional[int] = None,
         destination: Optional[int] = None,
         destinations: int = 1,
+        folder: Optional[Union[int, str]] = None,
+        track_language: Optional[Dict[str, Any]] = None,
+        languages_forced: Optional[bool] = None,
     ) -> None:
-        """Pick a candidate (the row is then Ready) or a destination folder.
+        """Pick a candidate (the row is then Ready), a destination folder,
+        the folder of a series that has several, or the language of a track.
 
         Args:
             row_id: The row.
             selected: Index of the candidate picked.
             destination: Index of the destination folder of its media type.
             destinations: How many destination folders the media type has.
+            folder: Index of the existing folder of the series picked, or
+                NEW_FOLDER for a new one.
+            track_language: {"kind", "position", "language"}: the language
+                of a track of its videos (None: back to automatic), for all
+                its files.
+            languages_forced: True sorts the row without the languages it
+                waits for (unsure_languages); False makes it wait again.
 
         Raises:
             UnknownRow: No row has this id.
-            InvalidChange: invalid_selection or invalid_destination.
+            InvalidChange: invalid_selection, invalid_destination,
+                invalid_folder or invalid_track_language.
         """
         row = self._row(row_id)
+        before = _sortable(row)
+        choices = None
+        if track_language is not None:
+            choices = self._track_choice(row, track_language)
+        if languages_forced is not None:
+            if row["media_type"] not in VIDEO_TYPES:
+                raise InvalidChange("invalid_track_language")
+            choices = with_forced(
+                row if choices is None else {**dict(row), "track_choices": choices},
+                json.loads(row["files"]),
+                languages_forced,
+            )
         candidates = json.loads(row["candidates"])
         if selected is not None and not 0 <= selected < len(candidates):
             raise InvalidChange("invalid_selection")
         if destination is not None and not 0 <= destination < max(destinations, 1):
             raise InvalidChange("invalid_destination")
+        if folder is not None:
+            self._choose_folder(row, folder)
 
         details = row["details"]
         if selected is not None and row["kind"] == "episode":
@@ -356,11 +444,222 @@ class Searcher:
                     "UPDATE rows SET selected = ?, status = ?, details = ? WHERE id = ?",
                     (selected, STATUS_READY, details, row_id),
                 )
+            if choices is not None:
+                conn.execute(
+                    "UPDATE rows SET track_choices = ? WHERE id = ?",
+                    (choices, row_id),
+                )
             if destination is not None:
                 conn.execute(
                     "UPDATE rows SET destination = ? WHERE id = ?",
                     (destination, row_id),
                 )
+        if selected is not None and row["kind"] == "episode":
+            self.refresh_folders([row_id])
+        self.refresh_languages([row_id])
+        self._release(row_id, before)
+
+    def _release(self, row_id: int, before: bool) -> None:
+        """Mark a row the user just made Ready (a match, a folder, the
+        languages of its tracks): the next pass of the automatic sorting
+        takes it, even with no new file (rows.released)."""
+        row = self._row(row_id)
+        if not before and _sortable(row):
+            with self._db.transaction() as conn:
+                conn.execute("UPDATE rows SET released = 1 WHERE id = ?", (row_id,))
+
+    def refresh_languages(
+        self, row_ids: Optional[Iterable[int]] = None, release: bool = False
+    ) -> None:
+        """Say again which video rows wait for the languages of their tracks
+        (language_pending, the unsure_languages setting): after an
+        analysis, a choice, a search, or a change of the settings.
+
+        Args:
+            row_ids: These rows only; every video row when None.
+            release: A change of the user (the settings): a row that waited
+                and no longer does is released for the automatic sorting.
+        """
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM rows WHERE media_type IN"
+                f" ({', '.join('?' * len(VIDEO_TYPES))})",
+                VIDEO_TYPES,
+            ).fetchall()
+        if row_ids is not None:
+            wanted = set(row_ids)
+            rows = [r for r in rows if r["id"] in wanted]
+        mode = self._settings.value("unsure_languages")
+        fill, to_mkv = self._settings.fill_languages(), self._settings.to_mkv()
+        writable = self._settings.writes_tracks()
+        updates = []
+        for row in rows:
+            files = json.loads(row["files"])
+            # Only a Ready row waits: the others are to pick or search already.
+            waits = row["status"] == STATUS_READY and unsure(
+                row, files, self._tracks.tracks(files), fill, to_mkv, writable, mode
+            )
+            freed = release and bool(row["language_pending"]) and not waits
+            updates.append((int(waits), int(freed), row["id"]))
+        with self._db.transaction() as conn:
+            conn.executemany(
+                "UPDATE rows SET language_pending = ?,"
+                " released = MAX(released, ?) WHERE id = ?",
+                updates,
+            )
+
+    # ------------------------------------------------- Existing series folder
+
+    @staticmethod
+    def _track_choice(row: Any, change: Dict[str, Any]) -> str:
+        """The track_choices of a row with one more choice, as JSON.
+
+        Raises:
+            InvalidChange: invalid_track_language, for a row that is not a
+                video, a kind, place or language S.O.K does not know.
+        """
+        kind, position = change.get("kind"), change.get("position")
+        language = change.get("language")
+        if (
+            row["media_type"] not in VIDEO_TYPES
+            or kind not in KINDS
+            or not isinstance(position, int)
+            or isinstance(position, bool)
+            or position < 1
+            or (language is not None and language not in LANGUAGE_CODES)
+        ):
+            raise InvalidChange("invalid_track_language")
+        return with_choice(row, json.loads(row["files"]), kind, position, language)
+
+    def _video_service(self) -> str:
+        """The service of the ids of the series: "tvdb" or "tmdb"."""
+        api = get_media_manager().get_current_api(MediaType.VIDEO)
+        return "tvdb" if "tvdb" in type(api).__name__.lower() else "tmdb"
+
+    def _identity(self, row: Any) -> Optional[SeriesIdentity]:
+        """The identity of the series picked for a row, or None before a
+        match. Rows matched before 1.6 have no identity in their details:
+        the search result gives its title and its id."""
+        candidates = json.loads(row["candidates"])
+        selected = row["selected"]
+        if selected is None or not 0 <= selected < len(candidates):
+            return None
+        details = json.loads(row["details"]) if row["details"] else {}
+        saved = details.get("identity")
+        if saved:
+            return SeriesIdentity(
+                saved.get("title") or "",
+                saved.get("year"),
+                list(saved.get("titles") or []),
+                dict(saved.get("ids") or {}),
+            )
+        return series_identity(candidates[selected], None, self._video_service())
+
+    def known_folders(self, ids: Dict[str, str]) -> List[str]:
+        """The folders S.O.K put a series in before, from its ids."""
+        keys = [f"{service}:{value}" for service, value in ids.items()]
+        if not keys:
+            return []
+        marks = ",".join("?" * len(keys))
+        with self._db.transaction() as conn:
+            return [
+                r["path"]
+                for r in conn.execute(
+                    f"SELECT path FROM series_folders WHERE series IN ({marks})", keys
+                )
+            ]
+
+    def remember_folder(self, row: Any, folder: str, date: str) -> None:
+        """Keep the folder a series was put in, for its next episodes."""
+        identity = self._identity(row)
+        if identity is None:
+            return
+        with self._db.transaction() as conn:
+            conn.executemany(
+                "INSERT OR REPLACE INTO series_folders (series, path, date)"
+                " VALUES (?, ?, ?)",
+                [(f"{s}:{v}", folder, date) for s, v in identity.ids.items()],
+            )
+
+    def refresh_folders(self, row_ids: Optional[Iterable[int]] = None) -> None:
+        """Look again for the folder each series already has.
+
+        One folder found is chosen (and its destination with it); several
+        wait for a choice. A choice made by hand stays while the same
+        folders are found.
+
+        Args:
+            row_ids: These rows only; every episode row when None.
+        """
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM rows WHERE kind = 'episode' ORDER BY id"
+            ).fetchall()
+        if row_ids is not None:
+            wanted = set(row_ids)
+            rows = [r for r in rows if r["id"] in wanted]
+        roots = self._settings.folders()["tv"]
+        for row in rows:
+            identity = self._identity(row) if row["status"] == STATUS_READY else None
+            matches = (
+                find_series_folders(identity, roots, self.known_folders(identity.ids))
+                if identity is not None
+                else []
+            )
+            found: Optional[Dict[str, Any]] = None
+            destination = row["destination"]
+            if matches:
+                paths = [m.path for m in matches]
+                before = json.loads(row["series_folder"] or "null")
+                chosen: Optional[Union[int, str]] = 0 if len(matches) == 1 else None
+                if before and [m["path"] for m in before["matches"]] == paths:
+                    chosen = before.get("chosen", chosen)
+                found = {"matches": [m.to_dict() for m in matches], "chosen": chosen}
+                if isinstance(chosen, int):
+                    destination = matches[chosen].root
+            pending = int(found is not None and found["chosen"] is None)
+            with self._db.transaction() as conn:
+                conn.execute(
+                    "UPDATE rows SET series_folder = ?, folder_pending = ?,"
+                    " destination = ? WHERE id = ?",
+                    (
+                        json.dumps(found) if found else None,
+                        pending,
+                        destination,
+                        row["id"],
+                    ),
+                )
+
+    def _choose_folder(self, row: Any, folder: Union[int, str]) -> None:
+        """Pick one of the folders a series has, or NEW_FOLDER."""
+        found = json.loads(row["series_folder"] or "null")
+        if not found:
+            raise InvalidChange("invalid_folder")
+        matches = found["matches"]
+        if folder != NEW_FOLDER and not (
+            isinstance(folder, int) and 0 <= folder < len(matches)
+        ):
+            raise InvalidChange("invalid_folder")
+        found["chosen"] = folder
+        destination = row["destination"]
+        if isinstance(folder, int):
+            destination = matches[folder]["root"]
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE rows SET series_folder = ?, folder_pending = 0,"
+                " destination = ? WHERE id = ?",
+                (json.dumps(found), destination, row["id"]),
+            )
+
+    @staticmethod
+    def chosen_folder(row: Any) -> Optional[Dict[str, Any]]:
+        """The existing folder a row's series goes into, or None for a new
+        one (also when another destination was picked since)."""
+        found = json.loads(row["series_folder"] or "null")
+        if not found or not isinstance(found.get("chosen"), int):
+            return None
+        match = found["matches"][found["chosen"]]
+        return match if match["root"] == row["destination"] else None
 
     # ---------------------------------------------------------- Reading
 
@@ -394,6 +693,11 @@ class Searcher:
             if item is not None
             else [None] * len(files)
         )
+        video = row["media_type"] in VIDEO_TYPES
+        tracks = self._tracks.tracks(files) if video else {}
+        candidate = selected_candidate(row)
+        fill, to_mkv = self._settings.fill_languages(), self._settings.to_mkv()
+        writable = self._settings.writes_tracks()
         return {
             "id": row["id"],
             "media_type": row["media_type"],
@@ -412,10 +716,36 @@ class Searcher:
                     "new_name": name,
                     # Why the last rename left the file: {"code", "message"}.
                     "error": errors.get(path),
+                    # The tracks without a language, and those a rename
+                    # fills in; None when not read (not a video).
+                    "tracks": describe_tracks(
+                        tracks.get(path),
+                        path,
+                        candidate,
+                        fill,
+                        to_mkv,
+                        choices_for(row, path),
+                        writable,
+                    ),
                 }
                 for path, name in zip(files, names)
             ],
             "episodes_found": len(details["episodes"]) if details else None,
+            # The folders the series already has: {"matches", "chosen"}, and
+            # whether the row waits for a choice among them.
+            "series_folder": json.loads(row["series_folder"] or "null"),
+            "folder_pending": bool(row["folder_pending"]),
+            # Whether it waits for the languages of its tracks
+            # (unsure_languages): it is to pick, never sorted until then.
+            "language_pending": bool(row["language_pending"]),
+            # The tracks without a language of its videos, for the user to
+            # give them one (see tracks.row_tracks); None when not read.
+            "track_languages": row_tracks(row, files, tracks, fill, to_mkv, writable)
+            if video
+            else None,
+            # What the scene shows without opening the files.
+            "size": _size(files),
+            "quality": _quality(files[0]) if files else None,
         }
 
     def destination(self, row: Any) -> Optional[str]:
@@ -450,6 +780,10 @@ class Searcher:
         if isinstance(item, Series) and details:
             season_word = self._config.load_language().get("season", "Season")
             item.seasons = season_folders(details, season_word)
+        if isinstance(item, Series):
+            existing = self.chosen_folder(row)
+            if existing:
+                item.folder_name = os.path.basename(existing["path"].rstrip("/\\"))
         return item
 
     def new_names(
@@ -465,11 +799,14 @@ class Searcher:
         (an existing season folder of the destination first), the other kinds
         the folders and the name the desktop batches give them
         (batch_target): the artist and album folder of a track, the author
-        folder of a book, the platform folder of a game.
+        folder of a book, the platform folder of a game. A video converted
+        to MKV (convert_to_mkv) gets .mkv.
         """
+        to_mkv = self._settings.to_mkv()
         if media_type == "movies":
             return [
-                self._video.generate_new_filename(item, Path(f).name) for f in files
+                self._video.generate_new_filename(item, Path(f).name, to_mkv)
+                for f in files
             ]
         if media_type == "tv":
             root = destination or ""
@@ -482,7 +819,7 @@ class Searcher:
                 )
                 path = os.path.join(
                     os.path.relpath(folder, root) if root else folder,
-                    self._video.generate_new_filename(item, name),
+                    self._video.generate_new_filename(item, name, to_mkv),
                 )
                 names.append(Path(path).as_posix())
             return names
@@ -499,6 +836,16 @@ class Searcher:
         return self._batch_ops.get(media_type, self._video)
 
 
+def _sortable(row: Any) -> bool:
+    """Whether a rename takes a row: Ready, matched, waiting for nothing."""
+    return (
+        row["status"] == STATUS_READY
+        and row["selected"] is not None
+        and not row["folder_pending"]
+        and not row["language_pending"]
+    )
+
+
 def _candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:
     """What the interface shows of a search result."""
     overview = candidate.get("overview") or ""
@@ -511,7 +858,17 @@ def _candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:
         "year": candidate_year(candidate),
         "poster": candidate.get("poster_path") or candidate.get("image_url"),
         "overview": overview[:OVERVIEW_LENGTH],
+        # Of a book, when its service gives them.
+        "publisher": _first(candidate.get("publisher") or candidate.get("publishers")),
+        "isbn": candidate.get("isbn13") or _first(candidate.get("isbn")),
     }
+
+
+def _first(value: Any) -> Optional[str]:
+    """A text, or the first text of a list (Open Library gives lists)."""
+    if isinstance(value, list):
+        value = next((v for v in value if isinstance(v, str) and v), None)
+    return value if isinstance(value, str) and value else None
 
 
 def _by(candidate: Dict[str, Any]) -> Optional[str]:
@@ -529,3 +886,32 @@ def search_error(exc: SearchStopped) -> Dict[str, Any]:
     if exc.others:
         error["others"] = [{"code": o.code, "service": o.service} for o in exc.others]
     return error
+
+
+def _size(files: List[str]) -> int:
+    """The size of the files of a row in bytes, those still there."""
+    size = 0
+    for path in files:
+        try:
+            size += os.stat(path).st_size
+        except OSError:
+            continue
+    return size
+
+
+def _quality(path: str) -> Optional[str]:
+    """The quality read from a file name: "2160p · x265 · DTS", or None."""
+    info = FileParsingMixin.extract_quality_metadata(Path(path).name)
+    parts = [info.get(part) for part in ("quality", "codec", "audio")]
+    return " · ".join(part for part in parts if part) or None
+
+
+def poster_of(row: Any) -> Optional[str]:
+    """The poster of the result picked for a row, if it has one."""
+    if row["selected"] is None:
+        return None
+    candidates = json.loads(row["candidates"])
+    if not 0 <= row["selected"] < len(candidates):
+        return None
+    candidate = candidates[row["selected"]]
+    return candidate.get("poster_path") or candidate.get("image_url")

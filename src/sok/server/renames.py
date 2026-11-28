@@ -18,14 +18,30 @@ posters of the settings; the whole rename is one operation of the history.
 
 With hard links, every source and destination of the rename are tested
 first: if one pair cannot be linked, nothing is renamed and the error says
-which folders. The files renamed leave the table; a file that fails, or is
+which folders. A copy, or a move to another disk, needs room: if a disk
+would keep less than the free_space_margin_gb setting, nothing is renamed
+either (not_enough_space). A video converted to MKV (convert_to_mkv, copy
+or move mode) is a new file: it needs its size even on the same disk. The
+files renamed leave the table; a file that fails (a conversion too), or is
 skipped as a duplicate, stays on its row with why.
+
+In copy or move mode, the MKV videos renamed get the languages the user
+gave their tracks without one, and with fill_track_languages those S.O.K is
+sure of (track_languages.py); the history notes them. A video whose languages
+cannot be written stays renamed, with a warning.
+
+With write_metadata, in copy or move mode too, the MKV and MP4 videos get the
+information of their movie or episode and its poster (metadata.py,
+file_metadata.py): a movie's details are fetched once, before the files move.
+A video whose information cannot be written stays renamed, with a warning.
 """
 
 import asyncio
 import json
 import logging
 import os
+import shutil
+import tempfile
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,20 +49,37 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from sok.config.config_manager import ConfigManager
 from sok.core.batch import STATUS_READY
-from sok.core.history import LINK, MOVE, content_kind, record
+from sok.core.history import COPY, LINK, MOVE, Journal, content_kind, record
 from sok.file_operations.artwork import save_artwork
 from sok.file_operations.base_operations import can_hard_link
+from sok.file_operations.file_metadata import (
+    MetadataError,
+    download_cover,
+    write_metadata,
+)
+from sok.file_operations.remux import MKV, convertible
+from sok.file_operations.track_languages import TrackLanguageError, fill_languages
 from sok.server.db import Database
 from sok.server.events import EventBus
 from sok.server.history import History
 from sok.server.jobs import RENAME, Busy, Jobs
+from sok.server.metadata import poster_path, video_info
 from sok.server.notify import Notifier
-from sok.server.search import Searcher
+from sok.server.search import Searcher, poster_of
 from sok.server.settings import (
     DIFFERENT_DRIVES,
     MEDIA_TYPES,
     MISSING_FOLDER,
     NO_HARD_LINKS,
+    SERVER_SETTINGS,
+    Settings,
+)
+from sok.server.tracks import (
+    VIDEO_TYPES,
+    choices_for,
+    original_of,
+    selected_candidate,
+    titles_of,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,6 +90,11 @@ DONE = "done"
 FAILED = "failed"
 INTERRUPTED = "interrupted"
 
+# A rename that would fill a disk.
+NOT_ENOUGH_SPACE = "not_enough_space"
+# Decimal, as the disks of the interface count.
+GB = 1000**3
+
 # Why a file stayed on its row (rows.errors).
 ALREADY_EXISTS = "already_exists"
 RENAME_FAILED = "failed"
@@ -64,8 +102,9 @@ RENAME_FAILED = "failed"
 
 class RenameError(Exception):
     """A rename that cannot start: unknown_type, nothing_to_rename,
-    no_destination, scan_running, already_running, or a hard link problem
-    (different_drives, no_hard_links, missing_folder) with the folders."""
+    no_destination, scan_running, already_running, a hard link problem
+    (different_drives, no_hard_links, missing_folder) with the folders, or
+    not_enough_space with the destination, and the bytes needed and free."""
 
     def __init__(self, code: str, **details: str) -> None:
         super().__init__(code)
@@ -105,8 +144,10 @@ class Renamer:
         history: History,
         jobs: Jobs,
         notifier: Optional[Notifier] = None,
+        settings: Optional[Settings] = None,
     ) -> None:
         self._db = db
+        self._settings = settings
         self._config = config
         self._events = events
         self._searcher = searcher
@@ -153,8 +194,18 @@ class Renamer:
             raise RenameError("nothing_to_rename")
         if self._searcher.destination(rows[0]) is None:
             raise RenameError("no_destination")
-        if self._config.get("file_mode", MOVE) == LINK:
+        mode = self._config.get("file_mode", MOVE)
+        if mode == LINK:
             self._check_links(rows)
+        else:
+            try:
+                self._check_space(rows, mode)
+            except RenameError as exc:
+                if auto and self._notifier is not None:
+                    self._notifier.problem_later(
+                        {"media_type": media_type, "auto": True, **exc.detail()}
+                    )
+                raise
         with self._db.transaction() as conn:
             rename_id = conn.execute(
                 "INSERT INTO renames (media_type, started, status, auto)"
@@ -173,7 +224,8 @@ class Renamer:
         with self._db.transaction() as conn:
             rows = conn.execute(
                 "SELECT * FROM rows WHERE media_type = ? AND status = ?"
-                " AND selected IS NOT NULL ORDER BY id",
+                " AND selected IS NOT NULL AND folder_pending = 0"
+                " AND language_pending = 0 ORDER BY id",
                 (media_type, STATUS_READY),
             ).fetchall()
         if row_ids is not None:
@@ -208,6 +260,93 @@ class Renamer:
                         destination=destination,
                     )
 
+    def _to_mkv(self) -> bool:
+        """Whether the videos are converted to MKV (never with hard links)."""
+        return self._settings is not None and self._settings.to_mkv()
+
+    def _writes_tracks(self) -> bool:
+        """Whether the renames may write track languages (not hard links)."""
+        return self._settings is not None and self._settings.writes_tracks()
+
+    def _fill(self) -> bool:
+        """Whether the renames write the missing track languages."""
+        return self._settings is not None and self._settings.fill_languages()
+
+    def _writes_metadata(self) -> bool:
+        """Whether the renames write the information into the videos."""
+        return self._settings is not None and self._settings.writes_metadata()
+
+    async def _movie_details(
+        self, media_type: str, plans: List[Tuple[Any, Any, str, List[Path]]]
+    ) -> Dict[int, Dict[str, Any]]:
+        """The details of each movie renamed, by row id, when its information
+        is written: its director and genres."""
+        if media_type != "movies" or not self._writes_metadata():
+            return {}
+        found: Dict[int, Dict[str, Any]] = {}
+        for row, item, _, _ in plans:
+            if item is None:
+                continue
+            details = await self._searcher.movie_details(row)
+            if details:
+                found[row["id"]] = details
+        return found
+
+    def _margin(self) -> int:
+        """The bytes a rename leaves free on each disk."""
+        key = "free_space_margin_gb"
+        value = (
+            self._settings.value(key)
+            if self._settings is not None
+            else SERVER_SETTINGS[key]
+        )
+        return int(value) * GB
+
+    def _check_space(self, rows: List[Any], mode: str) -> None:
+        """Check each disk that receives copies keeps the margin free.
+
+        A copy takes the size of its file on the disk of its destination; a
+        move takes it only to another disk (on the same one, it is a rename),
+        or when the video is converted to MKV (a new file).
+
+        Raises:
+            RenameError: not_enough_space, for the first disk short of room.
+        """
+        needed: Dict[int, int] = defaultdict(int)
+        folder_of: Dict[int, str] = {}
+        to_mkv = self._to_mkv()
+        for row in rows:
+            destination = self._searcher.destination(row)
+            assert destination is not None
+            try:
+                device = os.stat(destination).st_dev
+            except OSError:
+                # A missing destination fails on its own when renaming.
+                continue
+            folder_of.setdefault(device, destination)
+            for file in json.loads(row["files"]):
+                try:
+                    stat = os.stat(file)
+                except OSError:
+                    continue
+                converted = (
+                    to_mkv and row["media_type"] in VIDEO_TYPES and convertible(file)
+                )
+                if mode == COPY or stat.st_dev != device or converted:
+                    needed[device] += stat.st_size
+        margin = self._margin()
+        for device, size in needed.items():
+            folder = folder_of[device]
+            free = shutil.disk_usage(folder).free
+            if size + margin > free:
+                raise RenameError(
+                    NOT_ENOUGH_SPACE,
+                    destination=folder,
+                    needed=str(size),
+                    free=str(free),
+                    margin=str(margin),
+                )
+
     # ------------------------------------------------------------ Running
 
     async def _run(self, rename_id: int, media_type: str, row_ids: List[int]) -> None:
@@ -224,7 +363,11 @@ class Renamer:
                     for row_id in row_ids
                 ]
             plans = [self._plan(row) for row in rows if row is not None]
-            result = await asyncio.to_thread(self._rename, media_type, plans)
+            details = await self._movie_details(media_type, plans)
+            result = await asyncio.to_thread(self._rename, media_type, plans, details)
+            result["covers"] = _covers(plans, result)
+            if media_type == "tv":
+                self._remember_folders(plans, result)
             self._apply(plans, result)
         except Exception as exc:  # noqa: BLE001 - the rename must end
             logger.exception("Rename %s failed", rename_id, exc_info=exc)
@@ -243,6 +386,10 @@ class Renamer:
                     "media_type": media_type,
                     "auto": bool(auto),
                     "renamed": len(result["moved"]),
+                    # Videos renamed whose track languages were not written.
+                    "languages_failed": len(result.get("warnings", [])),
+                    # And those whose information was not written.
+                    "metadata_failed": len(result.get("metadata_warnings", [])),
                     "files": [
                         {"from": str(m["from"]), "to": str(m["to"])}
                         for m in result["moved"]
@@ -258,11 +405,15 @@ class Renamer:
         return row, self._searcher.media_item(row), destination, files
 
     def _rename(
-        self, media_type: str, plans: List[Tuple[Any, Any, str, List[Path]]]
+        self,
+        media_type: str,
+        plans: List[Tuple[Any, Any, str, List[Path]]],
+        details: Optional[Dict[int, Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Rename the files of the rows, as one operation of the history.
 
-        Runs in a thread: the file operations block.
+        Runs in a thread: the file operations block. details: the details of
+        the movies whose information is written, by row id.
         """
         total = sum(len(files) for _, item, _, files in plans if item is not None)
         done_before = 0
@@ -277,34 +428,81 @@ class Renamer:
                 mappings_by_dest[destination].extend((f, item) for f in files)
         first = next((item for _, item, _, _ in plans if item is not None), None)
         ops = self._searcher.batch_ops(media_type)
-        with record(content_kind(first), store=self._history) as journal:
-            for destination, mappings in mappings_by_dest.items():
-                start = len(reports)
-                if media_type == "movies":
-                    batches = [(mappings, ops.organize_movies_batch)]
-                elif media_type == "tv":
-                    # One series at a time, with its own folder.
-                    batches = [
-                        ([(f, item) for f in files], _series_organizer(ops, item))
-                        for item, files in _by_item(mappings)
-                    ]
-                else:
-                    batches = [(mappings, ops.organize_items_batch)]
-                for batch, organize in batches:
-                    report = organize(batch, destination, progress_callback=progress)
-                    _spread_errors(report, [f for f, _ in batch])
-                    reports.append(report)
-                    done_before += len(batch)
-                moved = [m for r in reports[start:] for m in r.get("moved", [])]
-                if self._config.get("download_posters") and moved:
-                    save_artwork(mappings, moved, destination)
+        # Only the videos can be converted to MKV.
+        options = {"to_mkv": self._to_mkv()} if media_type in VIDEO_TYPES else {}
+        # The languages of the tracks: never with hard links; the guesses with
+        # fill_track_languages, the user's choices always.
+        write = media_type in VIDEO_TYPES and self._writes_tracks()
+        auto = self._fill()
+        row_of = {str(f): row for row, _, _, files in plans for f in files}
+        # Read before the files move: a choice holds for an unchanged file.
+        picked = {path: choices_for(row, path) for path, row in row_of.items()}
+        warnings: List[Dict[str, str]] = []
+        # The information of the movies and episodes, with their posters
+        # downloaded once into a folder that goes at the end.
+        info = (
+            _Information(ops, details or {})
+            if media_type in VIDEO_TYPES and self._writes_metadata()
+            else None
+        )
+        try:
+            with record(content_kind(first), store=self._history) as journal:
+                for destination, mappings in mappings_by_dest.items():
+                    start = len(reports)
+                    if media_type == "movies":
+                        batches = [(mappings, ops.organize_movies_batch)]
+                    elif media_type == "tv":
+                        # One series at a time, with its own folder.
+                        batches = [
+                            ([(f, item) for f in files], _series_organizer(ops, item))
+                            for item, files in _by_item(mappings)
+                        ]
+                    else:
+                        batches = [(mappings, ops.organize_items_batch)]
+                    for batch, organize in batches:
+                        report = organize(
+                            batch, destination, progress_callback=progress, **options
+                        )
+                        _spread_errors(report, [f for f, _ in batch])
+                        if write:
+                            warnings += _fill_languages(
+                                report, row_of, picked, auto, journal
+                            )
+                        if info is not None:
+                            info.write(report, row_of, journal)
+                        reports.append(report)
+                        done_before += len(batch)
+                    moved = [m for r in reports[start:] for m in r.get("moved", [])]
+                    if self._config.get("download_posters") and moved:
+                        save_artwork(mappings, moved, destination)
+        finally:
+            if info is not None:
+                info.close()
         return {
             "moved": [m for r in reports for m in r.get("moved", [])],
             "subtitles": [s for r in reports for s in r.get("subtitles", [])],
             "skipped": [s for r in reports for s in r.get("skipped", [])],
             "errors": [e for r in reports for e in r.get("errors", [])],
+            # The files renamed whose track languages could not be written.
+            "warnings": warnings,
+            "languages": sum(1 for move in journal.moves if move.languages),
+            # The videos whose information was written, and those it failed.
+            "metadata": sum(1 for move in journal.moves if move.metadata),
+            "metadata_warnings": info.warnings if info is not None else [],
             "operation": journal.operation_id,
         }
+
+    def _remember_folders(
+        self, plans: List[Tuple[Any, Any, str, List[Path]]], result: Dict[str, Any]
+    ) -> None:
+        """Keep the folder of each series renamed: its next episodes go
+        there, even when its name matches no title."""
+        moved = {str(m["from"]) for m in result["moved"]}
+        for row, item, destination, files in plans:
+            if item is None or not any(str(f) in moved for f in files):
+                continue
+            folder = os.path.join(destination, item.get_folder_structure()[0])
+            self._searcher.remember_folder(row, folder, _now())
 
     def _apply(
         self, plans: List[Tuple[Any, Any, str, List[Path]]], result: Dict[str, Any]
@@ -359,7 +557,15 @@ class Renamer:
                 "subtitles": len(result["subtitles"]),
                 "skipped": result["skipped"],
                 "errors": result["errors"],
+                "warnings": result.get("warnings", []),
+                # The videos whose track languages were written.
+                "languages": result.get("languages", 0),
+                # The videos whose information was written, and those not.
+                "metadata": result.get("metadata", 0),
+                "metadata_warnings": result.get("metadata_warnings", []),
                 "operation": result["operation"],
+                # The posters of the rows renamed, for the history.
+                "covers": result.get("covers", []),
             }
         with self._db.transaction() as conn:
             conn.execute(
@@ -427,6 +633,115 @@ def _series_organizer(ops: Any, item: Any) -> Any:
     return organize
 
 
+def _fill_languages(
+    report: Dict[str, Any],
+    row_of: Dict[str, Any],
+    picked: Dict[str, Dict[Tuple[str, int], str]],
+    auto: bool,
+    journal: Journal,
+) -> List[Dict[str, str]]:
+    """Write the missing track languages into the MKV videos a batch renamed,
+    and note them in the history: the user's choices (picked, by source),
+    and with auto (fill_track_languages) what S.O.K is sure of.
+
+    A video whose languages cannot be written stays renamed: its warning is
+    returned, {"file", "warning"}, and kept in the history.
+    """
+    warnings = []
+    moves = {move.target: move for move in journal.moves}
+    for moved in report.get("moved", []):
+        target = str(moved["to"])
+        if not target.lower().endswith(MKV):
+            continue
+        source = str(moved["from"])
+        choices = picked.get(source) or {}
+        if not auto and not choices:
+            continue
+        row = row_of.get(source)
+        candidate = selected_candidate(row) if row is not None else None
+        move = moves.get(target)
+        try:
+            written = fill_languages(
+                target,
+                titles_of(candidate),
+                original_of(candidate),
+                release_name=Path(moved["from"]).name,
+                choices=choices,
+                auto=auto,
+            )
+        except Exception as exc:  # noqa: BLE001 - the video is renamed already
+            if not isinstance(exc, TrackLanguageError):
+                logger.exception("Track languages of %s", target, exc_info=exc)
+            logger.warning("%s: %s", target, exc)
+            warnings.append({"file": str(moved["from"]), "warning": str(exc)})
+            if move is not None:
+                move.languages_error = str(exc)
+            continue
+        if written and move is not None:
+            move.languages = written
+    return warnings
+
+
+class _Information:
+    """Write the information of their movie or episode into the videos a
+    rename moved (write_metadata), and note it in the history."""
+
+    def __init__(self, ops: Any, details: Dict[int, Dict[str, Any]]) -> None:
+        self._ops = ops
+        self._details = details
+        self._folder = tempfile.TemporaryDirectory(prefix="sok-covers-")
+        # Poster path of a search result → the image downloaded, or None.
+        self._covers: Dict[str, Optional[str]] = {}
+        # The videos whose information could not be written: {"file",
+        # "warning"}.
+        self.warnings: List[Dict[str, str]] = []
+
+    def _cover(self, row: Any) -> Optional[str]:
+        path = poster_path(row)
+        if path is None:
+            return None
+        if path not in self._covers:
+            self._covers[path] = download_cover(path, self._folder.name)
+        return self._covers[path]
+
+    def write(
+        self, report: Dict[str, Any], row_of: Dict[str, Any], journal: Journal
+    ) -> None:
+        """Write into each video a batch renamed; one that fails stays
+        renamed, with its warning."""
+        moves = {move.target: move for move in journal.moves}
+        for moved in report.get("moved", []):
+            source, target = str(moved["from"]), str(moved["to"])
+            row = row_of.get(source)
+            if row is None:
+                continue
+            info = video_info(
+                row,
+                source,
+                self._details.get(row["id"]),
+                getattr(self._ops, "extract_info_from_filename", None),
+            )
+            if info is None:
+                continue
+            move = moves.get(target)
+            try:
+                info.cover = self._cover(row)
+                written = write_metadata(target, info)
+            except Exception as exc:  # noqa: BLE001 - the video is renamed already
+                if not isinstance(exc, MetadataError):
+                    logger.exception("Information of %s", target, exc_info=exc)
+                logger.warning("%s: %s", target, exc)
+                self.warnings.append({"file": source, "warning": str(exc)})
+                if move is not None:
+                    move.metadata_error = str(exc)
+                continue
+            if written and move is not None:
+                move.metadata = written
+
+    def close(self) -> None:
+        self._folder.cleanup()
+
+
 def _spread_errors(report: Dict[str, Any], files: List[Path]) -> None:
     """Give an error of a whole batch, such as a series folder that cannot be
     created, to each of its files not renamed."""
@@ -442,3 +757,22 @@ def _spread_errors(report: Dict[str, Any], files: List[Path]) -> None:
                 for source in sorted(sources - moved)
             )
     report["errors"] = errors
+
+
+# The covers an operation of the history keeps.
+COVERS = 3
+
+
+def _covers(
+    plans: List[Tuple[Any, Any, str, List[Path]]], result: Dict[str, Any]
+) -> List[str]:
+    """The posters of the rows that had files renamed, at most COVERS."""
+    moved = {str(m["from"]) for m in result["moved"]}
+    covers: List[str] = []
+    for row, _item, _destination, files in plans:
+        poster = poster_of(row)
+        if poster and poster not in covers and any(str(f) in moved for f in files):
+            covers.append(poster)
+        if len(covers) >= COVERS:
+            break
+    return covers

@@ -25,7 +25,7 @@ from typing import Any, Dict, Iterator, List, Optional
 
 from sok.config.api_registry import get_all_services, get_services_by_media_type
 from sok.config.config_manager import ConfigManager
-from sok.core.history import FILE_MODES
+from sok.core.history import FILE_MODES, LINK, MOVE
 from sok.core.utils import natural_key
 from sok.file_operations.base_operations import can_hard_link
 from sok.server.db import Database
@@ -57,8 +57,27 @@ PREFERRED_API_SETTINGS = {
 SERVER_SETTINGS: Dict[str, Any] = {
     "auto_sort": False,
     "auto_sort_minutes": 5,
+    # The room a rename leaves free on each disk it copies to, in GB.
+    "free_space_margin_gb": 1,
+    # Convert the MP4, M4V, MOV and TS videos to MKV while renaming them,
+    # in copy or move mode only (file_operations/remux.py).
+    "convert_to_mkv": False,
+    # Write the languages S.O.K is sure of into the audio and subtitle
+    # tracks without one, in copy or move mode only
+    # (file_operations/track_languages.py).
+    "fill_track_languages": False,
+    # Write the information of the movie or episode (title, year, director,
+    # genres, summary, poster) into the MKV and MP4 videos, in copy or move
+    # mode only (file_operations/file_metadata.py).
+    "write_metadata": False,
+    # When a track has no language S.O.K is sure of: "sort" anyway, or the
+    # row waits for a choice ("wait_audio": for an audio track, "wait_all":
+    # for an audio or subtitle track). See tracks.unsure.
+    "unsure_languages": "sort",
 }
+UNSURE_LANGUAGES = ("sort", "wait_audio", "wait_all")
 AUTO_SORT_MINUTES = (1, 1440)
+FREE_SPACE_MARGIN_GB = (0, 10_000)
 
 # Where the server tells that files were renamed (see notify.py), kept in
 # the options table as notify_<field>. The secret ones are never sent back:
@@ -245,6 +264,34 @@ class Settings:
         """One setting, as values() gives it."""
         return self.values()[key]
 
+    def to_mkv(self) -> bool:
+        """Whether the renames convert the videos to MKV: the setting is on
+        and the file mode makes new files (never a hard link)."""
+        return bool(self.value("convert_to_mkv")) and (
+            self._config.get("file_mode", MOVE) != LINK
+        )
+
+    def writes_tracks(self) -> bool:
+        """Whether a rename may write the languages of the tracks: never
+        with hard links, the file of the torrent."""
+        return self._config.get("file_mode", MOVE) != LINK
+
+    def fill_languages(self) -> bool:
+        """Whether the renames write the missing track languages: the
+        setting is on and the file mode is not a hard link (the file of the
+        torrent)."""
+        return bool(self.value("fill_track_languages")) and (
+            self._config.get("file_mode", MOVE) != LINK
+        )
+
+    def writes_metadata(self) -> bool:
+        """Whether the renames write the information of the movies and
+        episodes into the videos: the setting is on and the file mode is not
+        a hard link (the file of the torrent)."""
+        return bool(self.value("write_metadata")) and (
+            self._config.get("file_mode", MOVE) != LINK
+        )
+
     # ------------------------------------------------------ Notifications
 
     def notify_values(self) -> Dict[str, str]:
@@ -296,15 +343,32 @@ class Settings:
             if key not in SETTINGS:
                 raise InvalidSetting("unknown_setting", key)
             valid = (
-                (key in BOOL_SETTINGS + ("auto_sort",) and isinstance(value, bool))
+                (
+                    key
+                    in BOOL_SETTINGS
+                    + (
+                        "auto_sort",
+                        "convert_to_mkv",
+                        "fill_track_languages",
+                        "write_metadata",
+                    )
+                    and isinstance(value, bool)
+                )
                 or (
                     key == "auto_sort_minutes"
                     and isinstance(value, int)
                     and not isinstance(value, bool)
                     and AUTO_SORT_MINUTES[0] <= value <= AUTO_SORT_MINUTES[1]
                 )
+                or (
+                    key == "free_space_margin_gb"
+                    and isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and FREE_SPACE_MARGIN_GB[0] <= value <= FREE_SPACE_MARGIN_GB[1]
+                )
                 or (key in FORMAT_SETTINGS and isinstance(value, str) and value.strip())
                 or (key == "file_mode" and value in FILE_MODES)
+                or (key == "unsure_languages" and value in UNSURE_LANGUAGES)
                 or (key == "language" and value in languages)
                 or (
                     key in PREFERRED_API_SETTINGS

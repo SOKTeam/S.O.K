@@ -31,9 +31,15 @@ import json
 import os
 import sqlite3
 from dataclasses import asdict
-from typing import Any, Dict, Iterable, List, Set
+from typing import Any, Dict, Iterable, List, Optional, Set
 
-from sok.core.history import MAX_OPERATIONS, HistoryStore, Operation, UndoReport
+from sok.core.history import (
+    MAX_OPERATIONS,
+    HistoryStore,
+    Operation,
+    UndoReport,
+    back_path,
+)
 from sok.server.db import Database
 
 # The media type (tab) of the kind of an operation, a ContentType value.
@@ -113,6 +119,19 @@ class History(HistoryStore):
                     _processed(operation),
                 )
 
+    def covers(self) -> Dict[str, List[str]]:
+        """The posters of each operation, as its rename kept them."""
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT result FROM renames WHERE result IS NOT NULL"
+            ).fetchall()
+        found: Dict[str, List[str]] = {}
+        for row in rows:
+            result = json.loads(row["result"])
+            if result.get("operation"):
+                found[result["operation"]] = result.get("covers", [])
+        return found
+
     def automatic(self) -> Set[str]:
         """The ids of the operations made by the automatic sorting."""
         with self._db.transaction() as conn:
@@ -162,12 +181,15 @@ def _processed(operation: Operation) -> Iterable[tuple]:
         )
 
 
-def describe(operation: Operation, auto: bool = False) -> Dict[str, Any]:
+def describe(
+    operation: Operation, auto: bool = False, covers: Optional[List[str]] = None
+) -> Dict[str, Any]:
     """An operation as the History page shows it.
 
     Args:
         operation: The operation.
         auto: Made by the automatic sorting.
+        covers: The posters its rename kept (up to 3).
     """
     return {
         "id": operation.id,
@@ -175,6 +197,7 @@ def describe(operation: Operation, auto: bool = False) -> Dict[str, Any]:
         "kind": operation.kind,
         "media_type": MEDIA_TYPE_OF_KIND.get(operation.kind, ""),
         "auto": auto,
+        "covers": covers or [],
         "undone": operation.undone,
         "partly_undone": operation.partly_undone,
         "files": [
@@ -183,6 +206,14 @@ def describe(operation: Operation, auto: bool = False) -> Dict[str, Any]:
                 "source": move.source,
                 "target": move.target,
                 "mode": move.mode,
+                # Converted to MKV on the way.
+                "converted": move.converted,
+                # The track languages written, and why not, if so.
+                "languages": move.languages,
+                "languages_error": move.languages_error,
+                # The information written (its fields), and why not, if so.
+                "metadata": move.metadata,
+                "metadata_error": move.metadata_error,
                 "undone": move.undone,
                 # The new path of the video a subtitle goes with.
                 "follows": move.follows,
@@ -195,7 +226,7 @@ def describe(operation: Operation, auto: bool = False) -> Dict[str, Any]:
 def undo_report(report: UndoReport) -> Dict[str, Any]:
     """What an undo did, for the answer of the request."""
     return {
-        "restored": [move.source for move in report.restored],
+        "restored": [back_path(move) for move in report.restored],
         "skipped": [
             {"source": move.source, "target": move.target, "reason": reason}
             for move, reason in report.skipped

@@ -7,6 +7,14 @@ export interface HistoryFile {
   source: string;
   target: string;
   mode: "move" | "link" | "copy";
+  /** Converted to MKV on the way. */
+  converted?: boolean;
+  /** The track languages written into it, per kind, and why not, if so. */
+  languages?: { audio?: string[]; subtitles?: string[] } | null;
+  languages_error?: string | null;
+  /** The information written into it (its fields), and why not, if so. */
+  metadata?: string[] | null;
+  metadata_error?: string | null;
   undone: boolean;
   /** The new path of the video a subtitle goes with. */
   follows: string | null;
@@ -21,6 +29,8 @@ export interface Operation {
   partly_undone: boolean;
   /** Made by the automatic sorting. */
   auto: boolean;
+  /** The posters its rename kept, up to 3. */
+  covers: string[];
   files: HistoryFile[];
 }
 

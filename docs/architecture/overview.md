@@ -31,12 +31,26 @@ blocked.
 
 Built in code with PySide6; no Qt Designer file is loaded at run time.
 
-- `main_window.py`: the window, the sidebar and the page stack. On Windows and
-  Linux the window is frameless with its own title bar; on macOS it keeps the
-  native title bar.
-- `pages/`: home, TV shows (`organize_page.py`), music (an Albums and a Tracks
-  tab), the batch pages (`batch_page.py` and its movies, books, games and tracks
-  subclasses), settings and the history of renames (`history_page.py`).
+- `main_window.py`: the window, the navigation (`components/nav.py`: the
+  media types as words, "● S.O.K" for home, History and Settings icons) and
+  the page stack. On Windows and
+  Linux the window is frameless, with no title row: its keys (minimize,
+  maximize, close) sit in the top right corner on the line of the
+  navigation, whose empty parts move the window (its words and icons take
+  the press themselves, so a click on them never starts a move). The keys
+  are placed when the column under them takes its size, not at the
+  window's own resize. On Windows the window is opaque and Windows 11 rounds
+  its corners (`round_native_corners()` in `platform.py`): see-through, it
+  made the animations stutter. The maximize key uses the system's own switch, at
+  once: an animated geometry laid the window out again at each step. On Linux it is see-through and draws its own
+  rounded corners. On macOS it keeps the
+  native title bar, and the windows are tagged sRGB (`use_srgb_windows()` in
+  `platform.py`, called before the application is created) so that macOS
+  converts the theme colors for each screen instead of showing them raw on a
+  wide-gamut one.
+- `pages/`: home, the batch pages (`batch_page.py` and its movies, TV shows,
+  music, books and games subclasses), settings and the history of renames
+  (`history_page.py`).
 - `components/`: reusable widgets (search results, preview, settings sections…).
 - `controllers/`: logic shared by the pages (source scanning, preview, window
   chrome, `WorkerRunner`).
@@ -45,7 +59,8 @@ Built in code with PySide6; no Qt Designer file is loaded at run time.
 - `dialogs/`: the update dialog.
 - `errors.py`: the messages shown for API errors.
 - `theme.py`, `platform.py`, `i18n.py`: colors and fonts, per-system behavior,
-  translations.
+  translations. The colors come from `tokens.py`, generated from the art
+  direction's `tokens.json` by `scripts/make_theme_tokens.py`.
 - `message_box.py`: message boxes, shown as sheets on macOS.
 - `macos_menu.py`: the native macOS menu bar.
 
@@ -106,10 +121,11 @@ static files that it serves. See [S.O.K Server](/server/overview/).
 
 ## The path of a search
 
-1. The user types in a search field. The page starts a `SearchWorker` with a
-   `WorkerRunner`, which moves it to a `QThread`.
-2. The worker creates its own asyncio event loop and calls
-   `get_media_manager().search(query, content_type)`.
+1. The user drops files on a media page, or types a search on its pick panel.
+   The page starts a `BatchSearchWorker` with a `WorkerRunner`, which moves it
+   to a `QThread`.
+2. The worker creates its own asyncio event loop and searches each item with
+   `BatchMatcher`, through `get_media_manager().search(query, content_type)`.
 3. The manager sends the query to the API selected for that media type.
 4. The API calls the service with `aiohttp` and returns its response.
 5. The manager passes it through the adapter of the content type.
@@ -118,9 +134,14 @@ static files that it serves. See [S.O.K Server](/server/overview/).
 Renaming follows a similar path, through the file operations instead of the
 APIs: see [The path of a rename](/architecture/organizing/).
 
-Each worker has its own event loop, so an API opens a new HTTP session when the
-loop changes (`BaseAPI._ensure_session()`): a session can only be used on the
-loop that created it.
+Each worker has its own event loop, and several run at once: a drop on the
+home page fills Movies and TV Shows, which both search TMDB in their own
+thread. So an API keeps one HTTP session per event loop
+(`BaseAPI._ensure_session()`, behind a lock): a session can only be used on the
+loop that created it, and a worker never closes the session of another one.
+Before closing its loop, the worker closes the sessions opened on it
+(`close_loop_sessions()` in `BaseWorker.run`); the sessions of loops already
+closed are forgotten.
 
 :::caution
 Widgets and `QPixmap` must only be created in the GUI thread. Workers
@@ -133,6 +154,13 @@ send plain data (dictionaries, bytes) through signals.
 it creates every service that has its key, then selects the one in the
 `preferred_api_<type>` setting, or the first one available.
 `set_current_api_for_media_type()` changes it while the app runs.
+
+IGDB takes a Twitch token, not its keys: `get_igdb_token()`
+(`sok.config.session_manager`) asks Twitch for one with `igdb_client_id` and
+`igdb_client_secret` (client credentials), keeps it in memory until an hour
+before it expires (about 60 days), and `IGDBApi` asks for a new one and tries
+again once when IGDB refuses it. Nothing is saved: the server and the desktop
+app each ask for their own.
 
 ## Exceptions
 

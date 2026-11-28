@@ -26,6 +26,7 @@ from sok.__version__ import __version__
 from sok.core.security import check_security
 from sok.config.config_manager import log_dir
 from sok.core.desktop_entry import install_desktop_entry
+from sok.ui.platform import use_srgb_windows
 from sok.ui.theme import APP_ICON, load_bundled_fonts
 
 # Add src to path if running from source to find sok package
@@ -63,6 +64,7 @@ def main():
     """
     configure_logging()
     check_security()
+    use_srgb_windows()
     app = QApplication(sys.argv)
 
     app.setApplicationName("S.O.K")
@@ -74,7 +76,6 @@ def main():
         # by this id: packaging/linux/com.sokteam.sok.desktop.
         app.setDesktopFileName("com.sokteam.sok")
         install_desktop_entry()
-        load_bundled_fonts()
         icon_path = APP_ICON
     else:
         icon_name = "logo.icns" if sys.platform == "darwin" else "logo.ico"
@@ -82,6 +83,7 @@ def main():
     if icon_path.exists():
         app.setWindowIcon(QIcon(str(icon_path)))
 
+    load_bundled_fonts()
     window = MainWindow()
     window.show()
 

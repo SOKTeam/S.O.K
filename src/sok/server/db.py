@@ -119,6 +119,28 @@ MIGRATIONS: List[str] = [
         value TEXT NOT NULL
     );
     """,
+    """
+    ALTER TABLE rows ADD COLUMN series_folder TEXT;
+    ALTER TABLE rows ADD COLUMN folder_pending INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE series_folders (
+        series TEXT PRIMARY KEY,
+        path TEXT NOT NULL,
+        date TEXT NOT NULL
+    );
+    """,
+    """
+    CREATE TABLE tracks (
+        path TEXT PRIMARY KEY,
+        size INTEGER NOT NULL,
+        mtime_ns INTEGER NOT NULL,
+        tracks TEXT
+    );
+    ALTER TABLE rows ADD COLUMN track_choices TEXT;
+    ALTER TABLE rows ADD COLUMN language_pending INTEGER NOT NULL DEFAULT 0;
+    """,
+    """
+    ALTER TABLE rows ADD COLUMN released INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

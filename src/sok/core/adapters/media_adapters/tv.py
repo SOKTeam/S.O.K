@@ -48,6 +48,10 @@ class TvAdapter(BaseAdapter):
                         item.get("original_name") or item.get("original_title")
                     ),
                     "first_air_date": _clean_str(item.get("first_air_date")),
+                    # The language of the original version: TMDB gives "en", TVDB "eng".
+                    "original_language": _clean_str(
+                        item.get("original_language") or item.get("primary_language")
+                    ),
                     "overview": _clean_str(item.get("overview")),
                 }
             )
