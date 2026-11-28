@@ -271,11 +271,13 @@ class Searcher:
         kind = row["kind"]
         files = [Path(f) for f in json.loads(row["files"])]
         text = (query or "").strip() or None
+        before = _sortable(row)
         match = await self._run(self._matcher(kind).match(files, text))
         await self._save_match(row_id, kind, match)
         if kind == "episode":
             self.refresh_folders([row_id])
         self.refresh_languages([row_id])
+        self._release(row_id, before)
 
     def _matcher(self, kind: str) -> BatchMatcher:
         search = SEARCHES[kind]
@@ -389,6 +391,7 @@ class Searcher:
                 invalid_folder or invalid_track_language.
         """
         row = self._row(row_id)
+        before = _sortable(row)
         choices = None
         if track_language is not None:
             choices = self._track_choice(row, track_language)
@@ -434,14 +437,28 @@ class Searcher:
         if selected is not None and row["kind"] == "episode":
             self.refresh_folders([row_id])
         self.refresh_languages([row_id])
+        self._release(row_id, before)
 
-    def refresh_languages(self, row_ids: Optional[Iterable[int]] = None) -> None:
+    def _release(self, row_id: int, before: bool) -> None:
+        """Mark a row the user just made Ready (a match, a folder, the
+        languages of its tracks): the next pass of the automatic sorting
+        takes it, even with no new file (rows.released)."""
+        row = self._row(row_id)
+        if not before and _sortable(row):
+            with self._db.transaction() as conn:
+                conn.execute("UPDATE rows SET released = 1 WHERE id = ?", (row_id,))
+
+    def refresh_languages(
+        self, row_ids: Optional[Iterable[int]] = None, release: bool = False
+    ) -> None:
         """Say again which video rows wait for the languages of their tracks
         (language_pending, the unsure_languages setting): after an
         analysis, a choice, a search, or a change of the settings.
 
         Args:
             row_ids: These rows only; every video row when None.
+            release: A change of the user (the settings): a row that waited
+                and no longer does is released for the automatic sorting.
         """
         with self._db.transaction() as conn:
             rows = conn.execute(
@@ -462,10 +479,13 @@ class Searcher:
             waits = row["status"] == STATUS_READY and unsure(
                 row, files, self._tracks.tracks(files), fill, to_mkv, writable, mode
             )
-            updates.append((int(waits), row["id"]))
+            freed = release and bool(row["language_pending"]) and not waits
+            updates.append((int(waits), int(freed), row["id"]))
         with self._db.transaction() as conn:
             conn.executemany(
-                "UPDATE rows SET language_pending = ? WHERE id = ?", updates
+                "UPDATE rows SET language_pending = ?,"
+                " released = MAX(released, ?) WHERE id = ?",
+                updates,
             )
 
     # ------------------------------------------------- Existing series folder
@@ -794,6 +814,16 @@ class Searcher:
     def batch_ops(self, media_type: str) -> Any:
         """The file operations that rename a media type."""
         return self._batch_ops.get(media_type, self._video)
+
+
+def _sortable(row: Any) -> bool:
+    """Whether a rename takes a row: Ready, matched, waiting for nothing."""
+    return (
+        row["status"] == STATUS_READY
+        and row["selected"] is not None
+        and not row["folder_pending"]
+        and not row["language_pending"]
+    )
 
 
 def _candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:

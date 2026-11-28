@@ -841,8 +841,9 @@ them; `sok.server.tracks` keeps what is read.
   with "Choose the languages" and "Put away without these languages":
   `PATCH /api/rows/{id}` with `languages_forced: true` lets it go as it is
   (`forced` in `track_choices`, for its files of now, while they do not
-  change; `false` makes it wait again). A row let go after the automatic
-  sorting passed is sorted by a click on "Sort", or with the next new file.
+  change; `false` makes it wait again). A row let go, or given its
+  languages, is released: the next check of the automatic sorting takes it
+  (see [Automatic sorting](#automatic-sorting)).
 - **What is sure** (`plan_languages`, then `subtitle_texts`), for each track
   without a language:
   1. its name: a language word ("French AC3 5.1", "Français", "English SDH"),
@@ -897,11 +898,22 @@ Every 30 seconds (`TICK`) it looks at the clock; when `auto_sort` is on and
    not already processed, starts an analysis (`Scans.start(auto=True)`), waits
    for it, then renames, tab by tab, the Ready rows whose files are all
    finished (`Renamer.start(..., auto=True)`); a series that waits for the
-   choice of its folder is left out.
+   choice of its folder, or a video for the languages of its tracks, is left
+   out;
+5. else, renames the rows **released** since: those the user made Ready by
+   hand (a match picked or searched, a series folder, a track language,
+   "Put away without these languages", or `unsure_languages` set back to
+   `sort`), whose files are all finished (`rows.released`, set by
+   `Searcher._release` and `refresh_languages(release=True)`), with no
+   analysis: nothing new came. Each row is tried once: its mark goes before
+   the rename, and a failure leaves it on its row with why. A Ready row that
+   nobody released (found again by an analysis after an undo, say) is never
+   taken without a new file.
 
 The analyses and renames have `auto` set (columns of `scans` and `renames`, and
 in their summaries). The last run is kept in the `options` table
-(`auto_sort_last_run`): `date`, `scan` (its id), `renamed` (files), `errors`
+(`auto_sort_last_run`): `date`, `scan` (its id; `null` for released rows only),
+`renamed` (files), `errors`
 (the code of an analysis that could not start or stopped, such as
 `missing_key`, and per tab `{"media_type", "code", ...}` of a rename, such as
 `no_destination` or a hard link problem). `GET /api/watch` answers `enabled`,
@@ -1017,7 +1029,7 @@ new entry.
 | `sessions`       | The open sessions: `token_hash`, `created`, `expires`                                                                                                                                                             |
 | `folders`        | The folders: `role` (`sources` or a media type), `position`, `path`                                                                                                                                               |
 | `scans`          | The analyses: `started`, `finished`, `status`, `error`, `missing_sources`, `processed`, `auto`                                                                                                                    |
-| `rows`           | The rows of the tabs: `key`, `media_type`, `kind`, `title`, `files`, then the search (`query`, `year`, `candidates`, `selected`, `status`), `destination`, `details`, `errors`, `series_folder`, `folder_pending`, `track_choices`, `language_pending` |
+| `rows`           | The rows of the tabs: `key`, `media_type`, `kind`, `title`, `files`, then the search (`query`, `year`, `candidates`, `selected`, `status`), `destination`, `details`, `errors`, `series_folder`, `folder_pending`, `track_choices`, `language_pending`, `released` |
 | `series_folders` | The folders S.O.K put each series in: `series` (`tmdb:1396`), `path`, `date`                                                                                                                                      |
 | `to_check`       | The files to check of the last analysis                                                                                                                                                                           |
 | `type_choices`   | The types the user gave to files to check                                                                                                                                                                         |

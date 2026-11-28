@@ -129,7 +129,7 @@ def change_settings(change: SettingsChange, request: Request) -> dict:
     if change.settings:
         # The file mode or the language settings may let rows go, or hold
         # them for the languages of their tracks.
-        request.app.state.searcher.refresh_languages()
+        request.app.state.searcher.refresh_languages(release=True)
     return _read(request)
 
 

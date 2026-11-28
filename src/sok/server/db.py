@@ -138,6 +138,9 @@ MIGRATIONS: List[str] = [
     ALTER TABLE rows ADD COLUMN track_choices TEXT;
     ALTER TABLE rows ADD COLUMN language_pending INTEGER NOT NULL DEFAULT 0;
     """,
+    """
+    ALTER TABLE rows ADD COLUMN released INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 
