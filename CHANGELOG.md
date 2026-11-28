@@ -1,3 +1,66 @@
+# [1.6.0](https://github.com/SOKTeam/S.O.K/compare/v1.5.0...v1.6.0) (2026-11-28)
+
+### Bug Fixes
+
+* **apis:** ask Twitch for the IGDB token from the client ID and secret ([6c8cf65](https://github.com/SOKTeam/S.O.K/commit/6c8cf65f1042f480ef48e5a4eac21f16f4fd0450))
+* **apis:** keep one session per event loop so pages can search at once ([1f8f922](https://github.com/SOKTeam/S.O.K/commit/1f8f922544ab3cdd5562b7d4f3885191fdb355d7))
+* **config:** use the long form of the Windows install folder ([df4de00](https://github.com/SOKTeam/S.O.K/commit/df4de00bd60f1f6048fe2e1c548b81e8a9c0acba))
+* **games:** keep the picture of each game found on RAWG ([6c54dae](https://github.com/SOKTeam/S.O.K/commit/6c54daebaed199c711b33579dabb21aa37ab99fe))
+* **i18n:** say what the Movies page does with the movies it sorts ([4fa9848](https://github.com/SOKTeam/S.O.K/commit/4fa98487dafac4cab0da3fa2f9d743ecca7c964c))
+* **macos:** tag the windows as sRGB so colors stay right on external screens ([0c2f59f](https://github.com/SOKTeam/S.O.K/commit/0c2f59f8db55ee51269bde283f7971852b37c3f9))
+* **ui:** draw an even ring around the selection mark ([af34b12](https://github.com/SOKTeam/S.O.K/commit/af34b12c378052cca4a1cfd387b7a7eb2ac2f01b))
+* **ui:** draw the window keys in the ink of the theme ([f7df218](https://github.com/SOKTeam/S.O.K/commit/f7df2184d5d9869811bb45ffe60e898c99da9d4d))
+* **ui:** end the Settings page right after its last block ([93d3729](https://github.com/SOKTeam/S.O.K/commit/93d3729df65e08f381dfc7033bb98cdbdba2b955))
+* **ui:** fade to the finished page, not to one still filling ([70a481c](https://github.com/SOKTeam/S.O.K/commit/70a481c2631d03da66b32332363f41fffaa692a6))
+* **ui:** keep a click on the navigation from moving the window ([91bfe87](https://github.com/SOKTeam/S.O.K/commit/91bfe877834f4c62f1f38218ea951911b8c4b87f))
+* **ui:** leave the assistant for the home page after its last step ([66afa6d](https://github.com/SOKTeam/S.O.K/commit/66afa6de25199697232d767a27e16fc2f1aff549))
+* **ui:** let long folder paths wrap instead of leaving the screen ([77a8ee1](https://github.com/SOKTeam/S.O.K/commit/77a8ee14458524e22792f7124c61ddda7e84bddf))
+* **ui:** let the last Settings blocks show their preview ([31f5659](https://github.com/SOKTeam/S.O.K/commit/31f5659a8e8eb636528e475900e51c379595b510))
+* **ui:** make the Windows window opaque with native rounded corners ([bf22ae2](https://github.com/SOKTeam/S.O.K/commit/bf22ae2a112967e9ebe7a8c80dfd224ada9d4322))
+* **ui:** place the window keys when their column takes its size ([0d523fc](https://github.com/SOKTeam/S.O.K/commit/0d523fc7f59028abc15d2b180fba83dce35b3f94))
+* **ui:** put the password hint of the assistant under its line ([fe5cd0e](https://github.com/SOKTeam/S.O.K/commit/fe5cd0eecfc65560306d37f9f51852ae9dc5ea7f))
+* **ui:** round the four corners of the Linux window ([b0bd89b](https://github.com/SOKTeam/S.O.K/commit/b0bd89bd72b029d74067626ad9dae56ff5f03e7f))
+* **ui:** show every disk of the computer on the home page ([3c85c4c](https://github.com/SOKTeam/S.O.K/commit/3c85c4cc5ffa1c9accbeb8b8ca86f03acc3f5a95))
+* **ui:** stop the gauge animation from crashing Qt offscreen ([d601019](https://github.com/SOKTeam/S.O.K/commit/d60101979b0e1696b2fede8f0b18059e7c2fa9c0))
+* **ui:** stop the history file keys from flashing as windows ([71d7fc8](https://github.com/SOKTeam/S.O.K/commit/71d7fc841dd4c82f3f6e468d2d11eabad3f495e5))
+* **ui:** stop the scroll of a right column from raising a TypeError ([0e7ed0e](https://github.com/SOKTeam/S.O.K/commit/0e7ed0e67e7100381e367b9e24a8c5266b878526))
+* **ui:** use the gear of the desktop app for the Settings icon ([4762469](https://github.com/SOKTeam/S.O.K/commit/47624691a44fbfc0e59cf4b7bd3dc7eb546dd6b0))
+* **windows:** maximize the window at once with the system's switch ([76a7aa3](https://github.com/SOKTeam/S.O.K/commit/76a7aa376fc1d081153005779d31f243a4c627ec))
+
+### Features
+
+* **apis:** ask TMDB and TVDB for the other titles and ids of a series ([a1c96d0](https://github.com/SOKTeam/S.O.K/commit/a1c96d081c413eefb11c7114c7ded865110e6792))
+* **core:** find the folder a series already has in the library ([8eeefb5](https://github.com/SOKTeam/S.O.K/commit/8eeefb53307b9c783d42b5bd5acb5cd0057aaa6f))
+* **file-ops:** add the language of subtitles and take those of a Subs folder ([d8eff17](https://github.com/SOKTeam/S.O.K/commit/d8eff17443a101e5e28ac09b1dc07a7c29ee0067))
+* **file-ops:** convert the videos to MKV while the server renames them ([4b35023](https://github.com/SOKTeam/S.O.K/commit/4b35023ff458247ce976f2303e5ec0352425e8da))
+* **file-ops:** read and fill in the languages of the tracks inside the videos ([195a8ff](https://github.com/SOKTeam/S.O.K/commit/195a8ffd3b36b002871f359f21936964fe2754bb))
+* **file-ops:** refuse a server rename that would fill a disk ([6e6cb23](https://github.com/SOKTeam/S.O.K/commit/6e6cb2330817b37c91b232135138e13d4814b332))
+* **file-ops:** write the movie and episode information into the videos ([8ab2f9f](https://github.com/SOKTeam/S.O.K/commit/8ab2f9f56b59d05aa8ff1cb053a681e1bb487074))
+* **organize:** name a new season folder like the ones already there ([b6e5449](https://github.com/SOKTeam/S.O.K/commit/b6e544952d8ebc68844a8cc28aefdaa74028ae95))
+* **server:** sort the rows released by hand at the next automatic check ([9e6d257](https://github.com/SOKTeam/S.O.K/commit/9e6d257bdbfd11246f6bf32ef9da839b0a7cbd9f))
+* **ui:** fade from one page of the server to the next ([8457dd6](https://github.com/SOKTeam/S.O.K/commit/8457dd697a711d93bf41ef4c4d787422ca00c2ec))
+* **ui:** fit the server to phones and tablets ([ddfc108](https://github.com/SOKTeam/S.O.K/commit/ddfc108807ac452867b76f7e820fe711e2365d4b))
+* **ui:** lay the foundations of the server's new look ([152eddb](https://github.com/SOKTeam/S.O.K/commit/152eddbfa07a2d3abc40ad5696d65e6c0e0ffdc0))
+* **ui:** let a series pick among the folders it already has ([a59806c](https://github.com/SOKTeam/S.O.K/commit/a59806c9675e4a83f3fe68b33d9604838f49e928))
+* **ui:** let the open series fold its episodes ([b2900e9](https://github.com/SOKTeam/S.O.K/commit/b2900e985e76ae15b0279253736b24adeee1e775))
+* **ui:** list every file of a rename to put any one back ([08d61a2](https://github.com/SOKTeam/S.O.K/commit/08d61a2d024cad4bc0fd64d220bed550c71ee8bc))
+* **ui:** redraw the Analysis of the server in the new look ([ff843c8](https://github.com/SOKTeam/S.O.K/commit/ff843c8ca3bb1d56ac0f6e4c4696f75b85112fbf))
+* **ui:** redraw the Books screen of the server ([316d5a8](https://github.com/SOKTeam/S.O.K/commit/316d5a86c178206ed9ce20b7dbb9647a6cfd0a2b))
+* **ui:** redraw the Games screen and the empty screens of the server ([f2a2c48](https://github.com/SOKTeam/S.O.K/commit/f2a2c4816fd99415665f1deb731dd0259cc29998))
+* **ui:** redraw the History of the server ([4f05f6d](https://github.com/SOKTeam/S.O.K/commit/4f05f6db374384dedb756ec1126f674cfc7e3d39))
+* **ui:** redraw the login and add the first launch assistant ([737e693](https://github.com/SOKTeam/S.O.K/commit/737e6938925c34e7a60354ec85c8b4b0a1b4cbf6))
+* **ui:** redraw the Movies screen of the server ([6e7a5e4](https://github.com/SOKTeam/S.O.K/commit/6e7a5e4fbf6851ec1171ad4e55a6f7926d55b074))
+* **ui:** redraw the Music screen of the server ([08c390b](https://github.com/SOKTeam/S.O.K/commit/08c390b3677b34268283013f6e9df2e0df3e4edb))
+* **ui:** redraw the Settings of the server ([072df6f](https://github.com/SOKTeam/S.O.K/commit/072df6f0c1bff311e4e8d5d56fd9e73fb5f96ce4))
+* **ui:** redraw the TV Shows screen of the server ([bed6f7e](https://github.com/SOKTeam/S.O.K/commit/bed6f7e5c75d253011038637c67414586d7aaf15))
+* **ui:** set the room kept free on each disk and explain a refused rename ([7e7b745](https://github.com/SOKTeam/S.O.K/commit/7e7b745d50ba76e5763134c6341c3c28e7a71594))
+* **ui:** show the whole history paths under the mouse ([ce85e80](https://github.com/SOKTeam/S.O.K/commit/ce85e80e5791d2be310f0305e29db5568b596f55))
+* **video:** put the episodes in the folder a series already has ([0364685](https://github.com/SOKTeam/S.O.K/commit/03646855632300cb482e382b1136280af5d53b20))
+
+### Performance Improvements
+
+* **ui:** read the history posters at the size they are drawn ([50d3650](https://github.com/SOKTeam/S.O.K/commit/50d365028f6c2b06faae2c55401f2482f4ce6975))
+
 # [1.5.0](https://github.com/SOKTeam/S.O.K/compare/v1.4.0...v1.5.0) (2026-10-25)
 
 
