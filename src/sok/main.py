@@ -24,7 +24,7 @@ from PySide6.QtGui import QIcon
 from sok.ui.main_window import MainWindow
 from sok.__version__ import __version__
 from sok.core.security import check_security
-from sok.config.config_manager import log_dir
+from sok.config.config_manager import OLD_WINDOWS_DATA_COPIED, log_dir
 from sok.core.desktop_entry import install_desktop_entry
 from sok.ui.platform import use_srgb_windows
 from sok.ui.theme import APP_ICON, load_bundled_fonts
@@ -63,6 +63,10 @@ def main():
     the Qt application with the main window.
     """
     configure_logging()
+    if OLD_WINDOWS_DATA_COPIED:
+        logging.getLogger(__name__).info(
+            "Settings and history copied from the installation folder"
+        )
     check_security()
     use_srgb_windows()
     app = QApplication(sys.argv)

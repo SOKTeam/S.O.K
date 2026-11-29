@@ -13,6 +13,7 @@ Configuration Manager for S.O.K
 """
 
 import json
+import shutil
 import sys
 import os
 import threading
@@ -59,13 +60,35 @@ def xdg_dir(variable: str, fallback: str) -> Path:
     return xdg_base(variable, fallback) / "S.O.K"
 
 
+def windows_dir(variable: str, fallback: str) -> Path:
+    """Return the S.O.K folder inside a Windows user folder.
+
+    Args:
+        variable: Environment variable, "APPDATA" or "LOCALAPPDATA".
+        fallback: Default relative to the home folder, e.g. "AppData/Roaming".
+            Used when the variable is unset or not an absolute path.
+    """
+    value = os.environ.get(variable, "")
+    base = Path(value) if os.path.isabs(value) else Path.home() / fallback
+    return base / "S.O.K"
+
+
+def install_dir() -> Path:
+    """Return the folder of the executable (compiled builds).
+
+    Resolved: Windows may give the short form of the folder
+    (C:\\PROGRA~1\\SOED4C~1.K), which the history page then showed.
+    """
+    return Path(sys.executable).resolve().parent
+
+
 def get_base_path() -> Path:
     """Get the base path for the application.
 
     Returns:
-        Path to executable directory if compiled (the user Application
-        Support folder on macOS, the XDG data folder on Linux), or project
-        root directory if running from source.
+        The user folder of the application if compiled (Application Support
+        on macOS, the XDG data folder on Linux, %APPDATA% on Windows), or
+        project root directory if running from source.
     """
     if IS_COMPILED and sys.platform == "darwin":
         # The .app bundle is read-only and replaced by updates.
@@ -73,10 +96,12 @@ def get_base_path() -> Path:
     if IS_COMPILED and sys.platform.startswith("linux"):
         # The AppImage is mounted read-only and replaced by updates.
         return xdg_dir("XDG_DATA_HOME", ".local/share")
+    if IS_COMPILED and sys.platform == "win32":
+        # Program Files is read-only without administrator rights, and its
+        # settings would be shared by every account.
+        return windows_dir("APPDATA", "AppData/Roaming")
     if IS_COMPILED:
-        # Resolved: Windows may give the short form of the folder
-        # (C:\PROGRA~1\SOED4C~1.K), which the history page then showed.
-        return Path(sys.executable).resolve().parent
+        return install_dir()
     return Path(__file__).resolve().parents[3]
 
 
@@ -114,8 +139,8 @@ def log_dir() -> Path:
 
     "logs" in SOK_CONFIG_DIR when it is set; otherwise ~/Library/Logs/S.O.K
     for the macOS app (its bundle is read-only), the XDG state folder for
-    the Linux AppImage (read-only too), and "logs" next to the executable or
-    in the repository.
+    the Linux AppImage (read-only too), %LOCALAPPDATA%\\S.O.K\\logs for the
+    Windows app, and "logs" in the repository.
     """
     override = config_dir_override()
     if override:
@@ -124,7 +149,54 @@ def log_dir() -> Path:
         return Path.home() / "Library" / "Logs" / "S.O.K"
     if IS_COMPILED and sys.platform.startswith("linux"):
         return xdg_dir("XDG_STATE_HOME", ".local/state") / "logs"
+    if IS_COMPILED and sys.platform == "win32":
+        return windows_dir("LOCALAPPDATA", "AppData/Local") / "logs"
     return BASE_PATH / "logs"
+
+
+def copy_old_windows_data(old: Path, new: Path) -> bool:
+    """Copy the data folder of S.O.K 1.6 and before to its new place.
+
+    Up to 1.6, the Windows app kept its settings, their key and the rename
+    history in a data folder next to the executable. The folder is copied
+    once, while the new one does not exist; the old one is left as it was.
+    The copy is made under another name first, so a copy cut short is
+    started again at the next launch instead of being taken for the data.
+
+    Args:
+        old: Data folder next to the executable.
+        new: Data folder of today (data_dir()).
+
+    Returns:
+        True if the data was copied.
+    """
+    if new.exists() or not old.is_dir():
+        return False
+    partial = new.with_name(new.name + ".copying")
+    try:
+        shutil.rmtree(partial, ignore_errors=True)
+        shutil.copytree(old, partial)
+        partial.rename(new)
+    except OSError:
+        logger.warning("Could not copy the data of %s to %s", old, new, exc_info=True)
+        shutil.rmtree(partial, ignore_errors=True)
+        return False
+    return True
+
+
+def move_old_windows_data() -> bool:
+    """Bring the data of the Windows app of 1.6 and before (see
+    copy_old_windows_data) to data_dir(). Does nothing elsewhere, or with
+    SOK_CONFIG_DIR set."""
+    if not (IS_COMPILED and sys.platform == "win32") or config_dir_override():
+        return False
+    return copy_old_windows_data(install_dir() / "data", data_dir())
+
+
+# At import, before anything reads the settings: the translator of the
+# interface reads them as soon as it is imported, and would otherwise
+# create new, empty settings first. main() logs it once the log is set up.
+OLD_WINDOWS_DATA_COPIED = move_old_windows_data()
 
 
 def resources_dir() -> Path:
