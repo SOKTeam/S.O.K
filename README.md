@@ -313,11 +313,24 @@ database, translations and building the Windows, macOS and Linux packages.
 
 **➡️ Next**
 
-- S.O.K Server: fetch downloads from a seedbox over SFTP
+- A library check: missing episodes, tracks and volumes, duplicates, files
+  that do not follow your names, empty folders; nothing moves before you say
+- Comics and manga (CBZ, CBR) with books, and book series read from the
+  files: one folder per series, volume by volume
+- Sort everything ready in one go from the home screen (⌘R / Ctrl+R), and
+  your library at a glance
+- Music: tags and cover written into the files
+- S.O.K Server: fetch downloads from a seedbox over SFTP, FTP or FTPS
+- S.O.K Server: replace a movie or an episode with a better version
+- S.O.K Server: notifications to ntfy, Gotify, Telegram, e-mail and the
+  services of Apprise
 
 **🔭 Later**
 
 - A mobile app for S.O.K Server
+- Missing subtitles downloaded
+- Videos converted to 10-bit or AV1
+- AVI files converted to MKV
 
 ---
 
