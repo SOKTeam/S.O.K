@@ -1,0 +1,45 @@
+---
+title: S.O.K developer documentation
+description: How S.O.K is built, how to run it from source and how to contribute.
+template: splash
+hero:
+  title: The code of S.O.K, explained.
+  tagline: How the desktop app and S.O.K Server are built, how to run them from source, and how to change them. To use the app, read the user guide.
+  actions:
+    - text: Set up the code
+      link: getting-started/setup/
+      variant: primary
+    - text: User guide
+      link: https://sokfromsokteam.vercel.app/guide
+      variant: secondary
+---
+
+import { LinkCard } from '@astrojs/starlight/components';
+
+## Where to start
+
+<div class="sok-rows">
+	<LinkCard title="Set up a development environment" description="Clone the repository, install the dependencies, run the app from source." href="getting-started/setup/" />
+	<LinkCard title="First steps with the code" description="Search a database from Python, the way the app does." href="getting-started/first-steps/" />
+	<LinkCard title="Architecture" description="The layers of the app, and how a search reaches an online database." href="architecture/overview/" />
+	<LinkCard title="S.O.K Server" description="The Docker version: its API, its database, its interface, the automatic sorting." href="server/overview/" />
+	<LinkCard title="Contributing" description="Branches, commit messages, checks and pull requests." href="contributing/" />
+	<LinkCard title="API reference" description="Every module, class and function, from the docstrings." href="api/" />
+	<LinkCard title="Changelog" description="What changed in each version." href="https://github.com/SOKTeam/S.O.K/blob/main/CHANGELOG.md" />
+</div>
+
+## At a glance
+
+<div class="sok-sheet">
+
+|              |                                                             |
+| ------------ | ----------------------------------------------------------- |
+| Language     | Python 3.13                                                 |
+| Interface    | PySide6 (Qt 6), built in code                               |
+| Network      | `aiohttp`, one event loop per background worker             |
+| Packaging    | Nuitka: Windows installer, macOS disk image, Linux AppImage |
+| Server       | FastAPI, SQLite, a Docker image for amd64 and arm64         |
+| Dependencies | `uv` and `pyproject.toml`                                   |
+| License      | MIT                                                         |
+
+</div>

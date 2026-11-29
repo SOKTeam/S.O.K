@@ -289,7 +289,7 @@ async def main():
 asyncio.run(main())
 ```
 
-The [developer documentation](docs/index.md) covers the architecture, adding a
+The [developer documentation](https://sokteam.github.io/S.O.K/) covers the architecture, adding a
 database, translations and building the Windows, macOS and Linux packages.
 
 ---

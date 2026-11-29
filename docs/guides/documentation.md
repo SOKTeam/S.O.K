@@ -10,7 +10,11 @@ sources:
 - **The guides**: the Markdown files of `docs/`, configured by `docs.yml` at the
   repository root (title, logo, colors, sidebar), with the fonts, a small
   stylesheet and the logos of the S.O.K look in `docs/assets/` (`sok.css`:
-  what the colors of `docs.yml` cannot express).
+  what the colors of `docs.yml` cannot express). The home page,
+  `docs/index.mdx`, is a splash page; in it, `<div class="sok-rows">` turns
+  link cards into rows of one panel, and `<div class="sok-sheet">` turns a
+  two-column table into a sheet whose names join their values with a dotted
+  line.
 - **The API reference**: rendered by Kiln under `/api/` from `api.json`, a
   description of the `sok` package that
   [griffe](https://mkdocstrings.github.io/griffe/) writes from the source code
