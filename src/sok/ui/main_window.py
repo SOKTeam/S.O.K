@@ -555,7 +555,14 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         """Keep the macOS title across the full window width and the Linux
-        resize grips along the edges.
+        resize grips along the edges, and lay the pages out at once.
+
+        The pages size their right column in their own resizeEvent, which
+        asks for one more layout pass. Left to the next turn of the event
+        loop, that pass came after Windows had shown the window: at each
+        maximize and restore, one frame showed the column at its old place,
+        cut by the edge of the page. It is done here, before the window is
+        drawn.
 
         Args:
             event: Resize event.
@@ -566,6 +573,7 @@ class MainWindow(QMainWindow):
             grips.update_geometry(self.width(), self.height())
         self._navbar.fit(self.width())
         self._place_window_keys()
+        QApplication.sendPostedEvents(None, QEvent.Type.LayoutRequest)
 
     def eventFilter(self, watched, event):  # noqa: N802 - Qt API
         """Keep the window keys in the corner of the column."""
