@@ -59,3 +59,225 @@
 	text-transform: uppercase;
 	color: var(--sok-faint);
 }
+
+/* ── Home page, keys, rows, dotted sheet ──────────────────────────────── */
+
+:root {
+	--sok-surface: #121211;
+	--sok-line: rgba(255, 255, 255, 0.07);
+	--sok-line-strong: rgba(255, 255, 255, 0.14);
+	--sok-muted: #a9a7a1;
+	--sok-key: #2e2d2a;
+	--sok-key-hover: #353431;
+	--sok-key-pressed: #252422;
+	--sok-on-accent: #1f0702;
+	--sok-accent-hover: #ff7259;
+	--sok-accent-pressed: #e8533c;
+}
+
+:root[data-theme='light'] {
+	--sok-surface: #ffffff;
+	--sok-line: rgba(27, 27, 25, 0.08);
+	--sok-line-strong: rgba(27, 27, 25, 0.18);
+	--sok-muted: #5d5c57;
+	--sok-key: #e6e5e0;
+	--sok-key-hover: #deddd7;
+	--sok-key-pressed: #d4d3cd;
+}
+
+/* The title of a screen: a sentence, on the left, then one lead line. */
+.hero:not(:has(> img, > .hero-html)) {
+	text-align: start;
+}
+
+.hero:not(:has(> img, > .hero-html)) > .stack,
+.hero:not(:has(> img, > .hero-html)) .copy,
+.hero:not(:has(> img, > .hero-html)) .actions {
+	align-items: flex-start;
+	justify-content: flex-start;
+	margin-inline: 0;
+}
+
+.hero h1#_top {
+	text-align: start;
+	font-size: clamp(2.5rem, 1.6rem + 2.6vw, 3.25rem);
+	font-weight: 600;
+	letter-spacing: -0.04em;
+	line-height: 1.05;
+}
+
+.hero .tagline {
+	max-width: 36rem;
+	margin-inline: 0;
+	padding: 0;
+	text-align: start;
+	color: var(--sok-muted);
+	font-size: 1.0625rem;
+	line-height: 1.5;
+}
+
+/* The 1px key: a full face, a 1px light on top, a 1px shadow under it; it
+   darkens when pressed, without moving. */
+.sl-link-button {
+	height: 2.5rem;
+	padding-inline: 1.125rem;
+	border: 0;
+	border-radius: 0.5625rem;
+	font-size: 0.9375rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	transform: none !important;
+}
+
+.sl-link-button.primary {
+	background: var(--th-accent-source);
+	color: var(--sok-on-accent);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+.sl-link-button.primary:hover {
+	background: var(--sok-accent-hover);
+	color: var(--sok-on-accent);
+}
+
+.sl-link-button.primary:active {
+	background: var(--sok-accent-pressed);
+}
+
+.sl-link-button.secondary {
+	background: var(--sok-key);
+	color: var(--th-text);
+	box-shadow: inset 0 1px 0 var(--sok-highlight), 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.sl-link-button.secondary:hover {
+	background: var(--sok-key-hover);
+	color: var(--th-text);
+}
+
+.sl-link-button.secondary:active {
+	background: var(--sok-key-pressed);
+}
+
+/* Where to start: rows in one panel lit from above, not tiles. */
+.sok-rows {
+	display: grid;
+	gap: 0;
+	margin-top: 1.25rem;
+	border-radius: 0.875rem;
+	background: var(--sok-surface);
+	box-shadow: 0 0 0 1px var(--sok-line), inset 0 1px 0 var(--sok-highlight);
+	overflow: hidden;
+}
+
+.sok-rows .sl-link-card {
+	margin: 0;
+	padding: 0.875rem 1.25rem;
+	border: 0;
+	border-top: 1px solid var(--sok-line);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.sok-rows .sl-link-card:first-child {
+	border-top: 0;
+}
+
+.sok-rows .sl-link-card:hover {
+	background: var(--sok-raised);
+}
+
+.sok-rows .sl-link-card .title {
+	font-size: 0.96875rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--th-text);
+}
+
+.sok-rows .sl-link-card .description {
+	color: var(--sok-muted);
+	font-size: 0.875rem;
+}
+
+.sok-rows .sl-link-card .icon {
+	align-self: center;
+	color: var(--sok-faint);
+}
+
+/* Hovered: the row lights up and its arrow turns coral, the row stays in
+   place. */
+.sok-rows .sl-link-card:hover {
+	transform: none;
+}
+
+.sok-rows .sl-link-card:hover .icon {
+	color: var(--th-accent-text);
+}
+
+/* The dotted sheet: each name joined to its value by a dotted line, like
+   a library card. */
+.sl-markdown-content .sok-sheet table {
+	display: block;
+	width: 100%;
+	max-width: none;
+	border-radius: 0;
+	font-size: 0.9375rem;
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
+.sl-markdown-content .sok-sheet thead {
+	display: none;
+}
+
+.sl-markdown-content .sok-sheet tbody {
+	display: grid;
+	gap: 0.5rem;
+}
+
+.sl-markdown-content .sok-sheet tr {
+	display: flex;
+	align-items: baseline;
+	gap: 0.625rem;
+	background: transparent !important;
+}
+
+.sl-markdown-content .sok-sheet td {
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.sl-markdown-content .sok-sheet td:first-child {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: 0.625rem;
+	color: var(--sok-muted);
+	white-space: nowrap;
+}
+
+.sl-markdown-content .sok-sheet td:first-child::after {
+	content: '';
+	flex: 1;
+	min-width: 1.5rem;
+	border-bottom: 1px dotted var(--sok-line-strong);
+	transform: translateY(-0.3em);
+}
+
+.sl-markdown-content .sok-sheet td:last-child {
+	text-align: end;
+	color: var(--th-text);
+}
+
+/* Starlight spaces every block from the one before it: not inside the
+   sheet, whose rows have their own gap. */
+.sl-markdown-content .sok-sheet :is(tbody, tr, td) {
+	margin-top: 0;
+}
+
+.sl-markdown-content .sok-sheet td:last-child {
+	min-width: 0;
+}
