@@ -1,0 +1,61 @@
+/* The S.O.K identity (SOKTeam art direction) on top of the Kiln theme: the
+   colours are in docs.yml, the fonts are Geist and Geist Mono. */
+
+:root {
+	--sok-raised: #1a1a19;
+	--sok-faint: #8e8c86;
+	--sok-highlight: rgba(255, 255, 255, 0.08);
+	/* Titles are tight, at a plain semibold. */
+	--th-weight-heading: 600;
+	--th-tracking-display: -0.04em;
+	--th-tracking-heading: -0.035em;
+}
+
+:root[data-theme='light'] {
+	--sok-raised: #ecebe6;
+	--sok-faint: #6b6a64;
+	--sok-highlight: rgba(255, 255, 255, 0.7);
+}
+
+/* Current page: the selected row of the app, a raised surface and the ink
+   colour, without the accent bar on the edge. */
+.sidebar-content a[aria-current='page'],
+.sidebar-content a[aria-current='page']:hover,
+.sidebar-content a[aria-current='page']:focus {
+	color: var(--th-text);
+	background-color: var(--sok-raised);
+	box-shadow: none;
+}
+
+/* Group titles: the labels in capitals of the app and the site. */
+.sidebar-content summary .large {
+	font-size: 0.6875rem;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--sok-faint);
+}
+
+/* Shell blocks: no window dots, a plain panel lit from above. */
+.expressive-code .frame.is-terminal:not(.has-title) .header {
+	display: none;
+}
+
+.expressive-code .frame.is-terminal:not(.has-title) pre {
+	border-top: var(--ec-brdWd) solid var(--ec-brdCol);
+	border-top-left-radius: calc(var(--ec-brdRad) + var(--ec-brdWd));
+	border-top-right-radius: calc(var(--ec-brdRad) + var(--ec-brdWd));
+}
+
+.expressive-code .frame {
+	box-shadow: inset 0 1px 0 var(--sok-highlight);
+}
+
+/* Table heads: labels in capitals too. */
+.sl-markdown-content th {
+	font-size: 0.6875rem;
+	font-weight: 600;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	color: var(--sok-faint);
+}

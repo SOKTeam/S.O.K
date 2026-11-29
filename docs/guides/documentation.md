@@ -8,7 +8,9 @@ This site is built with [Kiln](https://github.com/Laidwin/kiln) from two
 sources:
 
 - **The guides**: the Markdown files of `docs/`, configured by `docs.yml` at the
-  repository root (title, logo, accent color, sidebar).
+  repository root (title, logo, colors, sidebar), with the fonts, a small
+  stylesheet and the logos of the S.O.K look in `docs/assets/` (`sok.css`:
+  what the colors of `docs.yml` cannot express).
 - **The API reference**: rendered by Kiln under `/api/` from `api.json`, a
   description of the `sok` package that
   [griffe](https://mkdocstrings.github.io/griffe/) writes from the source code

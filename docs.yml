@@ -1,6 +1,9 @@
 title: S.O.K
 description: Developer documentation for S.O.K (Storage Organisation Kit), the desktop app that organizes movies, TV shows, music, books and games.
-logo: docs/assets/logo.svg
+logo:
+  light: docs/assets/logo-light.svg
+  dark: docs/assets/logo-dark.svg
+  alt: S.O.K
 accent: "#FB6048"
 # Colors of the S.O.K app (src/sok/ui/tokens.py, the art direction of 1.6):
 # the light theme and the dark theme. The borders are the hairline color
@@ -19,6 +22,16 @@ theme:
     mutedText: "#A9A7A1"
     border: "#191919"
 site: https://sokteam.github.io
+# The fonts of the app and the site (SOKTeam art direction), and what the
+# colors cannot say: docs/assets/sok.css.
+fonts:
+  body: docs/assets/fonts/Geist-Variable.woff2
+  mono: docs/assets/fonts/GeistMono-Variable.woff2
+css: docs/assets/sok.css
+nav:
+  - { label: Website, link: https://sokfromsokteam.vercel.app }
+  - { label: User guide, link: https://sokfromsokteam.vercel.app/guide }
+  - { label: Download, link: https://sokfromsokteam.vercel.app/download }
 social:
   github: https://github.com/SOKTeam/S.O.K
 editLink: https://github.com/SOKTeam/S.O.K/edit/develop/
