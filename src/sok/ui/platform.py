@@ -83,6 +83,123 @@ def round_native_corners(window: QWidget) -> bool:
     return result == 0
 
 
+# Styles that tell Windows the frameless window can be minimized and
+# maximized: without them, Windows switches its size at once, with none of
+# the animations of the other windows. The frame they bring is hidden by
+# the answer to WM_NCCALCSIZE (see fit_client_area).
+_GWL_STYLE = -16
+_WS_CAPTION = 0x00C00000
+_WS_THICKFRAME = 0x00040000
+_WS_MINIMIZEBOX = 0x00020000
+_WS_MAXIMIZEBOX = 0x00010000
+_WS_ANIMATED = _WS_CAPTION | _WS_THICKFRAME | _WS_MINIMIZEBOX | _WS_MAXIMIZEBOX
+# SetWindowPos: SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE |
+# SWP_FRAMECHANGED, so Windows reads the new styles at once.
+_SWP_FRAME_CHANGED = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020
+_MONITOR_DEFAULTTONEAREST = 2
+
+
+class _Rect(ctypes.Structure):
+    _fields_ = [
+        ("left", ctypes.c_long),
+        ("top", ctypes.c_long),
+        ("right", ctypes.c_long),
+        ("bottom", ctypes.c_long),
+    ]
+
+
+class _MonitorInfo(ctypes.Structure):
+    _fields_ = [
+        ("cbSize", ctypes.c_ulong),
+        ("rcMonitor", _Rect),
+        ("rcWork", _Rect),
+        ("dwFlags", ctypes.c_ulong),
+    ]
+
+
+def use_native_window_animations(window: QWidget) -> bool:
+    """Let Windows animate the maximize, restore and minimize of the window.
+
+    Windows plays these animations only for a window with a caption and a
+    sizing frame. A frameless window has neither, so it changed size at
+    once. The styles are added back, and the window's nativeEvent() hides
+    the frame they bring with fit_client_area().
+
+    Returns:
+        True if the styles are set.
+    """
+    if not IS_WINDOWS:
+        return False
+    try:
+        user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+        get_style = user32.GetWindowLongPtrW
+        get_style.restype = ctypes.c_ssize_t
+        get_style.argtypes = (ctypes.c_void_p, ctypes.c_int)
+        set_style = user32.SetWindowLongPtrW
+        set_style.restype = ctypes.c_ssize_t
+        set_style.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.c_ssize_t)
+
+        hwnd = ctypes.c_void_p(int(window.winId()))
+        style = get_style(hwnd, _GWL_STYLE)
+        if style & _WS_ANIMATED != _WS_ANIMATED:
+            set_style(hwnd, _GWL_STYLE, style | _WS_ANIMATED)
+            user32.SetWindowPos(hwnd, None, 0, 0, 0, 0, _SWP_FRAME_CHANGED)
+    except (OSError, AttributeError):
+        return False
+    return True
+
+
+def clamp_to_work_area(
+    rect: tuple[int, int, int, int], work: tuple[int, int, int, int]
+) -> tuple[int, int, int, int]:
+    """Return the part of a window rectangle inside the screen's work area.
+
+    A maximized window with a sizing frame is larger than the screen by the
+    frame on every side; with the frame hidden, its content would run under
+    the screen edges and the taskbar.
+
+    Args:
+        rect: Window rectangle (left, top, right, bottom).
+        work: Work area of its screen (left, top, right, bottom).
+    """
+    return (
+        max(rect[0], work[0]),
+        max(rect[1], work[1]),
+        min(rect[2], work[2]),
+        min(rect[3], work[3]),
+    )
+
+
+def fit_client_area(hwnd: int, rect_address: int) -> None:
+    """Answer WM_NCCALCSIZE: the whole window is client area, with no frame.
+
+    Leaving the rectangle Windows proposes as it is hides the frame of
+    use_native_window_animations(). A maximized window is kept inside the
+    work area of its screen.
+
+    Args:
+        hwnd: Window handle of the message.
+        rect_address: lParam of the message; it starts with the proposed
+            window rectangle, whatever wParam says.
+    """
+    user32 = ctypes.windll.user32  # type: ignore[attr-defined]
+    window = ctypes.c_void_p(hwnd)
+    if not user32.IsZoomed(window):
+        return
+    rect = _Rect.from_address(rect_address)
+    user32.MonitorFromRect.restype = ctypes.c_void_p
+    monitor = user32.MonitorFromRect(ctypes.byref(rect), _MONITOR_DEFAULTTONEAREST)
+    info = _MonitorInfo()
+    info.cbSize = ctypes.sizeof(_MonitorInfo)
+    if not user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
+        return
+    work = info.rcWork
+    rect.left, rect.top, rect.right, rect.bottom = clamp_to_work_area(
+        (rect.left, rect.top, rect.right, rect.bottom),
+        (work.left, work.top, work.right, work.bottom),
+    )
+
+
 def use_srgb_windows() -> None:
     """Tell macOS that the windows are drawn in sRGB (call before the first one).
 

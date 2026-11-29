@@ -78,3 +78,24 @@ def test_the_maximize_key_switches_at_once(qtbot, monkeypatch):
     window._toggle_maximize()
     qtbot.waitUntil(lambda: not window.isMaximized(), timeout=1000)
     assert window._max_btn._icon_name == "square"
+
+
+def test_the_window_animations_are_left_alone_off_windows(qtbot, monkeypatch):
+    monkeypatch.setattr(platform, "IS_WINDOWS", False)
+    widget = QWidget()
+    qtbot.addWidget(widget)
+
+    assert platform.use_native_window_animations(widget) is False
+
+
+def test_a_maximized_window_stays_inside_the_work_area():
+    # With its sizing frame, a maximized window overflows the screen by the
+    # frame on every side; hidden, its content ran under the edges and the
+    # taskbar.
+    work = (0, 0, 1920, 1032)
+    assert platform.clamp_to_work_area((-8, -8, 1928, 1040), work) == work
+    # Already inside (Qt may limit it to the work area itself): unchanged.
+    assert platform.clamp_to_work_area((0, 0, 1920, 1032), work) == work
+    # Second screen on the left, taskbar at the top.
+    left = (-1920, 48, 0, 1080)
+    assert platform.clamp_to_work_area((-1928, 40, 8, 1088), left) == left

@@ -50,8 +50,10 @@ from sok.ui.platform import (
     apply_color_scheme,
     hide_native_title,
     is_dark_theme,
+    fit_client_area,
     round_native_corners,
     use_native_title_bar,
+    use_native_window_animations,
     use_srgb_windows,
 )
 from sok.ui.macos_menu import MacMenuBar
@@ -530,7 +532,15 @@ class MainWindow(QMainWindow):
         if eventType == b"windows_generic_MSG":
             msg = MSG.from_address(message.__int__())
 
-            if msg.message == 0x0084:  # WM_NCHITTEST
+            if msg.message == 0x0083:  # WM_NCCALCSIZE
+                # No frame: see use_native_window_animations(). Harmless if
+                # the styles could not be set: the window has none then.
+                fit_client_area(msg.hWnd, msg.lParam)
+                return True, 0
+
+            # A maximized window has no edges to drag: the corner over the
+            # close key would resize it.
+            if msg.message == 0x0084 and not self.isMaximized():  # WM_NCHITTEST
                 x = msg.lParam & 0xFFFF
                 y = msg.lParam >> 16
 
@@ -543,10 +553,11 @@ class MainWindow(QMainWindow):
     def _toggle_maximize(self):
         """Toggle between maximized and normal window states.
 
-        The switch is the system's own, at once: animating the geometry made
+        The switch is the system's own, with its own animation on Windows
+        (see use_native_window_animations): animating the geometry here made
         the window lay itself out again at every step (about 15 times in
-        250 ms) and the content jerked on Windows. changeEvent() then updates
-        the key and the corners.
+        250 ms) and the content jerked. changeEvent() then updates the key
+        and the corners.
         """
         if self.isMaximized():
             self.showNormal()
@@ -574,8 +585,8 @@ class MainWindow(QMainWindow):
         return super().eventFilter(watched, event)
 
     def showEvent(self, event):
-        """Hide the native macOS title, or round the Windows corners, once
-        the window exists.
+        """Hide the native macOS title, or round the Windows corners and let
+        Windows animate the window, once the window exists.
 
         Args:
             event: Show event.
@@ -583,6 +594,7 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         hide_native_title(self)
         round_native_corners(self)
+        use_native_window_animations(self)
 
     def mouseDoubleClickEvent(self, event):
         """Handle double-click to toggle maximize.
