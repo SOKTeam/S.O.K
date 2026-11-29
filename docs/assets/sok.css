@@ -1,5 +1,5 @@
 /* The S.O.K identity (SOKTeam art direction) on top of the Kiln theme: the
-   colours are in docs.yml, the fonts are Geist and Geist Mono. */
+   colors are in docs.yml, the fonts are Geist and Geist Mono. */
 
 :root {
 	--sok-raised: #1a1a19;
@@ -18,7 +18,7 @@
 }
 
 /* Current page: the selected row of the app, a raised surface and the ink
-   colour, without the accent bar on the edge. */
+   color, without the accent bar on the edge. */
 .sidebar-content a[aria-current='page'],
 .sidebar-content a[aria-current='page']:hover,
 .sidebar-content a[aria-current='page']:focus {
@@ -27,8 +27,10 @@
 	box-shadow: none;
 }
 
-/* Group titles: the labels in capitals of the app and the site. */
-.sidebar-content summary .large {
+/* Group titles: the labels in capitals of the app and the site. Only the
+   first level: below it, in the API reference, the groups are packages,
+   whose names are code and keep their case. */
+.sidebar-content .top-level > li > details > summary .large {
 	font-size: 0.6875rem;
 	font-weight: 600;
 	letter-spacing: 0.12em;
@@ -58,4 +60,319 @@
 	letter-spacing: 0.12em;
 	text-transform: uppercase;
 	color: var(--sok-faint);
+}
+
+/* ── Home page, keys, rows, dotted sheet ──────────────────────────────── */
+
+:root {
+	--sok-surface: #121211;
+	--sok-line: rgba(255, 255, 255, 0.07);
+	--sok-line-strong: rgba(255, 255, 255, 0.14);
+	--sok-muted: #a9a7a1;
+	--sok-key: #2e2d2a;
+	--sok-key-hover: #353431;
+	--sok-key-pressed: #252422;
+	--sok-on-accent: #1f0702;
+	--sok-accent-hover: #ff7259;
+	--sok-accent-pressed: #e8533c;
+}
+
+:root[data-theme='light'] {
+	--sok-surface: #ffffff;
+	--sok-line: rgba(27, 27, 25, 0.08);
+	--sok-line-strong: rgba(27, 27, 25, 0.18);
+	--sok-muted: #5d5c57;
+	--sok-key: #e6e5e0;
+	--sok-key-hover: #deddd7;
+	--sok-key-pressed: #d4d3cd;
+}
+
+/* The title of a screen: a sentence, on the left, then one lead line. */
+.hero:not(:has(> img, > .hero-html)) {
+	text-align: start;
+}
+
+.hero:not(:has(> img, > .hero-html)) > .stack,
+.hero:not(:has(> img, > .hero-html)) .copy,
+.hero:not(:has(> img, > .hero-html)) .actions {
+	align-items: flex-start;
+	justify-content: flex-start;
+	margin-inline: 0;
+}
+
+.hero h1#_top {
+	text-align: start;
+	font-size: clamp(2.5rem, 1.6rem + 2.6vw, 3.25rem);
+	font-weight: 600;
+	letter-spacing: -0.04em;
+	line-height: 1.05;
+}
+
+.hero .tagline {
+	max-width: 36rem;
+	margin-inline: 0;
+	padding: 0;
+	text-align: start;
+	color: var(--sok-muted);
+	font-size: 1.0625rem;
+	line-height: 1.5;
+}
+
+/* The 1px key: a full face, a 1px light on top, a 1px shadow under it; it
+   darkens when pressed, without moving. */
+.sl-link-button {
+	height: 2.5rem;
+	padding-inline: 1.125rem;
+	border: 0;
+	border-radius: 0.5625rem;
+	font-size: 0.9375rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	transform: none !important;
+}
+
+.sl-link-button.primary {
+	background: var(--th-accent-source);
+	color: var(--sok-on-accent);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 1px 0 rgba(0, 0, 0, 0.45);
+}
+
+.sl-link-button.primary:hover {
+	background: var(--sok-accent-hover);
+	color: var(--sok-on-accent);
+}
+
+.sl-link-button.primary:active {
+	background: var(--sok-accent-pressed);
+}
+
+.sl-link-button.secondary {
+	background: var(--sok-key);
+	color: var(--th-text);
+	box-shadow: inset 0 1px 0 var(--sok-highlight), 0 1px 0 rgba(0, 0, 0, 0.35);
+}
+
+.sl-link-button.secondary:hover {
+	background: var(--sok-key-hover);
+	color: var(--th-text);
+}
+
+.sl-link-button.secondary:active {
+	background: var(--sok-key-pressed);
+}
+
+/* Where to start: rows in one panel lit from above, not tiles. */
+.sok-rows {
+	display: grid;
+	gap: 0;
+	margin-top: 1.25rem;
+	border-radius: 0.875rem;
+	background: var(--sok-surface);
+	box-shadow: 0 0 0 1px var(--sok-line), inset 0 1px 0 var(--sok-highlight);
+	overflow: hidden;
+}
+
+.sok-rows .sl-link-card {
+	margin: 0;
+	padding: 0.875rem 1.25rem;
+	border: 0;
+	border-top: 1px solid var(--sok-line);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.sok-rows .sl-link-card:first-child {
+	border-top: 0;
+}
+
+.sok-rows .sl-link-card:hover {
+	background: var(--sok-raised);
+}
+
+.sok-rows .sl-link-card .title {
+	font-size: 0.96875rem;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+	color: var(--th-text);
+}
+
+.sok-rows .sl-link-card .description {
+	color: var(--sok-muted);
+	font-size: 0.875rem;
+}
+
+.sok-rows .sl-link-card .icon {
+	align-self: center;
+	color: var(--sok-faint);
+}
+
+/* Hovered: the row lights up and its arrow turns coral, the row stays in
+   place. */
+.sok-rows .sl-link-card:hover {
+	transform: none;
+}
+
+.sok-rows .sl-link-card:hover .icon {
+	color: var(--th-accent-text);
+}
+
+/* The dotted sheet: each name joined to its value by a dotted line, like
+   a library card. */
+.sl-markdown-content .sok-sheet table {
+	display: block;
+	width: 100%;
+	max-width: none;
+	border-radius: 0;
+	font-size: 0.9375rem;
+	border: 0;
+	box-shadow: none;
+	background: transparent;
+}
+
+.sl-markdown-content .sok-sheet thead {
+	display: none;
+}
+
+.sl-markdown-content .sok-sheet tbody {
+	display: grid;
+	gap: 0.5rem;
+}
+
+.sl-markdown-content .sok-sheet tr {
+	display: flex;
+	align-items: baseline;
+	gap: 0.625rem;
+	background: transparent !important;
+}
+
+.sl-markdown-content .sok-sheet td {
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.sl-markdown-content .sok-sheet td:first-child {
+	display: flex;
+	flex: 1;
+	align-items: baseline;
+	gap: 0.625rem;
+	color: var(--sok-muted);
+	white-space: nowrap;
+}
+
+.sl-markdown-content .sok-sheet td:first-child::after {
+	content: '';
+	flex: 1;
+	min-width: 1.5rem;
+	border-bottom: 1px dotted var(--sok-line-strong);
+	transform: translateY(-0.3em);
+}
+
+.sl-markdown-content .sok-sheet td:last-child {
+	text-align: end;
+	color: var(--th-text);
+}
+
+/* Starlight spaces every block from the one before it: not inside the
+   sheet, whose rows have their own gap. */
+.sl-markdown-content .sok-sheet :is(tbody, tr, td) {
+	margin-top: 0;
+}
+
+.sl-markdown-content .sok-sheet td:last-child {
+	min-width: 0;
+}
+
+/* ── Asides, pagination, tags ──────────────────────────────────────────── */
+
+:root {
+	--sok-caution: #ffb86c;
+	--sok-danger: #ff6b6b;
+}
+
+:root[data-theme='light'] {
+	--sok-caution: #a3470f;
+	--sok-danger: #c62828;
+}
+
+/* Asides: a plain panel lit from above; only the icon and the word take
+   the color of the state. */
+.starlight-aside,
+:root[data-theme='dark'] .starlight-aside {
+	background-color: var(--sok-surface);
+	box-shadow: 0 0 0 1px var(--sok-line), inset 0 1px 0 var(--sok-highlight);
+}
+
+.starlight-aside--note,
+.starlight-aside--tip {
+	--th-aside-color: var(--sok-muted);
+}
+
+.starlight-aside--caution {
+	--th-aside-color: var(--sok-caution);
+}
+
+.starlight-aside--danger {
+	--th-aside-color: var(--sok-danger);
+}
+
+.starlight-aside__title {
+	color: var(--th-aside-color);
+}
+
+.starlight-aside__content code {
+	background-color: var(--th-inline-code-bg) !important;
+}
+
+/* Previous and next: the rows of the home page, the arrow turning coral
+   when hovered. */
+.pagination-links > a {
+	border: 0;
+	border-radius: 0.875rem;
+	background: var(--sok-surface);
+	box-shadow: 0 0 0 1px var(--sok-line), inset 0 1px 0 var(--sok-highlight);
+	color: var(--sok-faint);
+}
+
+.pagination-links > a:hover {
+	background: var(--sok-raised);
+}
+
+.pagination-links > a svg {
+	color: var(--sok-faint);
+	transition: color var(--th-duration) var(--th-ease), transform var(--th-duration) var(--th-ease-out);
+}
+
+.pagination-links > a:hover svg {
+	color: var(--th-accent-text);
+}
+
+.pagination-links > a[rel='next']:hover svg {
+	transform: translateX(2px);
+}
+
+.pagination-links > a[rel='prev']:hover svg {
+	transform: translateX(-2px);
+}
+
+.pagination-links .link-title {
+	color: var(--th-text);
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+
+/* Tags (classmethod, property…): a short code in a thin outline, no fill;
+   coral stays for the main action. */
+.sl-markdown-content .sl-badge {
+	border: 0;
+	border-radius: 0.25rem;
+	background: transparent;
+	box-shadow: inset 0 0 0 1px var(--sok-line-strong);
+	color: var(--sok-muted);
+	font-family: var(--th-font-mono);
+	font-size: 0.6875rem;
+	font-weight: 400;
+	line-height: 1.125rem;
+	padding: 0 0.375rem;
 }
