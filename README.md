@@ -14,7 +14,7 @@
 
 [Features](#-features) • [Download](#-download) •
 [S.O.K Server](#-sok-server) •
-[User guide](https://sokfromsokteam.vercel.app/guide) •
+[User guide](https://sok.opalehq.dev/guide) •
 [Contribute](#-contribution)
 
 </div>
@@ -174,13 +174,13 @@ For ROM and ISO collectors.
 | 🐧 Linux | AppImage (Intel/AMD, ARM) | Ubuntu 22.04, Debian 12, Fedora 35+ |
 
 Grab the latest version from the
-[download page](https://sokfromsokteam.vercel.app/download) or the
+[download page](https://sok.opalehq.dev/download) or the
 [GitHub releases](https://github.com/opalehq/S.O.K/releases/latest). The ARM
 AppImage needs Ubuntu 24.04, Debian 13, Fedora 40 or newer.
 
 No account or API key is needed for TV shows and movies: S.O.K works out of
 the box, and tells you when a new version is available. New to it? The
-[user guide](https://sokfromsokteam.vercel.app/guide) walks you through your
+[user guide](https://sok.opalehq.dev/guide) walks you through your
 first organization.
 
 ---
@@ -205,7 +205,7 @@ renames what is Ready; the rest waits for you in the tables. After each
 rename it can post to **Discord**, refresh **Jellyfin** or **Plex**, call a
 **webhook**, or run a **script**.
 
-Try it first in the [live demo](https://sokfromsokteam.vercel.app/demo): the
+Try it first in the [live demo](https://sok.opalehq.dev/demo): the
 real interface with an example library, in your browser, nothing to install.
 
 ```yaml
@@ -233,7 +233,7 @@ and API keys in the settings. The image runs on Intel/AMD and ARM (`amd64`,
 > downloads and your library once (`/mnt/storage:/data`), not each folder on
 > its own.
 
-The [user guide](https://sokfromsokteam.vercel.app/guide/server) explains the
+The [user guide](https://sok.opalehq.dev/guide/server) explains the
 installation, the folders, the keys, the renaming, the automatic sorting and
 the notifications.
 

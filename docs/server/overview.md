@@ -5,7 +5,7 @@ description: Running S.O.K Server from source, its JSON API, its database and it
 
 S.O.K Server is the web version of S.O.K, for a NAS or a home server: a FastAPI
 application in `sok/server/`, on the same core as the desktop app and without
-Qt. The [user guide](https://sokfromsokteam.vercel.app/guide/server) explains
+Qt. The [user guide](https://sok.opalehq.dev/guide/server) explains
 how to use it; this part describes how it is built.
 
 ## Running it from source
