@@ -14,7 +14,7 @@ description: Clone the repository, install the dependencies and run S.O.K from s
 ## Install
 
 ```sh
-git clone https://github.com/SOKTeam/S.O.K.git
+git clone https://github.com/opalehq/S.O.K.git
 cd S.O.K
 uv sync --extra dev
 ```

@@ -46,7 +46,7 @@ class UpdateManager:
     Manages update verification and retrieval via GitHub Releases.
     """
 
-    GITHUB_REPO = "SOKTeam/S.O.K"
+    GITHUB_REPO = "opalehq/S.O.K"
     API_URL = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
 
     def __init__(self):

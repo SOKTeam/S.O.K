@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  IMAGE: ghcr.io/sokteam/sok-server
+  IMAGE: ghcr.io/opalehq/sok-server
 
 jobs:
   image:

@@ -1,7 +1,7 @@
 ; --- CONFIGURATION GENERALE ---
 #define MyAppName "S.O.K"
 #define MyAppPublisher "SOK Team"
-#define MyAppURL "https://github.com/SOKTeam/S.O.K"
+#define MyAppURL "https://github.com/opalehq/S.O.K"
 #define MyAppExeName "SOK.exe"
 
 ; Chemin vers le dossier généré par Nuitka (main.dist)

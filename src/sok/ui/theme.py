@@ -90,7 +90,7 @@ def _legacy_palette(t: dict[str, str]) -> dict[str, str]:
 class Theme:
     """Design tokens and color palettes for S.O.K UI.
 
-    The colors come from the SOKTeam art direction (sok.ui.tokens, generated
+    The colors come from the Opale art direction (sok.ui.tokens, generated
     by scripts/make_theme_tokens.py), the same on every system.
 
     Attributes:

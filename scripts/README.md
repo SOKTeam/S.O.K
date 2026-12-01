@@ -45,7 +45,7 @@ python scripts/make_macos_assets.py
 ### `make_theme_tokens.py`
 
 Generates the colors of the desktop app, `src/sok/ui/tokens.py`, from the
-`tokens.json` of the SOKTeam art direction (kept outside the repository).
+`tokens.json` of the Opale art direction (kept outside the repository).
 
 ```bash
 uv run python scripts/make_theme_tokens.py [path/to/tokens.json]

@@ -77,8 +77,8 @@ def main():
 
     if sys.platform.startswith("linux"):
         # Wayland matches the window to its .desktop file (dock icon, name)
-        # by this id: packaging/linux/com.sokteam.sok.desktop.
-        app.setDesktopFileName("com.sokteam.sok")
+        # by this id: packaging/linux/dev.opalehq.sok.desktop.
+        app.setDesktopFileName("dev.opalehq.sok")
         install_desktop_entry()
         icon_path = APP_ICON
     else:
