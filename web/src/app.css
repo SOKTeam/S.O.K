@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-/* The SOKTeam art direction (.impeccable/refs/direction-artistique/tokens.json),
+/* The Opale art direction (.impeccable/refs/direction-artistique/tokens.json),
    shared with the desktop app (src/sok/ui/tokens.py). Two themes, set on
    <html> by lib/theme.svelte.ts: dark (the default, on which everything is
    judged) and data-theme="light". The utilities (bg-surface, text-muted…)

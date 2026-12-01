@@ -129,7 +129,7 @@ def inject_env_vars(src_sok_dir, root_dir):
     return True
 
 
-MACOS_BUNDLE_ID = "com.sokteam.sok"
+MACOS_BUNDLE_ID = "dev.opalehq.sok"
 
 
 def finalize_app_bundle(dist_dir: Path) -> Path:

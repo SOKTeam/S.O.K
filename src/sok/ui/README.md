@@ -48,7 +48,7 @@ in `workers`.
 from the `i18n` module.
 3. **Theming**: Use the palettes defined in `theme.py`, never a hard-coded
 color. Their colors come from `tokens.py`, generated from the `tokens.json` of
-the SOKTeam art direction by `scripts/make_theme_tokens.py`: never edit it by
+the Opale art direction by `scripts/make_theme_tokens.py`: never edit it by
 hand. The interface supports a dynamic dark mode.
 4. **Window sizes**: a page sizes its right column with `side_width()`,
 its big title with `fit_display()`, and shrinks its decorations around
@@ -85,7 +85,7 @@ overloading page files.
 
 ## Graphic Style
 
-S.O.K uses a custom frameless interface following the SOKTeam art direction:
+S.O.K uses a custom frameless interface following the Opale art direction:
 dark by default, with the S.O.K coral as the only accent. The fonts are Geist
 for the interface and Geist Mono for data (paths, file names, years, figures),
 bundled in `resources/fonts/` and loaded on every system. `theme.ui_font()`

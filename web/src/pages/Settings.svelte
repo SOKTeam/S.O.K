@@ -45,7 +45,7 @@
   import { chooseTheme, theme, THEME_CHOICES, type ThemeChoice } from "../lib/theme.svelte";
   import { loadWatch, watch } from "../lib/watch.svelte";
 
-  const DOCS_URL = "https://sokteam.github.io/S.O.K/";
+  const DOCS_URL = "https://opalehq.github.io/S.O.K/";
 
   let error = $state("");
   let folderErrors = $state<Record<string, string>>({});

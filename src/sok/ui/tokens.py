@@ -9,7 +9,7 @@
 #
 # ===----------------------------------------------------------------------=== #
 """
-Tokens of the SOKTeam art direction.
+Tokens of the Opale art direction.
 
 DARK and LIGHT hold the colors of each theme, with the colors of the 1px
 light and shadow of the buttons and posters ("shadow-key-light",

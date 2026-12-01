@@ -6,8 +6,8 @@
 
 **The ultimate assistant to tame your media library.**
 
-[![CI](https://img.shields.io/github/actions/workflow/status/SOKTeam/S.O.K/ci.yml?branch=main&label=CI&logo=github)](https://github.com/SOKTeam/S.O.K/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/SOKTeam/S.O.K)](https://github.com/SOKTeam/S.O.K/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/opalehq/S.O.K/ci.yml?branch=main&label=CI&logo=github)](https://github.com/opalehq/S.O.K/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/opalehq/S.O.K)](https://github.com/opalehq/S.O.K/releases/latest)
 ![Python](https://img.shields.io/badge/python-3.13+-blue?logo=python)
 ![License](https://img.shields.io/badge/license-MIT-green)
 ![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-000000.svg)
@@ -175,7 +175,7 @@ For ROM and ISO collectors.
 
 Grab the latest version from the
 [download page](https://sokfromsokteam.vercel.app/download) or the
-[GitHub releases](https://github.com/SOKTeam/S.O.K/releases/latest). The ARM
+[GitHub releases](https://github.com/opalehq/S.O.K/releases/latest). The ARM
 AppImage needs Ubuntu 24.04, Debian 13, Fedora 40 or newer.
 
 No account or API key is needed for TV shows and movies: S.O.K works out of
@@ -211,7 +211,7 @@ real interface with an example library, in your browser, nothing to install.
 ```yaml
 services:
   sok-server:
-    image: ghcr.io/sokteam/sok-server:latest
+    image: ghcr.io/opalehq/sok-server:latest
     environment:
       - PUID=1000
       - PGID=1000
@@ -246,7 +246,7 @@ Python 3.13.
 
 ```bash
 # 1. Clone the project
-git clone https://github.com/SOKTeam/S.O.K.git
+git clone https://github.com/opalehq/S.O.K.git
 cd S.O.K
 
 # 2. Install the dependencies (creates the virtual environment)
@@ -289,7 +289,7 @@ async def main():
 asyncio.run(main())
 ```
 
-The [developer documentation](https://sokteam.github.io/S.O.K/) covers the architecture, adding a
+The [developer documentation](https://opalehq.github.io/S.O.K/) covers the architecture, adding a
 database, translations and building the Windows, macOS and Linux packages.
 
 ---
@@ -338,7 +338,7 @@ database, translations and building the Windows, macOS and Linux packages.
 
 Open Source is at the heart of this project. Have an idea? Found a bug?
 
-1. Take a look at the [Issues](https://github.com/SOKTeam/S.O.K/issues).
+1. Take a look at the [Issues](https://github.com/opalehq/S.O.K/issues).
 2. Fork the project.
 3. Create your branch from `develop` (`git checkout -b feat/super-feature`).
 4. Submit your Pull Request!
