@@ -231,7 +231,7 @@ class _Run:
 
 
 # The website, until it has its own domain (see the release checklist).
-SITE_URL = "https://sokfromsokteam.vercel.app"
+SITE_URL = "https://sok.opalehq.dev"
 
 
 def guide_url() -> str:

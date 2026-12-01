@@ -29,9 +29,9 @@ fonts:
   mono: docs/assets/fonts/GeistMono-Variable.woff2
 css: docs/assets/sok.css
 nav:
-  - { label: Website, link: https://sokfromsokteam.vercel.app }
-  - { label: User guide, link: https://sokfromsokteam.vercel.app/guide }
-  - { label: Download, link: https://sokfromsokteam.vercel.app/download }
+  - { label: Website, link: https://sok.opalehq.dev }
+  - { label: User guide, link: https://sok.opalehq.dev/guide }
+  - { label: Download, link: https://sok.opalehq.dev/download }
 social:
   github: https://github.com/opalehq/S.O.K
 editLink: https://github.com/opalehq/S.O.K/edit/develop/
