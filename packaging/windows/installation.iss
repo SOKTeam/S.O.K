@@ -1,6 +1,6 @@
 ; --- CONFIGURATION GENERALE ---
 #define MyAppName "S.O.K"
-#define MyAppPublisher "SOK Team"
+#define MyAppPublisher "Opale"
 #define MyAppURL "https://github.com/opalehq/S.O.K"
 #define MyAppExeName "SOK.exe"
 
