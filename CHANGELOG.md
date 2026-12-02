@@ -1,3 +1,12 @@
+## [1.6.1](https://github.com/opalehq/S.O.K/compare/v1.6.0...v1.6.1) (2026-12-02)
+
+### Bug Fixes
+
+* **core:** move to the opalehq organisation ([ce528e1](https://github.com/opalehq/S.O.K/commit/ce528e18b774bf71e78aa22f492f9060f78bef75))
+* **core:** name Opale as the publisher instead of S.O.K Team ([6d5423f](https://github.com/opalehq/S.O.K/commit/6d5423f22b40e81ef27a775a8e7393fd70b50436))
+* **ui:** link to the S.O.K site on sok.opalehq.dev ([7160129](https://github.com/opalehq/S.O.K/commit/7160129c83d437f60f9cc3b1b9effc86609f1a5f))
+* **windows:** keep the settings and history in the user's folders ([537c30c](https://github.com/opalehq/S.O.K/commit/537c30cf1be56c3293cf6ecaebc7b331ba163f43))
+
 # [1.6.0](https://github.com/SOKTeam/S.O.K/compare/v1.5.0...v1.6.0) (2026-11-28)
 
 ### Bug Fixes
