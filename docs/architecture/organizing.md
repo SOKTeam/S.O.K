@@ -177,7 +177,8 @@ Renaming calls `organize_files_list` for each series:
   folders and the episode titles come from `sok.core.series` (no Qt, shared with
   S.O.K Server): `season_folders(details, season_word)` names each season
   ("Season 2", or "Season 2 - The Return" when the season has a name of its
-  own), and `fetch_episode_titles()` reads the episodes of each season
+  own; a name that is only a word and the number, such as TMDB's "Series 2"
+  for Doctor Who, is no name of its own), and `fetch_episode_titles()` reads the episodes of each season
   (`S01E01` → title); a season that fails is skipped.
 
 ## Music

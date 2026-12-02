@@ -47,6 +47,28 @@ def test_season_folders_keep_the_names_of_their_own():
     }
 
 
+def test_season_folders_skip_generic_names_in_any_language():
+    # TMDB names the seasons of Doctor Who "Series 1" in English.
+    details = {
+        "number_of_seasons": 5,
+        "seasons": [
+            {"season_number": 1, "name": "Series 1"},
+            {"season_number": 2, "name": "Staffel 02"},
+            {"season_number": 3, "name": "Сезон 3"},
+            {"season_number": 4, "name": "Series 5"},
+            {"season_number": 5, "name": "Book 5: Fire"},
+        ],
+    }
+
+    assert season_folders(details, "Season") == {
+        "Season 1": 1,
+        "Season 2": 2,
+        "Season 3": 3,
+        "Season 4 - Series 5": 4,
+        "Season 5 - Book 5: Fire": 5,
+    }
+
+
 def test_a_series_without_seasons_has_no_folders():
     assert season_folders({}, "Season") == {}
 
