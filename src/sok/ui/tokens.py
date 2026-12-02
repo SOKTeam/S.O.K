@@ -11,7 +11,8 @@
 """
 Tokens of the Opale art direction.
 
-DARK and LIGHT hold the colors of each theme, with the colors of the 1px
+DARK and LIGHT hold the colors of each theme (S.O.K's own and the shared
+ones, never those of the other Opale products), with the colors of the 1px
 light and shadow of the buttons and posters ("shadow-key-light",
 "shadow-key-drop", and the same for "shadow-key-primary" and
 "shadow-poster"); RADIUS and SPACE hold sizes in
@@ -40,12 +41,6 @@ DARK = {
     "on-sok": "#1F0702",
     "sok-text": "#FB6048",
     "sok-soft": "rgba(251,96,72,0.16)",
-    "grocy": "#5CCB8A",
-    "on-grocy": "#06200F",
-    "grocy-soft": "rgba(92,203,138,0.16)",
-    "fret": "#7AA7FF",
-    "on-fret": "#08142E",
-    "fret-soft": "rgba(122,167,255,0.16)",
     "accent": "#FB6048",
     "accent-hover": "#FF6A53",
     "accent-pressed": "#E8533C",
@@ -81,12 +76,6 @@ LIGHT = {
     "on-sok": "#1F0702",
     "sok-text": "#C2381F",
     "sok-soft": "#FCE3DE",
-    "grocy": "#1D7444",
-    "on-grocy": "#FFFFFF",
-    "grocy-soft": "#DDF1E4",
-    "fret": "#2556C4",
-    "on-fret": "#FFFFFF",
-    "fret-soft": "#E0E8F8",
     "accent": "#FB6048",
     "accent-hover": "#FF6A53",
     "accent-pressed": "#E8533C",

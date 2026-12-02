@@ -39,6 +39,16 @@ PX = re.compile(r"^(\d+)px$")
 # two colors become "<name>-light" and "<name>-drop".
 LINE_SHADOWS = ("shadow-key", "shadow-key-primary", "shadow-poster")
 
+# Other Opale products whose colors tokens.json also holds ("fret", "on-fret",
+# "fret-soft"...). S.O.K never shows them, so they stay out of tokens.py.
+OTHER_PRODUCTS = ("fret", "grocy")
+
+
+def is_other_product(name: str) -> bool:
+    """Return True for a color token that belongs to another Opale product."""
+    return name.removeprefix("on-").split("-")[0] in OTHER_PRODUCTS
+
+
 HEADER = '''\
 # ===----------------------------------------------------------------------=== #
 #
@@ -53,7 +63,8 @@ HEADER = '''\
 """
 Tokens of the Opale art direction.
 
-DARK and LIGHT hold the colors of each theme, with the colors of the 1px
+DARK and LIGHT hold the colors of each theme (S.O.K's own and the shared
+ones, never those of the other Opale products), with the colors of the 1px
 light and shadow of the buttons and posters ("shadow-key-light",
 "shadow-key-drop", and the same for "shadow-key-primary" and
 "shadow-poster"); RADIUS and SPACE hold sizes in
@@ -117,7 +128,12 @@ def render(data: dict) -> str:
     tokens = {t["name"]: t["value"] for t in data["color"]["tokens"]}
     out = [HEADER.format(version=data.get("version", "?"))]
     for theme in ("dark", "light"):
-        colors = {**resolve(tokens, theme), **line_shadows(data, theme)}
+        colors = {
+            name: value
+            for name, value in resolve(tokens, theme).items()
+            if not is_other_product(name)
+        }
+        colors |= line_shadows(data, theme)
         out.append(f"\n{theme.upper()} = {{\n")
         for name, value in colors.items():
             out.append(f'    "{name}": "{value}",\n')
