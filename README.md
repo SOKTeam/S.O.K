@@ -350,7 +350,7 @@ conventions and the checks to run.
 
 <div align="center">
 
-**Made with ❤️ by the S.O.K Team**
+**Made with ❤️ by Opale**
 
 MIT License © 2026
 
