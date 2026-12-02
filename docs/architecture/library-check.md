@@ -2,7 +2,8 @@
 title: The check of the library
 description:
   How S.O.K looks over the destination folders for duplicates, badly named
-  files, episodes in the wrong season and empty folders.
+  files, episodes in the wrong season, empty folders, and what series,
+  albums and book series lack.
 ---
 
 The check of the library looks over the destination folders, where S.O.K
@@ -13,14 +14,16 @@ puts what it renames, and lists what to look at. It is the core of the
 
 | Module                     | Contents                                                                         |
 | -------------------------- | -------------------------------------------------------------------------------- |
+| `sok/library/choices.py`   | `LibraryChoices`: the series and albums the user identified                      |
 | `sok/library/checks.py`    | `check_library()`: the inventory of each folder, then the checks                 |
 | `sok/library/inventory.py` | `take_inventory()`: the files and folders of one destination folder              |
 | `sok/library/names.py`     | `follows_format()`: whether a name follows the name format of the settings       |
+| `sok/library/online.py`    | `check_online()`: the episodes and tracks a series or an album lacks             |
 | `sok/library/report.py`    | `LibraryReport` and its `Finding`s, `Counts`, `RootStatus`; `to_dict()` for JSON |
 
 ## What it never does
 
-The check **reads names, sizes and dates only** (`os.scandir` and `stat`):
+`check_library()` **reads names, sizes and dates only** (`os.scandir` and `stat`):
 it never opens a file and never writes, moves or deletes anything. It
 returns a report, and the user decides what to do with each finding.
 
@@ -37,14 +40,19 @@ returns a report, and the user decides what to do with each finding.
 ## Calling it
 
 ```python
-from sok.library import check_library
+from sok.library import check_library, check_online
 
 report = check_library(
     {"movies": ["/media/Movies"], "tv": ["/media/TV"], "music": [...]},
     settings,  # the name formats: movie_format, video_format…
     progress=on_folder,  # called with each folder; may raise to stop
 )
+await check_online(report, progress=on_item)  # (media type, done, total)
 ```
+
+`check_library()` asks no online service. `check_online()` then looks up the
+series and albums it listed (`report.series`, `report.albums`, not sent to
+the screens) and adds what they lack to the same report.
 
 The media types are the folder roles of S.O.K Server: `movies`, `tv`,
 `music`, `books`, `games`. One folder can be the destination of several
@@ -87,6 +95,11 @@ the same in the next check while the same files are concerned.
 | `wrong_season_folder` | An episode in the folder of another season; `target` is where it belongs                                                                            |
 | `empty_folder`        | A folder with nothing in it, or only junk files                                                                                                     |
 | `no_media_folder`     | A folder with side files (a poster, a `.nfo`) but no media file                                                                                     |
+| `missing_volumes`     | Volumes missing between the first and the last of a book series in one folder; `details.owned`, `details.missing`                                   |
+| `missing_episodes`    | Aired episodes a series lacks (online); `details.missing`, and `details.seasons` with what aired and what the library holds                         |
+| `missing_tracks`      | Tracks an album lacks (online); `details.missing`, `details.total`, `details.source` (`deezer` or `musicbrainz`)                                    |
+| `unidentified`        | A series or album the online check is not sure of; `details.reason`, `details.query`, `details.candidates` for the user to pick                     |
+| `not_compared`        | Seasons no service numbers as the library does; `details.not_compared` (also set on a `missing_episodes` finding)                                   |
 
 **Duplicates.** The items are compared by what their names say, with
 `normalize_title`:
@@ -113,6 +126,12 @@ compared yet.
 folder (`Season 1`) gets the folder of its season next to it as `target`, or
 a new one in the same style (`Season 02` next to `Season 01`).
 
+**Book series.** A volume is a number after `T`, `Tome`, `Vol.`, `Book`,
+`#`… (`Astérix T04`, `One Piece Vol. 12`); a name with only the number
+(`Tome 03`) takes the series from its folder. Only the numbers between the
+first and the last volume of a folder are missing: services know too little
+about which book belongs to which series to say more.
+
 **Folders.** Only the highest such folder is reported (a series folder whose
 seasons are all empty is one finding), never the destination folder itself,
 and never a folder that holds anything else: a game save next to an old ROM
@@ -124,3 +143,70 @@ keeps its folder.
 the home pages: `movies`, `series` and `episodes`, `tracks`, `books` and
 among them `comics`, `games` (the files of one game count once). Extras are
 not counted, nor the folders that are not available.
+
+## The online part
+
+`check_online()` reports only what it is sure of, and asks the user about
+the rest (`unidentified`, below).
+
+**Series** (TMDB). A series is looked up only when TMDB knows one series of
+its title (and its year, when the folder gives one: `The Office (2005)`), or
+when its folder holds its TMDB id (`Lost {tmdb-4607}`, `[tmdbid-4607]`).
+Only the seasons the library holds an episode of are compared, without
+season 0 (specials), and only the episodes aired by today. A file can hold
+several episodes (`S01E01E02`, `S01E03-E04`). A season the library holds
+whole asks no episode list.
+
+A season whose numbers TMDB does not have (`S01E150`: anime are often
+numbered otherwise) is looked up on TVDB when its key is set, through the
+TVDB id TMDB gives: its aired order, then its absolute order (one run of
+numbers over the whole series), the latter only when the library holds one
+season of the series. `details.seasons[].source` says which numbering was
+used (`tmdb`, `tvdb-default`, `tvdb-absolute`). A season no service
+numbers so is `not_compared`.
+
+**Albums** (Deezer, then MusicBrainz when Deezer does not know the album).
+An album folder is `Artist - Album` or `Album` in an artist folder, without
+its year. It is compared only when the service knows that artist and title,
+when every edition it knows (`Album (Deluxe)`, `Album [Remastered]`) has the
+same number of tracks, and when each track of the folder is on the album.
+Titles are compared without what an edition adds: `Digital Love` is
+`Digital Love (Remastered)`.
+
+**What it is not sure of.** A series or album it cannot identify is an
+`unidentified` finding, for the user to pick, once:
+
+| `details.reason` | When                                            | `details.candidates`            |
+| ---------------- | ----------------------------------------------- | ------------------------------- |
+| `several`        | Several series of that title (and year)         | Those series                    |
+| `unknown`        | No series or album of that title                | What the search found, if any   |
+| `editions`       | The editions of the album have different tracks | The editions, with their source |
+| `other_tracks`   | The folder holds a track the album lacks        | The editions                    |
+
+The choice is kept in `library-choices.json` in the data folder
+(`LibraryChoices`), by folder name (`The Office (2005)`, artist and album),
+so it holds when the library moves to another disk, and it never expires.
+"None of these" is kept too (`choose_series(name, None)`): the question is
+not asked again. `check_online()` only reads the choices; the screens write
+them. A folder name with a TMDB id (`{tmdb-2316}`) needs no choice.
+
+**Cache.** The answers are kept in `library-cache.json` in the data folder
+(`LookupCache`): a series still airing is asked again after a day, an ended
+series or an album after 90 days, a search that found nothing after 7.
+The next check of the same library asks almost nothing.
+
+**When a service refuses.** `report.online` says, for `tv` and `music`, what
+became of the online part:
+
+| State     | Means                                                             |
+| --------- | ----------------------------------------------------------------- |
+| `done`    | Every series or album was looked up                               |
+| `quota`   | The service refused more requests: the check of that type stopped |
+| `offline` | The service could not be reached                                  |
+| `no_key`  | No key for the service, or a wrong one: nothing was looked up     |
+| `error`   | The service answered something else than expected                 |
+
+What was found before a refusal is kept, and the answers are cached, so
+the next check goes on from there. `quota`, `offline` and `error` make the
+report not `complete`. A series or album the service does not know (404)
+is only left out.
