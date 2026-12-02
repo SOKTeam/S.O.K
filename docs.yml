@@ -45,6 +45,7 @@ sidebar:
     items:
       - architecture/overview
       - architecture/organizing
+      - architecture/library-check
       - architecture/updates
       - architecture/structure
   - label: Guides
