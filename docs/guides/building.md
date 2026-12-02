@@ -104,10 +104,10 @@ and `publish` runs. The notes of the draft can be edited meanwhile.
 release when it is built:
 
 - Changes of the website for a version wait on the branch `release/vX.Y.Z` of
-  [opalehq/site](https://github.com/opalehq/site), made from its `master`.
+  [opalehq/sok-site](https://github.com/opalehq/sok-site), made from its `master`.
   `publish` fast-forwards `master` to it and deletes it; Vercel then deploys
   `master`. This needs the `SITE_TOKEN` secret: a fine-grained token with
-  _Contents: read and write_ on opalehq/site.
+  _Contents: read and write_ on opalehq/sok-site.
 - Without that branch, `publish` calls the Vercel deploy hook of the website
   (`SITE_DEPLOY_HOOK` secret), which rebuilds `master` as it is, with the new
   downloads.
