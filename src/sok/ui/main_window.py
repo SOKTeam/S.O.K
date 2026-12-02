@@ -60,7 +60,11 @@ from sok.ui.components.nav import NavBar
 from sok.ui.responsive import MAX_CONTENT_WIDTH, CenteredColumn
 from sok.ui.components.window import WindowControlButton
 from sok.ui.tokens import SPACE
-from sok.ui.controllers.window_chrome import ResizeGrips, hit_test_resize
+from sok.ui.controllers.window_chrome import (
+    ResizeGrips,
+    hit_test_resize,
+    lparam_point,
+)
 from sok.ui.pages.home_page import HomePage
 from sok.ui.pages.batch_page import BatchPage
 from sok.ui.pages.movies_page import MoviesPage
@@ -531,9 +535,7 @@ class MainWindow(QMainWindow):
             msg = MSG.from_address(message.__int__())
 
             if msg.message == 0x0084:  # WM_NCHITTEST
-                x = msg.lParam & 0xFFFF
-                y = msg.lParam >> 16
-
+                x, y = lparam_point(msg.lParam)
                 hit = hit_test_resize(x, y, self.frameGeometry())
                 if hit is not None:
                     return True, hit
