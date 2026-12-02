@@ -67,11 +67,14 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-packages = ["sok", "sok.apis", "sok.apis.video", "sok.apis.music", "sok.apis.books", "sok.apis.games", "sok.core", "sok.media", "sok.media.video", "sok.media.music", "sok.media.books", "sok.media.games", "sok.file_operations", "sok.server", "sok.server.api", "sok.ui", "sok.ui.components", "sok.config"]
 include-package-data = true
 
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["sok*"]
+
 [tool.setuptools.package-data]
-"sok" = ["*.json", "*.ui", "*.ico", "*.png"]
+"sok" = ["*.json", "*.ui", "*.ico", "*.png", "resources/**/*"]
 "sok.ui" = ["*.ui", "designer/*.ui", "generated/*.py"]
 "sok.config" = ["*.json"]
 
