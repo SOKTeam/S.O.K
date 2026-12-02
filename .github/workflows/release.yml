@@ -244,3 +244,20 @@ jobs:
           fi
           curl --fail --silent --show-error -X POST "$SITE_DEPLOY_HOOK" > /dev/null
           echo "Website rebuild requested."
+
+      - name: Update the journal of the Opale website
+        # opalehq.dev lists the releases of the family, read from GitHub when
+        # it is built: its Vercel deploy hook rebuilds it with this version.
+        # It runs even when the step above failed, and a failure here never
+        # holds the release back.
+        if: ${{ !cancelled() }}
+        env:
+          OPALE_SITE_DEPLOY_HOOK: ${{ secrets.OPALE_SITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$OPALE_SITE_DEPLOY_HOOK" ]; then
+            echo "OPALE_SITE_DEPLOY_HOOK is not set: the Opale website is not rebuilt."
+            exit 0
+          fi
+          curl --fail --silent --show-error -X POST "$OPALE_SITE_DEPLOY_HOOK" > /dev/null &&
+            echo "Opale website rebuild requested." ||
+            echo "::warning::Could not call the deploy hook of the Opale website."
