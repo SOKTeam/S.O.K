@@ -123,6 +123,14 @@ release when it is built:
 
 Without the secrets, this step does nothing.
 
+`publish` also rebuilds the Opale website ([opalehq.dev](https://opalehq.dev)),
+whose journal lists the releases of the family as GitHub gives them when it is
+built. It calls the Vercel deploy hook of that website, kept in the
+`OPALE_SITE_DEPLOY_HOOK` secret; without it, or if the call fails, the release
+goes on and the journal shows the version at its next build. Write the summary
+of the notes while the release is still a draft: the journal shows its first
+line.
+
 The desktop workflows write `.env` from the `SOK_ENV` repository secret, which
 holds the contents of that file: without it the builds stop. The image never
 gets it. Each workflow can also be run
