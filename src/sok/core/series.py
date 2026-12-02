@@ -27,12 +27,22 @@ from sok.core.utils import is_video_file
 
 logger = logging.getLogger(__name__)
 
+# A season name that is only a word and the number ("Season 2", "Series 2",
+# "Staffel 02", "Сезон 2"…) is no name of its own.
+GENERIC_SEASON_NAME = re.compile(r"^[^\W\d_]+\.?\s*0*(\d+)$")
+
+
+def is_generic_season_name(name: str, number: int) -> bool:
+    """Return True when a season name only says "season <number>"."""
+    match = GENERIC_SEASON_NAME.match(name.strip())
+    return match is not None and int(match.group(1)) == number
+
 
 def season_folders(details: Dict[str, Any], season_word: str) -> Dict[str, int]:
     """The folder name of each season, from the details of the series.
 
     "Season 2", or "Season 2 - The Name" when the season has a name of its
-    own ("Season 2" or "Saison 2" in the details is no name).
+    own ("Season 2", "Series 2" or "Staffel 2" in the details is no name).
 
     Args:
         details: Details of the series, with number_of_seasons and seasons.
@@ -48,7 +58,7 @@ def season_folders(details: Dict[str, Any], season_word: str) -> Dict[str, int]:
     folders: Dict[str, int] = {}
     for number in range(1, (details.get("number_of_seasons") or 0) + 1):
         name = names.get(number) or ""
-        if name and name.lower() not in (f"season {number}", f"saison {number}"):
+        if name and not is_generic_season_name(name, number):
             folders[f"{season_word} {number} - {name}"] = number
         else:
             folders[f"{season_word} {number}"] = number

@@ -14,6 +14,22 @@ from PySide6.QtCore import QRect, Qt
 from PySide6.QtWidgets import QWidget
 
 
+def lparam_point(lparam: int) -> tuple[int, int]:
+    """Return the screen point packed in the lParam of a Windows mouse message.
+
+    x is the low word and y the high word of the low 32 bits, both signed
+    (GET_X_LPARAM / GET_Y_LPARAM): a screen placed left of or above the main
+    one has negative coordinates, which an unsigned read turns into values
+    near 65535, so the edges of the window there could not be grabbed.
+
+    Args:
+        lparam: The message's lParam.
+    """
+    x = lparam & 0xFFFF
+    y = (lparam >> 16) & 0xFFFF
+    return (x - 0x10000 if x & 0x8000 else x, y - 0x10000 if y & 0x8000 else y)
+
+
 def hit_test_resize(x: int, y: int, frame: QRect, border_width: int = 6) -> int:
     """Return HT* code for resize zones, or 0x1 (HTCLIENT).
 

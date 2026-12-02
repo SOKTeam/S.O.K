@@ -60,7 +60,8 @@ Built in code with PySide6; no Qt Designer file is loaded at run time.
 - `errors.py`: the messages shown for API errors.
 - `theme.py`, `platform.py`, `i18n.py`: colors and fonts, per-system behavior,
   translations. The colors come from `tokens.py`, generated from the art
-  direction's `tokens.json` by `scripts/make_theme_tokens.py`.
+  direction's `tokens.json` by `scripts/make_theme_tokens.py`, which leaves
+  out the colors of the other Opale products.
 - `message_box.py`: message boxes, shown as sheets on macOS.
 - `macos_menu.py`: the native macOS menu bar.
 
