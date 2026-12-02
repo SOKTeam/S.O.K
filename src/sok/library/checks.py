@@ -18,7 +18,12 @@ which the user decides. It finds, without asking any online service:
 - the same book in several formats (EPUB and PDF), shown with no choice;
 - names that do not follow the name format of the settings;
 - episodes in the folder of another season, with the right folder;
-- empty folders, and folders that only hold a poster, a .nfo or subtitles.
+- empty folders, and folders that only hold a poster, a .nfo or subtitles;
+- volumes missing between those of a numbered series of books (Tome 1, 2
+  and 4: Tome 3).
+
+It also lists the series and albums of the library in the report, for
+check_online() to look up what they lack.
 
 Duplicates are kept apart when S.O.K cannot be sure they are one item: the
 parts of a movie (CD1, CD2), the regions and revisions of a game.
@@ -28,7 +33,7 @@ import os
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from sok.core.batch import group_game_files, normalize_title
 from sok.file_operations.book_operations import BookFileOperations
@@ -48,19 +53,21 @@ from sok.library.report import (
     BOOKS,
     DUPLICATE,
     EMPTY_FOLDER,
-    FINDING_KINDS,
     FORMATS,
     GAMES,
     MEDIA_TYPES,
+    MISSING_VOLUMES,
     MOVIES,
     MUSIC,
     NAME_FORMAT,
     NO_MEDIA_FOLDER,
     TV,
     WRONG_SEASON_FOLDER,
+    AlbumItem,
     FileInfo,
     Finding,
     LibraryReport,
+    SeriesItem,
 )
 
 # "CD1", "Part 2", "pt.3": one part of a movie, not a copy of it.
@@ -73,7 +80,21 @@ SEASON_FOLDER = re.compile(
     re.IGNORECASE,
 )
 # "Doctor Who (2005)": the year is not part of the series.
-SERIES_YEAR = re.compile(r"[\s._\-]*\(?(?:19|20)\d{2}\)?$")
+YEAR_END = re.compile(r"[\s._\-]*\(?((?:19|20)\d{2})\)?$")
+# "2001 - Discovery": the year before an album.
+YEAR_START = re.compile(r"^\(?(?:19|20)\d{2}\)?[\s._\-]+")
+# "{tmdb-95396}", "[imdbid-tt1234]": the ids media servers read in a name.
+ID_TAG = re.compile(r"\s*[\[{]\s*(tmdb|tvdb|imdb)(?:id)?[\s=\-]?(\w+)\s*[\]}]", re.I)
+# "S01E01E02", "S01E03-E04", "S01E01-03": the episodes of one file.
+EPISODES = re.compile(
+    r"(?<![a-z0-9])s(\d{1,3})((?:[\s._\-]*e\d{1,4})+)(?:-(\d{1,4}))?(?!\d)", re.I
+)
+# "Astérix T04", "One Piece Vol. 12", "Tome 3": a volume of a series of books.
+VOLUME = re.compile(
+    r"^(?P<series>.*?)[\s._\-,(\[]*(?:(?<=[\s._\-,(\[])|^)"
+    r"(?:tome|t|vol(?:ume)?|book|livre|band|n[°o]|#)\.?\s*0*(?P<n>\d{1,4})(?![\d])",
+    re.I,
+)
 
 
 def _info(file: LibraryFile) -> FileInfo:
@@ -154,13 +175,38 @@ def _check_movies(files: List[LibraryFile], fmt: str) -> List[Finding]:
     return _duplicates(MOVIES, groups, titles) + findings
 
 
+def _split_name(name: str) -> Tuple[str, Optional[int], Optional[str]]:
+    """The title, year and TMDB id of "Severance (2022) {tmdb-95396}"."""
+    tmdb_id = None
+    for match in ID_TAG.finditer(name):
+        if match.group(1).lower() == "tmdb" and match.group(2).isdigit():
+            tmdb_id = match.group(2)
+    title = ID_TAG.sub("", name).strip()
+    year = YEAR_END.search(title)
+    if year and year.start() > 0:
+        return title[: year.start()].strip(), int(year.group(1)), tmdb_id
+    return title, None, tmdb_id
+
+
 def _series_key(file: LibraryFile, title: str) -> Tuple[str, str]:
     """The series of an episode: the folder under the destination, or the
     title of its name when it lies right in the destination.
     """
     relative = file.relative
     name = relative.parts[0] if len(relative.parts) > 1 else title
-    return normalize_title(SERIES_YEAR.sub("", name)), name
+    return normalize_title(_split_name(name)[0]), name
+
+
+def _episode_numbers(stem: str, season, episode) -> Tuple[Optional[int], Set[int]]:
+    """The season and episodes of a file: two for "S01E01E02"."""
+    match = EPISODES.search(stem)
+    if not match:
+        return season, {episode} if episode is not None else set()
+    numbers = [int(n) for n in re.findall(r"\d+", match.group(2))]
+    if match.group(3) and int(match.group(3)) > numbers[-1]:
+        last = min(int(match.group(3)), numbers[-1] + 20)
+        numbers += range(numbers[-1] + 1, last + 1)
+    return int(match.group(1)), set(numbers)
 
 
 def _season_target(file: LibraryFile, season: int) -> Optional[Path]:
@@ -188,18 +234,35 @@ def _season_target(file: LibraryFile, season: int) -> Optional[Path]:
     return folder.parent / styled
 
 
-def _check_tv(files: List[LibraryFile], fmt: str) -> Tuple[List[Finding], int]:
+def _check_tv(
+    files: List[LibraryFile], fmt: str
+) -> Tuple[List[Finding], List[SeriesItem]]:
     ops = VideoFileOperations()
     groups: Dict[tuple, List[List[LibraryFile]]] = defaultdict(list)
     titles: Dict[tuple, str] = {}
-    series = set()
+    series: Dict[str, SeriesItem] = {}
     findings = []
     for file in files:
         info = ops.extract_info_from_filename(file.path.name)
         season, episode = info.get("season"), info.get("episode")
         series_key, series_name = _series_key(file, info.get("title") or "")
         if series_key:
-            series.add(series_key)
+            item = series.get(series_key)
+            if item is None:
+                title, year, tmdb_id = _split_name(series_name)
+                in_folder = len(file.relative.parts) > 1
+                item = series[series_key] = SeriesItem(
+                    name=series_name,
+                    title=title,
+                    year=year,
+                    tmdb_id=tmdb_id,
+                    folder=str(file.root / file.relative.parts[0])
+                    if in_folder
+                    else None,
+                )
+            number, episodes = _episode_numbers(file.path.stem, season, episode)
+            if number is not None and episodes:
+                item.episodes.setdefault(number, set()).update(episodes)
         if series_key and season is not None and episode is not None:
             key = (series_key, season, episode)
             groups[key].append([file])
@@ -225,7 +288,7 @@ def _check_tv(files: List[LibraryFile], fmt: str) -> Tuple[List[Finding], int]:
         finding = _name_finding(TV, file, fmt, [file.path.stem])
         if finding:
             findings.append(finding)
-    return _duplicates(TV, groups, titles) + findings, len(series)
+    return _duplicates(TV, groups, titles) + findings, list(series.values())
 
 
 def _music_parts(file: LibraryFile) -> List[str]:
@@ -234,16 +297,48 @@ def _music_parts(file: LibraryFile) -> List[str]:
     return folders + [file.path.stem]
 
 
-def _check_music(files: List[LibraryFile], fmt: str) -> List[Finding]:
+def _album_item(folder: Path, root: Path) -> Optional[AlbumItem]:
+    """The artist and album of an album folder: "Daft Punk - Discovery", or
+    "Discovery" in a "Daft Punk" folder. None when the folder tells no artist.
+    """
+    if folder == root or root not in folder.parents:
+        return None
+    name = ID_TAG.sub("", folder.name).strip()
+    if " - " in name:
+        artist, album = name.split(" - ", 1)
+    elif folder.parent != root:
+        artist, album = folder.parent.name, name
+    else:
+        return None
+    album = YEAR_START.sub("", album)
+    year = YEAR_END.search(album)
+    if year and year.start() > 0:
+        album = album[: year.start()]
+    artist, album = artist.strip(), album.strip()
+    if not normalize_title(artist) or not normalize_title(album):
+        return None
+    return AlbumItem(artist=artist, album=album, folder=str(folder))
+
+
+def _check_music(
+    files: List[LibraryFile], fmt: str
+) -> Tuple[List[Finding], List[AlbumItem]]:
     ops = MusicFileOperations()
     groups: Dict[tuple, List[List[LibraryFile]]] = defaultdict(list)
     titles: Dict[tuple, str] = {}
+    albums: Dict[Path, Optional[AlbumItem]] = {}
     findings = []
     for file in files:
         info = ops.extract_info_from_filename(file.path.name)
         title = info.get("title") or ""
         number = info.get("track_number")
         disc = DISC_FOLDER_PATTERN.match(file.path.parent.name)
+        album_folder = file.path.parent.parent if disc else file.path.parent
+        if album_folder not in albums:
+            albums[album_folder] = _album_item(album_folder, file.root)
+        album_item = albums[album_folder]
+        if album_item is not None:
+            album_item.titles.append(title or file.path.stem)
         if normalize_title(title):
             key = (
                 str(file.path.parent.parent if disc else file.path.parent),
@@ -260,7 +355,8 @@ def _check_music(files: List[LibraryFile], fmt: str) -> List[Finding]:
         finding = _name_finding(MUSIC, file, fmt, _music_parts(file))
         if finding:
             findings.append(finding)
-    return _duplicates(MUSIC, groups, titles) + findings
+    found = [album for album in albums.values() if album is not None]
+    return _duplicates(MUSIC, groups, titles) + findings, found
 
 
 def _check_books(files: List[LibraryFile], fmt: str) -> List[Finding]:
@@ -302,6 +398,40 @@ def _check_books(files: List[LibraryFile], fmt: str) -> List[Finding]:
         else:
             duplicates.extend(_duplicates(BOOKS, {key: [[b] for b in books]}, titles))
     return duplicates + findings
+
+
+def _check_volumes(files: List[LibraryFile]) -> List[Finding]:
+    """MISSING_VOLUMES findings: the numbers missing between the first and
+    the last volume of a series, in one folder. Nothing is asked online:
+    services know too little about which book belongs to which series.
+    """
+    series: Dict[Tuple[Path, str], Tuple[str, Set[int]]] = {}
+    for file in files:
+        match = VOLUME.match(file.path.stem)
+        if not match:
+            continue
+        # "Tome 01.cbz" in an "Astérix" folder: the folder names the series.
+        name = match.group("series").strip(" ._-,([") or file.path.parent.name
+        key = (file.path.parent, normalize_title(name))
+        if not key[1]:
+            continue
+        series.setdefault(key, (name, set()))[1].add(int(match.group("n")))
+    findings = []
+    for (folder, _), (name, owned) in series.items():
+        if len(owned) < 2 or max(owned) - min(owned) > 300:
+            continue
+        missing = sorted(set(range(min(owned), max(owned) + 1)) - owned)
+        if missing:
+            findings.append(
+                Finding(
+                    kind=MISSING_VOLUMES,
+                    media_type=BOOKS,
+                    title=name,
+                    folder=str(folder),
+                    details={"owned": sorted(owned), "missing": missing},
+                )
+            )
+    return findings
 
 
 def _check_games(files: List[LibraryFile], fmt: str) -> Tuple[List[Finding], int]:
@@ -447,18 +577,16 @@ def check_library(
     counts.comics = sum(f.path.suffix.lower() in COMIC_EXTENSIONS for f in files[BOOKS])
 
     report.findings.extend(_check_movies(files[MOVIES], format_of(MOVIES, settings)))
-    tv_findings, counts.series = _check_tv(files[TV], format_of(TV, settings))
+    tv_findings, report.series = _check_tv(files[TV], format_of(TV, settings))
+    counts.series = len(report.series)
     report.findings.extend(tv_findings)
-    report.findings.extend(_check_music(files[MUSIC], format_of(MUSIC, settings)))
+    music_findings, report.albums = _check_music(
+        files[MUSIC], format_of(MUSIC, settings)
+    )
+    report.findings.extend(music_findings)
     report.findings.extend(_check_books(files[BOOKS], format_of(BOOKS, settings)))
+    report.findings.extend(_check_volumes(files[BOOKS]))
     game_findings, counts.games = _check_games(files[GAMES], format_of(GAMES, settings))
     report.findings.extend(game_findings)
-
-    report.findings.sort(
-        key=lambda f: (
-            MEDIA_TYPES.index(f.media_type),
-            FINDING_KINDS.index(f.kind),
-            f.title.casefold(),
-        )
-    )
+    report.sort()
     return report

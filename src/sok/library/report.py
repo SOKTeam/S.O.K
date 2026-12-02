@@ -16,7 +16,7 @@ Server can keep a report and send it to the browser as it is.
 
 import hashlib
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 # The media types of the library, in the order of the screens. The names are
 # the folder roles of S.O.K Server.
@@ -40,6 +40,26 @@ EMPTY_FOLDER = "empty_folder"
 """A folder with nothing in it (or only .DS_Store, Thumbs.db, desktop.ini)."""
 NO_MEDIA_FOLDER = "no_media_folder"
 """A folder with a poster, a .nfo or subtitles, but no media file."""
+MISSING_EPISODES = "missing_episodes"
+"""Aired episodes of a series that the library lacks (TMDB)."""
+MISSING_TRACKS = "missing_tracks"
+"""Tracks of an album that the library lacks (Deezer, MusicBrainz)."""
+MISSING_VOLUMES = "missing_volumes"
+"""Volumes of a numbered series of books between those of the library."""
+UNIDENTIFIED = "unidentified"
+"""A series or album the online check is not sure of: the user picks it."""
+NOT_COMPARED = "not_compared"
+"""Seasons numbered in a way no service numbers them: not compared."""
+
+# Why a series or album is UNIDENTIFIED (details.reason).
+UNIDENTIFIED_SEVERAL = "several"
+"""Several series of that title (and year)."""
+UNIDENTIFIED_UNKNOWN = "unknown"
+"""The service knows no series or album of that title."""
+UNIDENTIFIED_EDITIONS = "editions"
+"""The editions of the album have different tracks."""
+UNIDENTIFIED_OTHER_TRACKS = "other_tracks"
+"""The folder holds a track the album lacks: maybe another edition."""
 
 FINDING_KINDS = (
     DUPLICATE,
@@ -48,7 +68,26 @@ FINDING_KINDS = (
     WRONG_SEASON_FOLDER,
     EMPTY_FOLDER,
     NO_MEDIA_FOLDER,
+    MISSING_EPISODES,
+    MISSING_TRACKS,
+    MISSING_VOLUMES,
+    UNIDENTIFIED,
+    NOT_COMPARED,
 )
+
+# What became of the online part of the check, for each media type it asks
+# about (TV and MUSIC).
+ONLINE_DONE = "done"
+"""Every series or album was looked up."""
+ONLINE_QUOTA = "quota"
+"""The service refused more requests: the rest waits for the next check."""
+ONLINE_OFFLINE = "offline"
+"""The service could not be reached."""
+ONLINE_NO_KEY = "no_key"
+"""The service has no key, or a wrong one: nothing was looked up."""
+ONLINE_ERROR = "error"
+"""The service answered something else than expected."""
+ONLINE_STOPPED = (ONLINE_QUOTA, ONLINE_OFFLINE, ONLINE_ERROR)
 
 
 @dataclass
@@ -74,8 +113,7 @@ class Finding:
     """One thing of the library to look at.
 
     Attributes:
-        kind: DUPLICATE, FORMATS, NAME_FORMAT, WRONG_SEASON_FOLDER,
-            EMPTY_FOLDER or NO_MEDIA_FOLDER.
+        kind: One of FINDING_KINDS.
         media_type: MOVIES, TV, MUSIC, BOOKS or GAMES.
         title: What it is about, for the screens: "Heat (1995)",
             "Severance S01E02", a folder name.
@@ -85,8 +123,8 @@ class Finding:
         target: Where the check proposes to put the file (the season folder
             of an episode), or None.
         details: What else the screens show, such as the format the name
-            should follow, or `same_data` when duplicates are hard links of
-            one file (removing one frees no space).
+            should follow, `same_data` when duplicates are hard links of
+            one file (removing one frees no space), or what is `missing`.
     """
 
     kind: str
@@ -101,6 +139,9 @@ class Finding:
     def id(self) -> str:
         """The same id for the same finding in the next check."""
         parts = [self.kind, self.folder or ""] + sorted(f.path for f in self.files)
+        if not self.files:
+            # A missing item: several series of one folder are told apart.
+            parts.append(self.title)
         return hashlib.sha1("\0".join(parts).encode("utf-8")).hexdigest()[:16]
 
     def to_dict(self) -> Dict[str, Any]:
@@ -169,28 +210,89 @@ class RootStatus:
 
 
 @dataclass
+class SeriesItem:
+    """A series of the library, as the online check looks it up.
+
+    Attributes:
+        name: Its folder name ("Severance (2022)"), or its title when its
+            episodes lie right in the destination folder.
+        title: The name without its year and ids, to search.
+        year: The year of the name, if any.
+        tmdb_id: The TMDB id written in the name ("{tmdb-95396}"), if any.
+        folder: Its folder, or None.
+        episodes: The episode numbers of each season the library holds.
+    """
+
+    name: str
+    title: str
+    year: Optional[int] = None
+    tmdb_id: Optional[str] = None
+    folder: Optional[str] = None
+    episodes: Dict[int, Set[int]] = field(default_factory=dict)
+
+
+@dataclass
+class AlbumItem:
+    """An album folder of the library, as the online check looks it up.
+
+    Attributes:
+        artist: The artist, from the folder names.
+        album: The album, without its year.
+        folder: The album folder.
+        titles: The titles of its tracks.
+    """
+
+    artist: str
+    album: str
+    folder: str
+    titles: List[str] = field(default_factory=list)
+
+
+@dataclass
 class LibraryReport:
-    """The result of check_library().
+    """The result of check_library() and check_online().
 
     Attributes:
         roots: Each destination folder checked.
         counts: What the library holds (available folders only).
         findings: What to look at, by media type then kind.
+        online: What became of the online part, by media type (ONLINE_DONE,
+            ONLINE_QUOTA…). Empty until check_online() runs.
+        series: The series to look up online (not sent to the screens).
+        albums: The albums to look up online (not sent to the screens).
     """
 
     roots: List[RootStatus] = field(default_factory=list)
     counts: Counts = field(default_factory=Counts)
     findings: List[Finding] = field(default_factory=list)
+    online: Dict[str, str] = field(default_factory=dict)
+    series: List[SeriesItem] = field(default_factory=list, repr=False)
+    albums: List[AlbumItem] = field(default_factory=list, repr=False)
 
     @property
     def complete(self) -> bool:
-        """True when every destination folder could be read."""
-        return all(root.available and not root.unreadable for root in self.roots)
+        """True when every destination folder could be read, and no service
+        stopped the online part before its end.
+        """
+        return all(
+            root.available and not root.unreadable for root in self.roots
+        ) and not any(state in ONLINE_STOPPED for state in self.online.values())
+
+    def sort(self) -> None:
+        """Order the findings by media type, kind, then title."""
+        self.findings.sort(
+            key=lambda f: (
+                MEDIA_TYPES.index(f.media_type),
+                FINDING_KINDS.index(f.kind),
+                f.title.casefold(),
+            )
+        )
 
     def to_dict(self) -> Dict[str, Any]:
         return {
             "roots": [root.to_dict() for root in self.roots],
             "counts": self.counts.to_dict(),
             "findings": [finding.to_dict() for finding in self.findings],
+            "online": dict(self.online),
             "complete": self.complete,
         }
