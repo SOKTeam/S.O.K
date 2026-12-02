@@ -2,7 +2,7 @@
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
@@ -40,8 +40,6 @@ def test_the_windows_install_folder_is_the_resolved_one(monkeypatch, tmp_path):
     (real / "SOK.exe").touch()
     alias = tmp_path / "SOED4C~1.K"
     alias.symlink_to(real)
-    monkeypatch.setattr(config_manager, "IS_COMPILED", True)
-    monkeypatch.setattr(config_manager.sys, "platform", "win32")
     monkeypatch.setattr(config_manager.sys, "executable", str(alias / "SOK.exe"))
 
-    assert config_manager.get_base_path() == real.resolve()
+    assert config_manager.install_dir() == real.resolve()

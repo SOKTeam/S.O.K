@@ -68,7 +68,7 @@ folder meant for the code generated from them. Neither is used by the app.
 | `macos/dmg_background.tiff`     | Disk image background, standard and Retina             |
 | `macos/icon_1024.png`           | 1024 px app icon                                       |
 | `linux/build_appimage.sh`       | Builds an AppImage in an AlmaLinux container           |
-| `linux/com.sokteam.sok.desktop` | Desktop entry of the AppImage                          |
+| `linux/dev.opalehq.sok.desktop` | Desktop entry of the AppImage                          |
 | `docker/entrypoint.sh`          | Entry point of the S.O.K Server image (`PUID`, `PGID`) |
 
 The `Dockerfile` and `.dockerignore` of the S.O.K Server image are at the root.

@@ -2,7 +2,7 @@
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
@@ -28,7 +28,7 @@ from sok.ui.i18n import tr
 if TYPE_CHECKING:
     from sok.ui.main_window import MainWindow
 
-DOCUMENTATION_URL = "https://sokteam.github.io/sok"
+DOCUMENTATION_URL = "https://opalehq.github.io/S.O.K/"
 
 # Pages reachable with Cmd+1 to Cmd+6, in the order of the navigation:
 # (translation key, default text, page index).

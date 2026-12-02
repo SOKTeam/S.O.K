@@ -88,7 +88,7 @@ want to keep first.
 Releases are made by [semantic-release](https://semantic-release.gitbook.io)
 when `develop` is merged into `main`: it computes the version from the commit
 messages, updates
-[`CHANGELOG.md`](https://github.com/SOKTeam/S.O.K/blob/main/CHANGELOG.md) and
+[`CHANGELOG.md`](https://github.com/opalehq/S.O.K/blob/main/CHANGELOG.md) and
 the version files, and creates the GitHub release as a **draft**. `release.yml`
 then calls `build-windows.yml`, `build-macos.yml` and `build-linux.yml`, which
 build the Windows installer, the macOS disk image and both AppImages on GitHub
@@ -104,10 +104,10 @@ and `publish` runs. The notes of the draft can be edited meanwhile.
 release when it is built:
 
 - Changes of the website for a version wait on the branch `release/vX.Y.Z` of
-  [SOKTeam/site](https://github.com/SOKTeam/site), made from its `master`.
+  [opalehq/sok-site](https://github.com/opalehq/sok-site), made from its `master`.
   `publish` fast-forwards `master` to it and deletes it; Vercel then deploys
   `master`. This needs the `SITE_TOKEN` secret: a fine-grained token with
-  _Contents: read and write_ on SOKTeam/site.
+  _Contents: read and write_ on opalehq/sok-site.
 - Without that branch, `publish` calls the Vercel deploy hook of the website
   (`SITE_DEPLOY_HOOK` secret), which rebuilds `master` as it is, with the new
   downloads.
@@ -122,6 +122,14 @@ release when it is built:
   or the interface changes what the demo reads.
 
 Without the secrets, this step does nothing.
+
+`publish` also rebuilds the Opale website ([opalehq.dev](https://opalehq.dev)),
+whose journal lists the releases of the family as GitHub gives them when it is
+built. It calls the Vercel deploy hook of that website, kept in the
+`OPALE_SITE_DEPLOY_HOOK` secret; without it, or if the call fails, the release
+goes on and the journal shows the version at its next build. Write the summary
+of the notes while the release is still a draft: the journal shows its first
+line.
 
 The desktop workflows write `.env` from the `SOK_ENV` repository secret, which
 holds the contents of that file: without it the builds stop. The image never

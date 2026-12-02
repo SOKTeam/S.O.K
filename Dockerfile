@@ -62,7 +62,7 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
 
 LABEL org.opencontainers.image.title="S.O.K Server" \
       org.opencontainers.image.description="Organizes movies, TV shows, music, books and games from a web interface" \
-      org.opencontainers.image.source="https://github.com/SOKTeam/S.O.K" \
+      org.opencontainers.image.source="https://github.com/opalehq/S.O.K" \
       org.opencontainers.image.licenses="MIT"
 
 ENTRYPOINT ["sok-entrypoint"]

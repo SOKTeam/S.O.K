@@ -2,7 +2,7 @@
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
@@ -26,7 +26,10 @@ from sok.core.updater import running_appimage
 
 logger = logging.getLogger(__name__)
 
-APP_ID = "com.sokteam.sok"
+APP_ID = "dev.opalehq.sok"
+# The id before the organisation was renamed (SOKTeam, then Opale): its entry
+# is removed so the menu does not show S.O.K twice.
+OLD_APP_ID = "com.sokteam.sok"
 
 
 def _string_value(text: str) -> str:
@@ -51,7 +54,7 @@ def desktop_entry(template: str, appimage: Path) -> str:
     """Point the packaged desktop entry at the AppImage file.
 
     Args:
-        template: packaging/linux/com.sokteam.sok.desktop, as bundled.
+        template: packaging/linux/dev.opalehq.sok.desktop, as bundled.
         appimage: Path of the AppImage the app runs from.
 
     Returns:
@@ -102,5 +105,10 @@ def install_desktop_entry(appdir: Optional[Path] = None) -> None:
             data / "icons" / "hicolor" / "512x512" / "apps" / f"{APP_ID}.png",
             (appdir / f"{APP_ID}.png").read_bytes(),
         )
+        for old in (
+            data / "applications" / f"{OLD_APP_ID}.desktop",
+            data / "icons" / "hicolor" / "512x512" / "apps" / f"{OLD_APP_ID}.png",
+        ):
+            old.unlink(missing_ok=True)
     except OSError as exc:
         logger.warning("Could not add S.O.K to the applications menu", exc_info=exc)

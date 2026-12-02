@@ -11,7 +11,7 @@ keep changes focused.
 - Set up the project as described in
   [Set up a development environment](/getting-started/setup/).
 - For a bug, check the
-  [existing issues](https://github.com/SOKTeam/S.O.K/issues) first. For a larger
+  [existing issues](https://github.com/opalehq/S.O.K/issues) first. For a larger
   change, open an issue to discuss it before writing the code.
 
 ## Branches
@@ -84,7 +84,7 @@ uv run pytest tests/
 
 ## Reporting a bug
 
-Open an [issue](https://github.com/SOKTeam/S.O.K/issues) with what you did, what
+Open an [issue](https://github.com/opalehq/S.O.K/issues) with what you did, what
 you expected and what happened, your system and the S.O.K version (_Settings →
 About_). Attach the log: `sok.log`, whose location is given in
 [Set up a development environment](/getting-started/setup/#run-the-app).

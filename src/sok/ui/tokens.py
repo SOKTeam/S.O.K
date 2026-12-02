@@ -2,14 +2,14 @@
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
 #
 # ===----------------------------------------------------------------------=== #
 """
-Tokens of the SOKTeam art direction.
+Tokens of the Opale art direction.
 
 DARK and LIGHT hold the colors of each theme, with the colors of the 1px
 light and shadow of the buttons and posters ("shadow-key-light",

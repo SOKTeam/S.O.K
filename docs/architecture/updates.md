@@ -6,7 +6,7 @@ description:
 ---
 
 S.O.K updates itself from the
-[GitHub releases](https://github.com/SOKTeam/S.O.K/releases) of the project. The
+[GitHub releases](https://github.com/opalehq/S.O.K/releases) of the project. The
 code is in `sok/core/updater.py` (`UpdateManager`), with the interface in
 `sok/ui/components/integrations/updates.py` and
 `sok/ui/dialogs/update_dialog.py`.
@@ -17,7 +17,7 @@ Two seconds after the window opens, if the "Check for updates" setting
 (`check_updates`) is on, `check_and_show_updates()` starts an
 `UpdateCheckWorker`. It calls `UpdateManager.check_for_updates()`:
 
-1. A request to `https://api.github.com/repos/SOKTeam/S.O.K/releases/latest`,
+1. A request to `https://api.github.com/repos/opalehq/S.O.K/releases/latest`,
    with a 5 second timeout. Drafts and pre-releases are not "latest", so they
    are never offered.
 2. The tag of the release, without its `v`, is compared with `sok.__version__`

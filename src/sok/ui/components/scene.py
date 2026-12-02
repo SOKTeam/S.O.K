@@ -2,7 +2,7 @@
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
@@ -11,7 +11,7 @@
 """
 The scene: the selected item shown large, lit by its own color.
 
-The signature of the SOKTeam art direction. The poster, cover or book stands
+The signature of the Opale art direction. The poster, cover or book stands
 on a dark stage, with a glow of its dominant color, a shadow on the floor and
 the same color as a faint ambient light from the top. Below it: the title, a
 muted line, a sheet of details joined by dotted leaders, the final path

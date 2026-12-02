@@ -14,7 +14,7 @@ description: Clone the repository, install the dependencies and run S.O.K from s
 ## Install
 
 ```sh
-git clone https://github.com/SOKTeam/S.O.K.git
+git clone https://github.com/opalehq/S.O.K.git
 cd S.O.K
 uv sync --extra dev
 ```
@@ -67,10 +67,14 @@ log. Every setting and variable is listed in
 [Settings and environment](/reference/settings/).
 
 :::note
-The installed app stores them elsewhere: next to the executable on Windows, in
+The installed app stores them elsewhere: in `%APPDATA%\S.O.K` and
+`%LOCALAPPDATA%\S.O.K\logs` on Windows, in
 `~/Library/Application Support/S.O.K` and `~/Library/Logs/S.O.K` on macOS, and
 in the XDG folders (`~/.local/share/S.O.K`, `~/.local/state/S.O.K/logs`) on
-Linux. `SOK_CONFIG_DIR` puts the settings, the history and the log in one folder
+Linux. Up to 1.6, the Windows app kept them next to the executable, where it
+could not write without administrator rights: the first launch of a newer
+version copies that `data` folder to its new place and leaves the old one as it
+is (`move_old_windows_data()` in `sok.config.config_manager`). `SOK_CONFIG_DIR` puts the settings, the history and the log in one folder
 instead, such as a test folder.
 :::
 

@@ -4,7 +4,7 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 
 /** The website that hosts the demo; its preview image is /og-demo.png there. */
-const SITE = "https://sokfromsokteam.vercel.app";
+const SITE = "https://sok.opalehq.dev";
 
 /** The preview of a link to the demo (Open Graph, Twitter), in its page only. */
 function demoPreview(): Plugin {

@@ -2,7 +2,7 @@
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
@@ -82,11 +82,11 @@ class TestMakeAppdir:
         appdir = make_appdir(tmp_path)
 
         assert (appdir / "AppRun").read_text(encoding="utf-8") == "binary"
-        assert (appdir / "com.sokteam.sok.desktop").is_file()
-        assert (appdir / "com.sokteam.sok.png").is_file()
-        assert (appdir / ".DirIcon").resolve() == (appdir / "com.sokteam.sok.png")
+        assert (appdir / "dev.opalehq.sok.desktop").is_file()
+        assert (appdir / "dev.opalehq.sok.png").is_file()
+        assert (appdir / ".DirIcon").resolve() == (appdir / "dev.opalehq.sok.png")
         share = appdir / "usr" / "share"
-        assert (share / "applications" / "com.sokteam.sok.desktop").is_file()
-        icon = share / "icons" / "hicolor" / "512x512" / "apps" / "com.sokteam.sok.png"
+        assert (share / "applications" / "dev.opalehq.sok.desktop").is_file()
+        icon = share / "icons" / "hicolor" / "512x512" / "apps" / "dev.opalehq.sok.png"
         assert icon.is_file()
         assert not program.exists()

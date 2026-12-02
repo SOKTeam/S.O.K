@@ -2,7 +2,7 @@
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
@@ -11,7 +11,7 @@
 """
 Generate the color tokens of the desktop app (src/sok/ui/tokens.py).
 
-The colors of the SOKTeam art direction live in its tokens.json, kept outside
+The colors of the Opale art direction live in its tokens.json, kept outside
 the repository. This script reads it and writes the DARK and LIGHT color
 dictionaries that src/sok/ui/theme.py builds its palettes from. Run it again
 after every change to tokens.json, never edit tokens.py by hand.
@@ -44,14 +44,14 @@ HEADER = '''\
 #
 # This source file is part of the S.O.K open source project
 #
-# Copyright (c) 2026 S.O.K Team
+# Copyright (c) 2026 Opale
 # Licensed under the MIT License
 #
 # See LICENSE for license information
 #
 # ===----------------------------------------------------------------------=== #
 """
-Tokens of the SOKTeam art direction.
+Tokens of the Opale art direction.
 
 DARK and LIGHT hold the colors of each theme, with the colors of the 1px
 light and shadow of the buttons and posters ("shadow-key-light",

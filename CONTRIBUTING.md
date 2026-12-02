@@ -21,4 +21,4 @@ The essentials:
 - **Texts:** every text shown to the user goes through `tr()` and is added to
   the eight files of `src/sok/resources/i18n/`.
 
-Bugs and ideas go to the [issues](https://github.com/SOKTeam/S.O.K/issues).
+Bugs and ideas go to the [issues](https://github.com/opalehq/S.O.K/issues).

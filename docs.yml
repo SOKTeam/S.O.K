@@ -21,20 +21,20 @@ theme:
     text: "#F3F2EF"
     mutedText: "#A9A7A1"
     border: "#191919"
-site: https://sokteam.github.io
-# The fonts of the app and the site (SOKTeam art direction), and what the
+site: https://opalehq.github.io
+# The fonts of the app and the site (Opale art direction), and what the
 # colors cannot say: docs/assets/sok.css.
 fonts:
   body: docs/assets/fonts/Geist-Variable.woff2
   mono: docs/assets/fonts/GeistMono-Variable.woff2
 css: docs/assets/sok.css
 nav:
-  - { label: Website, link: https://sokfromsokteam.vercel.app }
-  - { label: User guide, link: https://sokfromsokteam.vercel.app/guide }
-  - { label: Download, link: https://sokfromsokteam.vercel.app/download }
+  - { label: Website, link: https://sok.opalehq.dev }
+  - { label: User guide, link: https://sok.opalehq.dev/guide }
+  - { label: Download, link: https://sok.opalehq.dev/download }
 social:
-  github: https://github.com/SOKTeam/S.O.K
-editLink: https://github.com/SOKTeam/S.O.K/edit/develop/
+  github: https://github.com/opalehq/S.O.K
+editLink: https://github.com/opalehq/S.O.K/edit/develop/
 sidebar:
   - { slug: index, label: Overview }
   - label: Getting started

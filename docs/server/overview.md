@@ -5,7 +5,7 @@ description: Running S.O.K Server from source, its JSON API, its database and it
 
 S.O.K Server is the web version of S.O.K, for a NAS or a home server: a FastAPI
 application in `sok/server/`, on the same core as the desktop app and without
-Qt. The [user guide](https://sokfromsokteam.vercel.app/guide/server) explains
+Qt. The [user guide](https://sok.opalehq.dev/guide/server) explains
 how to use it; this part describes how it is built.
 
 ## Running it from source
@@ -42,7 +42,7 @@ uvicorn and argon2-cffi. The desktop build leaves `sok.server` out
 
 ## Docker image
 
-`ghcr.io/sokteam/sok-server`, built from the `Dockerfile` at the root:
+`ghcr.io/opalehq/sok-server`, built from the `Dockerfile` at the root:
 
 ```sh
 docker build -t sok-server .
@@ -223,7 +223,7 @@ interface at each change and sends the `/api` requests to the server.
 | `src/lib/site.ts`            | `SITE_URL`, the website of the help links                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `src/app.css`                | Tailwind, the colors of the art direction (`bg-surface`, `text-muted`…), Geist and Geist Mono (`public/fonts`), and the shared classes (`key`, `key-primary`, `key-sm`, `legend`, `field`, `label`, `link`, `tag`)                                                                                                                                                                                                                                                                                                                                                             |
 
-- **Colors.** `app.css` declares the colors of the SOKTeam art direction
+- **Colors.** `app.css` declares the colors of the Opale art direction
   (`.impeccable/refs/direction-artistique/tokens.json`, the same as
   `src/sok/ui/tokens.py`) in `@theme`, the dark theme being the default;
   `:root[data-theme="light"]` only changes the variables. Use these colors
@@ -414,7 +414,7 @@ interface at each change and sends the `/api` requests to the server.
   `src/demo/server.ts`, a server in TypeScript that keeps its state in the
   page (loading it again starts again) and changes no file. It answers from
   `src/demo/data.json`, the answers of a real `sok-server` recorded by
-  `scripts/record_demo.py` (see [Scripts](https://github.com/SOKTeam/S.O.K/tree/main/scripts)):
+  `scripts/record_demo.py` (see [Scripts](https://github.com/opalehq/S.O.K/tree/main/scripts)):
   the rows, the new names of each candidate, two searches, the file to
   check, the history, the settings, and a file that arrives 40 seconds after
   the opening for the automatic sorting to rename. The other searches find
