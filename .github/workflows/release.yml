@@ -135,7 +135,7 @@ jobs:
   demo:
     # The demo of S.O.K Server on the website (/demo): built from this version
     # (npm run build:demo) and put in public/demo on the branch release/vX.Y.Z
-    # of opalehq/site, made from its master when there is none; publish then
+    # of opalehq/sok-site, made from its master when there is none; publish then
     # merges it. Its data (web/src/demo/data.json) are recorded by hand with
     # scripts/record_demo.py. A demo that fails never holds the release back.
     name: Demo for the website
@@ -169,7 +169,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.SITE_TOKEN }}
           BRANCH: release/v${{ needs.release.outputs.version }}
-          SITE: opalehq/site
+          SITE: opalehq/sok-site
           VERSION: ${{ needs.release.outputs.version }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
@@ -217,14 +217,14 @@ jobs:
       - name: Update the website
         # The website shows the downloads of the latest release when it is
         # built. Its changes for this version wait on the branch
-        # release/vX.Y.Z of opalehq/site: it is fast-forwarded into master,
+        # release/vX.Y.Z of opalehq/sok-site: it is fast-forwarded into master,
         # which Vercel deploys. Without that branch, or if master moved since
         # it was made, the Vercel deploy hook rebuilds master as it is.
         env:
           GH_TOKEN: ${{ secrets.SITE_TOKEN }}
           SITE_DEPLOY_HOOK: ${{ secrets.SITE_DEPLOY_HOOK }}
           BRANCH: release/v${{ needs.release.outputs.version }}
-          SITE: opalehq/site
+          SITE: opalehq/sok-site
         run: |
           if [ -n "$GH_TOKEN" ] &&
             sha=$(gh api "repos/$SITE/git/ref/heads/$BRANCH" --jq .object.sha 2>/dev/null); then
