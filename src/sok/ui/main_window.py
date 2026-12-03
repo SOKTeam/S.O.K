@@ -38,7 +38,14 @@ from PySide6.QtCore import (
     QPointF,
     QRectF,
 )
-from PySide6.QtGui import QIcon, QPainter, QPainterPath, QPalette
+from PySide6.QtGui import (
+    QIcon,
+    QKeySequence,
+    QPainter,
+    QPainterPath,
+    QPalette,
+    QShortcut,
+)
 
 from sok.ui.theme import Theme, APP_ICON, palette, tone_stylesheet
 from sok.ui.platform import (
@@ -436,6 +443,10 @@ class MainWindow(QMainWindow):
         # "Your library" on the home page, and its click.
         self._home.set_library_store(library_page.store)
         self._home.library_requested.connect(lambda: self._go(LIBRARY_PAGE))
+        # "Sort all": from any screen, the home page asks first.
+        self._home.history_requested.connect(lambda: self._go(HISTORY_PAGE))
+        sort_all = QShortcut(QKeySequence("Ctrl+Shift+R"), self)
+        sort_all.activated.connect(self._sort_all)
         # The first destination folder chosen: S.O.K checks the library once.
         settings_page.paths_section.changed.connect(self._first_library_check)
 
@@ -681,6 +692,11 @@ class MainWindow(QMainWindow):
         """
         for i in range(self._pages.count()):
             yield self._pages.widget(i)
+
+    def _sort_all(self) -> None:
+        """Open the home page on the confirm step of "Sort all"."""
+        self._go(HOME_PAGE)
+        self._home.ask_sort_all()
 
     def _first_library_check(self) -> None:
         """Check the library once, when the destination folders are first

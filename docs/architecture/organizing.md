@@ -213,6 +213,27 @@ the last rename, with Undo, and every disk of the computer (`DiskWorker`): the
 disks of the default folders first, then the others from `system_volumes()`
 (volumes under 1 GB left out); its right column scrolls when they do not fit.
 
+### Sort all
+
+When files are ready on some media page, "Sort all" is the main key of the home
+page (⇧⌘R, Ctrl+Shift+R, from any page: `MainWindow._sort_all` opens the home
+page and calls `HomePage.ask_sort_all`). Nothing moves at once: the home page
+shows a confirm step, one row per media page with Ready items
+(`BatchPage.ready_plan()`: count, files, size, destination folder), the file
+mode, the operations the History will get, and what stays (the items to
+check). The disks show what the files will add to each (`room_needed()`: a
+copy, or a move to another disk, takes the size of the file; a move within one
+disk and a hard link take none) and the room left, or what is missing.
+"Sort" (⌘↩, Ctrl+Enter) starts each page in turn with
+`BatchPage.sort_ready()`, the rename its own key runs: only the Ready items,
+one operation of the History per page, so each can be undone on its own. The
+home page follows `rename_progress` and `rename_finished`; Stop
+(`stop_sort()`) ends after the file in progress and skips the pages left. A
+page whose destination folder is not set or not there stays. A bar follows
+all the pages together. At the end, "See History" and, when files still wait
+for an answer, "See what waits" (the first page with some). Esc, or leaving
+the home page, closes the confirm step and the result.
+
 ## Names and safety settings
 
 The new names go through `format_name` (`sok.core.utils`), which removes the

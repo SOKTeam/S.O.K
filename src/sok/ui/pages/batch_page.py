@@ -322,6 +322,26 @@ class SearchSpec:
 
 
 @dataclass
+class ReadyPlan:
+    """What "Sort all" of the home page sorts on a media page.
+
+    Attributes:
+        count: Ready items, counted as the page counts them.
+        files: Their files.
+        size: Bytes of their files.
+        destination: The destination folder, or None when it is not set or
+            not there.
+        sizes: (file, bytes) of each file.
+    """
+
+    count: int = 0
+    files: int = 0
+    size: int = 0
+    destination: Optional[Path] = None
+    sizes: List[Tuple[Path, int]] = field(default_factory=list)
+
+
+@dataclass
 class PageSummary:
     """What the home page shows of a media page.
 
@@ -387,6 +407,10 @@ class BatchPage(QWidget):
     history_requested = Signal()
     # The light of the page moved: the window paints it again.
     light_changed = Signal()
+    # A rename runs: files done, of total (for "Sort all" of the home page).
+    rename_progress = Signal(int, int)
+    # A rename ended: its report, or {"error": text}.
+    rename_finished = Signal(dict)
 
     kind = "movies"
     scene_shape = Shape.POSTER
@@ -489,6 +513,41 @@ class BatchPage(QWidget):
                 data = self._row_data(entry)
                 result.covers.append((data.thumbnail, data.title))
         return result
+
+    def ready_plan(self) -> ReadyPlan:
+        """The Ready items "Sort all" would rename now (none while a rename
+        runs)."""
+        plan = ReadyPlan()
+        if self._phase == "running":
+            return plan
+        for entry in self._list.entries():
+            if entry.status != STATUS_OK or not entry.candidate:
+                continue
+            plan.count += self.count_of(entry)
+            for file in entry.files:
+                plan.files += 1
+                if file not in self._sizes:
+                    try:
+                        self._sizes[file] = file.stat().st_size
+                    except OSError:
+                        self._sizes[file] = 0
+                plan.size += self._sizes[file]
+                plan.sizes.append((file, self._sizes[file]))
+        dest = self._dest_drop.get_path()
+        plan.destination = dest if dest is not None and Path(dest).exists() else None
+        return plan
+
+    def sort_ready(self) -> bool:
+        """Rename the Ready items, as the action of the page does; False
+        when nothing started."""
+        if self._phase == "running":
+            return False
+        self._start_rename()
+        return self._phase == "running"
+
+    def stop_sort(self) -> None:
+        """Stop the rename after the file in progress."""
+        self._stop_rename()
 
     def search_spec(self, files: Optional[List[Path]] = None) -> SearchSpec:
         """How the item of these files is searched: the class attributes,
@@ -1768,6 +1827,7 @@ class BatchPage(QWidget):
                 tr("batch_eta", "{time} left").format(time=duration_text(left))
             )
         self._run_lbl.setText(" · ".join(parts))
+        self.rename_progress.emit(run.done_files, run.total)
         set_count = getattr(self.window(), "set_nav_count", None)
         if set_count is not None:
             set_count(self, max(0, run.total - run.done_files))
@@ -1810,6 +1870,7 @@ class BatchPage(QWidget):
         self._list.put_first(first)
         self._list.refresh_rows()
         self._show_end(report, sorted_keys)
+        self.rename_finished.emit(report)
 
     def _shown_target(self, target: str, dest: Optional[Path]) -> str:
         """The new path, from the destination folder ("Films/Dune (2021)/…")."""
@@ -1979,6 +2040,7 @@ class BatchPage(QWidget):
         self._set_phase("idle")
         self._update_summary()
         self._refresh_action_state()
+        self.rename_finished.emit({"error": error})
         message_box.critical(
             self,
             tr("error", "Error"),
