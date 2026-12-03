@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Set, Tuple
 
 from sok.file_operations.book_operations import BookFileOperations
+from sok.file_operations.book_series import COMIC_EXTENSIONS
 from sok.file_operations.detection import (
     EPISODE_PATTERN,
     SAMPLE_PATTERN,
@@ -85,7 +86,6 @@ EXTRA_SUFFIX = re.compile(
     r"-(?:trailer|featurette|behindthescenes|deleted|interview|scene|short|other)$",
     re.IGNORECASE,
 )
-COMIC_EXTENSIONS = {".cbz", ".cbr", ".cb7"}
 
 
 def media_extensions() -> Dict[str, Set[str]]:

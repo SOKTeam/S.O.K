@@ -73,6 +73,33 @@ are optional, `{year}` takes four digits, the numbers take digits, and
 `{ignore}` skips any part of the name. The info of a name read by a pattern has
 a `pattern` key. The tags of a track still come before its name.
 
+**The series of a book or a comic** (`sok.file_operations.book_series`).
+`BookFileOperations.series_info(path)` gives `series`, `series_number` and
+`series_source`, read in this order, the first that knows winning:
+
+1. The file name (`"name"`): `Author - [Dune 02] - Title.epub` for a book;
+   for a comic (`is_comic`: `.cbz`, `.cbr`, `.cb7`), `parse_comic_name` reads
+   the first volume key (`T101`, `Tome 2`, `Vol. 05`, `v01`, `#12`, `n° 3`),
+   the series before it and the title after it. Names whose words are joined
+   by dots, dashes or underscores are split first (`asterix-t38-…`). A bare
+   number after the series (`Akira 01.cbz`) is a guess (`guessed`): the
+   sheet of the file wins over it, so `scan_0034.cbz` is not series "scan".
+2. The sheet inside the file: for an EPUB (`"epub"`), the EPUB 3 collection
+   (`belongs-to-collection` of type series and its `group-position`), else
+   the calibre fields (`calibre:series`, `calibre:series_index`); the package
+   document is the one `META-INF/container.xml` names. For a CBZ
+   (`"comicinfo"`), `read_comicinfo` reads `ComicInfo.xml`: `Number` is the
+   volume (`Volume` only when `Number` is missing: in comics it is often the
+   year of the run), `Writer` then `Penciller` the authors, plus `Title`,
+   `Publisher`, `Year`, `LanguageISO`, `Summary` and `Manga`. A sheet over
+   1 MB, a broken archive or bad XML gives nothing.
+3. Nothing: no series is guessed (`series_source` is `None`).
+
+When the name gives the series without a number and the sheet agrees on the
+series, the number comes from the sheet. A name and a sheet that disagree keep
+the name. CBR and CB7 archives are read from their name only: opening them
+needs tools S.O.K does not ship.
+
 ### 3. Searching
 
 `BatchSearchWorker` runs `BatchMatcher.match_all` in a background thread. The

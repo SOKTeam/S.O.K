@@ -25,6 +25,7 @@ from sok.library.report import (
     DUPLICATE,
     EMPTY_FOLDER,
     FORMATS,
+    MISSING_VOLUMES,
     GAMES,
     MOVIES,
     MUSIC,
@@ -159,6 +160,24 @@ def test_books(tmp_path):
     # Comics have no name format yet.
     assert findings(report, NAME_FORMAT) == []
     assert (report.counts.books, report.counts.comics) == (5, 1)
+
+
+def test_missing_volumes_whatever_the_spelling(tmp_path):
+    write(tmp_path, "One Piece/One Piece - T01 - Romance Dawn.cbz")
+    write(tmp_path, "One Piece/One Piece - Tome 02.cbz")
+    write(tmp_path, "One Piece/one-piece-v05.cbz")
+    write(tmp_path, "One Piece/One Piece - T1,5 - Hors-série.cbz")
+    write(tmp_path, "Harry Potter/Harry Potter Book 1.epub")
+    write(tmp_path, "Harry Potter/Harry Potter Book 3.epub")
+    write(tmp_path, "Astérix/Tome 01.cbz")
+    write(tmp_path, "Astérix/Tome 03.cbz")
+
+    report = check_library({BOOKS: [tmp_path]}, {})
+
+    found = {f.title: f.details["missing"] for f in findings(report, MISSING_VOLUMES)}
+    # A special issue (1,5) is not a volume; a name with only the volume
+    # takes the series from its folder.
+    assert found == {"One Piece": [3, 4], "Harry Potter": [2], "Astérix": [2]}
 
 
 def test_games(tmp_path):

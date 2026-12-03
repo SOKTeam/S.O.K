@@ -49,6 +49,7 @@ from typing import (
 
 from sok.core.batch import group_game_files, normalize_title
 from sok.file_operations.book_operations import BookFileOperations
+from sok.file_operations.book_series import find_volume
 from sok.file_operations.detection import DISC_FOLDER_PATTERN
 from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
@@ -107,12 +108,6 @@ ID_TAG = re.compile(r"\s*[\[{]\s*(tmdb|tvdb|imdb)(?:id)?[\s=\-]?(\w+)\s*[\]}]", 
 # "S01E01E02", "S01E03-E04", "S01E01-03": the episodes of one file.
 EPISODES = re.compile(
     r"(?<![a-z0-9])s(\d{1,3})((?:[\s._\-]*e\d{1,4})+)(?:-(\d{1,4}))?(?!\d)", re.I
-)
-# "Astérix T04", "One Piece Vol. 12", "Tome 3": a volume of a series of books.
-VOLUME = re.compile(
-    r"^(?P<series>.*?)[\s._\-,(\[]*(?:(?<=[\s._\-,(\[])|^)"
-    r"(?:tome|t|vol(?:ume)?|book|livre|band|n[°o]|#)\.?\s*0*(?P<n>\d{1,4})(?![\d])",
-    re.I,
 )
 
 
@@ -475,7 +470,8 @@ def _check_books(files: List[LibraryFile], fmt: str) -> List[Finding]:
     for file in files:
         info = ops.extract_info_from_filename(file.path.name)
         title = ops.clean_title(info.get("title") or file.path.stem)
-        author = info.get("author") or ""
+        # A comic rarely names its author: its series tells it apart.
+        author = info.get("author") or info.get("series") or ""
         number = info.get("series_number")
         key = (normalize_title(author), normalize_title(title), number)
         if key[1]:
@@ -529,15 +525,16 @@ def _check_volumes(files: List[LibraryFile]) -> List[Finding]:
     """
     series: Dict[Tuple[Path, str], Tuple[str, Set[int]]] = {}
     for file in files:
-        match = VOLUME.match(file.path.stem)
-        if not match:
+        volume = find_volume(file.path.stem)
+        # "Tome 1,5" is a special issue: not counted.
+        if not volume or not isinstance(volume[1], int):
             continue
         # "Tome 01.cbz" in an "Astérix" folder: the folder names the series.
-        name = match.group("series").strip(" ._-,([") or file.path.parent.name
+        name = volume[0] or file.path.parent.name
         key = (file.path.parent, normalize_title(name))
         if not key[1]:
             continue
-        series.setdefault(key, (name, set()))[1].add(int(match.group("n")))
+        series.setdefault(key, (name, set()))[1].add(volume[1])
     findings = []
     for (folder, _), (name, owned) in series.items():
         if len(owned) < 2 or max(owned) - min(owned) > 300:

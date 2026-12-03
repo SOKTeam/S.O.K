@@ -13,7 +13,8 @@ File operations for electronic books.
 
 This module handles:
 - Detection and extraction of information from ebook file names
-- Reading metadata (EPUB, MOBI, PDF)
+- Reading metadata (EPUB, PDF, ComicInfo.xml of a CBZ)
+- The series of a book or a comic (see book_series)
 - Automatic renaming
 - Organization by author/series
 """
@@ -31,6 +32,15 @@ from sok.file_operations.base_operations import (
     FileValidationMixin,
     make_folders,
     move_file,
+)
+from sok.file_operations.book_series import (
+    FROM_COMICINFO,
+    FROM_EPUB,
+    epub_series,
+    is_comic,
+    merge_series,
+    parse_comic_name,
+    read_comicinfo,
 )
 from sok.file_operations.organize import FileListOrganizerMixin
 import zipfile
@@ -67,6 +77,7 @@ class BookFileOperations(
             ".fb2",
             ".cbz",
             ".cbr",
+            ".cb7",
             ".lit",
             ".pdb",
             ".txt",
@@ -131,6 +142,14 @@ class BookFileOperations(
         }
 
         name_without_ext = os.path.splitext(filename)[0]
+
+        if is_comic(filename):
+            # "One Piece - T101 - Title.cbz": a series and a volume, rarely
+            # an author.
+            info.update(parse_comic_name(name_without_ext))
+            if not info["title"]:
+                info["title"] = name_without_ext.strip()
+            return info
 
         pattern_series = r"^(?P<author>[^-\[]+)\s*-\s*\[(?P<series>[^\]]+?)\s+(?P<number>\d+)\]\s*-\s*(?P<title>.+)$"
         match = re.match(pattern_series, name_without_ext)
@@ -206,6 +225,8 @@ class BookFileOperations(
         try:
             if extension == ".epub":
                 metadata.update(self._read_epub_metadata(file_path))
+            elif extension == ".cbz":
+                metadata.update(read_comicinfo(file_path))
             elif extension == ".pdf":
                 metadata.update(self._read_pdf_metadata(file_path))
             elif extension in [".mobi", ".azw", ".azw3"]:
@@ -221,9 +242,11 @@ class BookFileOperations(
 
         try:
             with zipfile.ZipFile(file_path, "r") as epub:
-                # Find the content.opf file
-                for name in epub.namelist():
-                    if name.endswith(".opf") or "content.opf" in name:
+                # The package document named by the container, else the
+                # first .opf of the archive.
+                names = [self._epub_package(epub)] + epub.namelist()
+                for name in names:
+                    if name and (name.endswith(".opf") or "content.opf" in name):
                         opf_content = epub.read(name)
 
                         # Parse the XML
@@ -280,6 +303,7 @@ class BookFileOperations(
                         if desc_elem is not None:
                             metadata["description"] = desc_elem.text
 
+                        metadata.update(epub_series(root))
                         break
 
         except ImportError:
@@ -288,6 +312,42 @@ class BookFileOperations(
             logger.exception("Erreur lecture EPUB %s", file_path, exc_info=e)
 
         return metadata
+
+    @staticmethod
+    def _epub_package(epub: zipfile.ZipFile) -> str:
+        """The path of the package document that META-INF/container.xml names."""
+        try:
+            root = ET.fromstring(epub.read("META-INF/container.xml"))
+        except (KeyError, ET.ParseError):
+            return ""
+        for element in root.iter():
+            if element.tag.rsplit("}", 1)[-1] == "rootfile":
+                return element.get("full-path") or ""
+        return ""
+
+    def series_info(self, file_path: str) -> Dict[str, Any]:
+        """The series of a book or a comic and its number in the series.
+
+        The file name first, then the sheet inside the file: the EPUB 3
+        collection or the calibre fields of an EPUB, ComicInfo.xml of a
+        CBZ. Nothing is guessed: no series found gives None.
+
+        Args:
+            file_path: The book or comic file.
+
+        Returns:
+            series, series_number, and series_source: "name", "epub",
+            "comicinfo", or None when no series is known.
+        """
+        from_name = self.extract_info_from_filename(os.path.basename(file_path))
+        extension = os.path.splitext(file_path)[1].lower()
+        if extension == ".epub":
+            sheet, source = self._read_epub_metadata(file_path), FROM_EPUB
+        elif extension == ".cbz":
+            sheet, source = read_comicinfo(file_path), FROM_COMICINFO
+        else:
+            sheet, source = {}, FROM_EPUB
+        return merge_series(from_name, sheet, source)
 
     def _read_pdf_metadata(self, file_path: str) -> Dict[str, Any]:
         """Reads metadata from a PDF file"""
