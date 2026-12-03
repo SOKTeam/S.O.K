@@ -21,9 +21,9 @@ import itertools
 import re
 import string
 from functools import lru_cache
-from typing import Dict, List, Sequence, Set, Tuple
+from typing import Any, Dict, List, Sequence, Set, Tuple
 
-from sok.core.utils import fill_format
+from sok.core.utils import fill_format, format_name
 from sok.library.report import BOOKS, GAMES, MOVIES, MUSIC, TV
 
 # The setting of each media type, its default, and the values a name may lack.
@@ -146,3 +146,30 @@ def follows_format(fmt: str, parts: Sequence[str], optional: Set[str]) -> bool:
 def optional_values(media_type: str) -> Set[str]:
     """The values a name of this media type may lack."""
     return FORMATS[media_type][2]
+
+
+def propose_name(
+    media_type: str, fmt: str, values: Dict[str, object], extension: str
+) -> str:
+    """The file name a format gives with these values, or "" when it does
+    not follow the format (a value it needs is unknown).
+
+    Only the last part of the format is filled: the name of the file, not
+    its folders. Numbers are given as int: "{season:02}" pads them, and
+    "{season}" gets them padded to 2 digits, as a rename does.
+    """
+    last = fmt.split("/")[-1]
+    padded = {
+        name: (str(value).zfill(2) if name in NUMBERS and value is not None else value)
+        for name, value in values.items()
+    }
+    name = fill_format(
+        last, {k: "" if v is None else str(v) for k, v in padded.items()}
+    )
+    if not name:
+        raw: Dict[str, Any] = {k: "" if v is None else v for k, v in values.items()}
+        name = fill_format(last, raw)
+    name = format_name(name)
+    if not name or not follows_format(last, [name], optional_values(media_type)):
+        return ""
+    return name + extension
