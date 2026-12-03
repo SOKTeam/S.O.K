@@ -44,7 +44,7 @@ def test_factory_keeps_author_and_year():
     ]
 
 
-def test_book_is_named_after_the_online_book():
+def test_book_is_named_after_the_online_book(books_by_author):
     book = Book("Dune", "en", None, author="Frank Herbert")
     book.published_date = "1965-08-01"
     ops = BookFileOperations()
@@ -55,7 +55,7 @@ def test_book_is_named_after_the_online_book():
     )
 
 
-def test_batch_moves_each_book_to_its_own_folder(tmp_path):
+def test_batch_moves_each_book_to_its_own_folder(tmp_path, books_by_author):
     src = tmp_path / "in"
     src.mkdir()
     dune, foundation = src / "dune.epub", src / "found.pdf"

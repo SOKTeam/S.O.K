@@ -36,7 +36,9 @@ def rename_books(tmp_path, *names):
     return journal
 
 
-def test_a_rename_is_recorded_with_its_moves_and_folders(tmp_path, rename_history):
+def test_a_rename_is_recorded_with_its_moves_and_folders(
+    tmp_path, rename_history, books_by_author
+):
     journal = rename_books(tmp_path, "Dune")
 
     operation = rename_history.get(journal.operation_id)
