@@ -10,6 +10,7 @@
 # ===----------------------------------------------------------------------=== #
 """Page for batch-renaming books, each with its own online book."""
 
+from pathlib import Path
 from typing import Any, Callable, Dict, List
 
 from sok.core.batch import parse_book, same_book
@@ -34,8 +35,9 @@ def describe_book(candidate: Dict[str, Any]) -> str:
 class BooksPage(BatchPage):
     """Page for batch book renaming.
 
-    Each book goes to Author/Author - Title (Year)/, under the name
-    "Author - Title (Year)". The editions of a book count as one match.
+    Each book goes where the book format says (by series, Author/Series/;
+    else its own folder, Author/Author - Title (Year)/), each comic where
+    the comic format says. The editions of a book count as one match.
     """
 
     kind = "books"
@@ -56,6 +58,11 @@ class BooksPage(BatchPage):
 
     def organize_method(self) -> Callable[..., Dict[str, Any]]:
         return self._ops.organize_items_batch
+
+    def preview_name(self, item: Any, file: Path) -> str:
+        """Folders and name of a book: by series, the series folder."""
+        folders, name = self._ops.batch_target(item, file, True)
+        return "/".join([*folders, name])
 
     def page_title(self) -> str:
         return tr("books", "Books")

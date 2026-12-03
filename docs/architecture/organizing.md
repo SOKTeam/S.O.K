@@ -93,7 +93,10 @@ a `pattern` key. The tags of a track still come before its name.
    year of the run), `Writer` then `Penciller` the authors, plus `Title`,
    `Publisher`, `Year`, `LanguageISO`, `Summary` and `Manga`. A sheet over
    1 MB, a broken archive or bad XML gives nothing.
-3. Nothing: no series is guessed (`series_source` is `None`).
+3. The folder (`"folder"`), for a name with only its number (`02 - Le Messie
+   de Dune.epub` in a `Dune` folder, `numbered_title`): the name S.O.K gives a
+   book filed by series, so a sorted library sorts again the same way.
+4. Nothing: no series is guessed (`series_source` is `None`).
 
 When the name gives the series without a number and the sheet agrees on the
 series, the number comes from the sheet. A name and a sheet that disagree keep
@@ -280,7 +283,28 @@ The formats can be changed in the settings:
 | `video_format` | `{title} S{season}E{episode} {episode_title}` |
 | `music_format` | `{artist} - {album}/{track} - {title}`        |
 | `book_format`  | `{author} - {title} ({year})`                 |
+| `comic_format` | `{series}/{series} - T{volume} - {title}`     |
 | `game_format`  | `{title} {tags}`                              |
+
+**Books and comics** (`BookFileOperations.batch_target`). A `/` in
+`book_format` makes a folder, as in `music_format`. Without one, a book gets
+its own folder, `Author/Author - Title (Year)/`. A new install gets
+`SERIES_BOOK_FORMAT`, `{author}/{series}/{series_number} - {title}`: a book of
+a series goes to `Frank Herbert/Dune/02 - Le Messie de Dune.epub`, a book
+without a series to `Andy Weir/Projet Dernière Chance.epub` (a folder left
+empty is left out, `fill_parts`). An install that saved its settings keeps its
+format. This layout is the one Komga, Kavita, Jellyfin (Bookshelf) all read:
+the series is the folder for Komga and Jellyfin, and `01 -` gives the order.
+The series and its number come from `series_info`; the author, title and year
+from the book found online, else the file name.
+
+A comic (`is_comic`) follows `comic_format`: `One Piece/One Piece - T101 - Les
+stars entrent en scène.cbz`. Its title is the one of the volume, from the file
+name or `ComicInfo.xml`, never the title a book service gives. A comic without
+a series is its own series (`Watchmen/Watchmen.cbz`), and without a number
+`T{volume}` is left out whole. The number has two digits (`volume_text`: `01`,
+`103`, `01.5`). `organize_items_batch` moves the comics to `comics_path`, by
+default the `default_comics_path` setting; empty, they go with the books.
 
 The "Behavior" settings apply to every page:
 
@@ -341,9 +365,12 @@ where Plex, Jellyfin and Kodi look for it:
 | Movie        | `Title (Year)-poster.jpg` next to the file         |
 | Series       | `poster.jpg` in the series folder                  |
 | Album, track | `cover.jpg` in the album folder, when there is one |
-| Book         | `cover.jpg` in the book folder                     |
+| Book, comic  | `cover.jpg` in its own folder or its series folder |
 
-An image already in place is kept, and a failed download is only logged. Games
+A book filed by series has no folder of its own: the cover of its series goes
+in the series folder, given by the first volume of the rename. A book never
+puts one in the folder of its author (it would pass for a portrait), nor at the
+root. An image already in place is kept, and a failed download is only logged. Games
 get none: RAWG gives a wide picture of the game, not a cover, so its
 `poster_path` is only shown on the screens (IGDB gives real covers). Like the
 batch engine, the module has no Qt dependency.

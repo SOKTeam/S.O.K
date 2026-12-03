@@ -282,6 +282,17 @@ def get_local_key() -> bytes:
     return new_key
 
 
+# The book formats. A "/" makes a folder, as in the music format. Without one,
+# a book gets its own folder, Author/Author - Title (Year)/. "By series" files
+# a book in Author/Series/, and a book without a series in Author/: what
+# Komga, Kavita and Jellyfin read alike. New installs get it; an install that
+# saved its settings keeps its format.
+BOOK_FORMAT = "{author} - {title} ({year})"
+SERIES_BOOK_FORMAT = "{author}/{series}/{series_number} - {title}"
+# Comics and manga: a folder per series, the volume in every file name.
+COMIC_FORMAT = "{series}/{series} - T{volume} - {title}"
+
+
 @dataclass
 class AppConfig:
     """
@@ -320,6 +331,8 @@ class AppConfig:
     default_series_path: str = ""
     default_music_path: str = ""
     default_books_path: str = ""
+    # The comics and manga go with the books while it is empty.
+    default_comics_path: str = ""
     default_games_path: str = ""
 
     create_folders: bool = True
@@ -330,7 +343,8 @@ class AppConfig:
     video_format: str = "{title} S{season}E{episode} {episode_title}"
     movie_format: str = "{title} ({year})"
     music_format: str = "{artist} - {album}/{track} - {title}"
-    book_format: str = "{author} - {title} ({year})"
+    book_format: str = BOOK_FORMAT
+    comic_format: str = COMIC_FORMAT
     game_format: str = "{title} {tags}"
     # Input patterns per kind of name (see sok.core.name_patterns).
     input_patterns: Dict[str, List[str]] = dataclass_field(default_factory=dict)
@@ -449,6 +463,8 @@ class ConfigManager:
                 logger.exception("Configuration loading failed", exc_info=exc)
                 self.config = AppConfig()
         else:
+            # A new install files its books by series.
+            self.config.book_format = SERIES_BOOK_FORMAT
             self.save()
 
         self.config.is_prod = HAS_SECURE_CONSTANTS

@@ -52,7 +52,7 @@ from sok.server.events import EventBus
 from sok.server.history import History
 from sok.server.jobs import LIBRARY, Busy, Jobs
 from sok.server.search import api_language
-from sok.server.settings import MEDIA_TYPES, Settings
+from sok.server.settings import COMICS, MEDIA_TYPES, Settings
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +144,10 @@ class Library:
     def roots(self) -> Dict[str, List[str]]:
         """The destination folders of each media type."""
         folders = self._settings.folders()
-        return {media_type: folders[media_type] for media_type in MEDIA_TYPES}
+        roots = {media_type: list(folders[media_type]) for media_type in MEDIA_TYPES}
+        # The comics are checked with the books.
+        roots["books"] += [f for f in folders[COMICS] if f not in roots["books"]]
+        return roots
 
     def _all_roots(self) -> List[str]:
         found: List[str] = []
