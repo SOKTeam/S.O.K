@@ -327,3 +327,25 @@ def test_a_stopped_check_keeps_the_report_before(client, monkeypatch):
 
     assert second["error"] is None
     assert (second["last"], second["report"]) == (first["last"], first["report"])
+
+
+def test_the_home_count_comes_with_the_status(client, folders):
+    library = client.app.state.library
+    assert library.counts_due()
+
+    asyncio.run(library.count())
+
+    counts = client.get("/api/library").json()["counts"]
+    assert counts["counts"]["movies"] == 1
+    assert counts["counts"]["episodes"] == 1
+    assert counts["unavailable"] == []
+    assert not library.counts_due()
+
+
+def test_a_fix_makes_the_count_due_again(client):
+    found = by_kind(check(client))
+    library = client.app.state.library
+    # The check counted the library.
+    assert not library.counts_due()
+    client.post("/api/library/fix", json={"ids": [found["name_format"]["id"]]})
+    assert library.counts_due()

@@ -1203,5 +1203,13 @@
     "library_n_days_other": "{n} giorni",
     "library_trash_hint": "Una correzione della libreria mette i duplicati e le cartelle senza contenuti nel cestino di S.O.K, sullo stesso disco. Finché non viene svuotato, la Cronologia li rimette a posto.",
     "library_check_at_launch": "Verifica la libreria all’avvio",
-    "library_check_at_launch_hint": "Quando l’ultima verifica ha più di una settimana. Altrimenti S.O.K verifica solo quando lo chiedi, dalla Libreria."
+    "library_check_at_launch_hint": "Quando l’ultima verifica ha più di una settimana. Altrimenti S.O.K verifica solo quando lo chiedi, dalla Libreria.",
+    "web_library_unavailable": "non disponibile",
+    "web_library_check": "Verifica",
+    "web_home_library_gone": "{path} non c’è.",
+    "web_home_library_never": "Non ancora verificata.",
+    "web_home_library_clean": "Niente da segnalare · verificata {when}",
+    "web_home_library_checked": "verificata {when}",
+    "web_home_library_points_one": "{n} punto da verificare",
+    "web_home_library_points_other": "{n} punti da verificare"
 }

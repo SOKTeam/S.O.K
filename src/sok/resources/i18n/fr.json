@@ -1203,5 +1203,13 @@
     "library_n_days_other": "{n} jours",
     "library_trash_hint": "Une correction de la bibliothèque met les doublons et les dossiers sans média dans la corbeille de S.O.K, sur le même disque. Tant qu’elle n’est pas vidée, l’Historique les remet en place.",
     "library_check_at_launch": "Vérifier la bibliothèque au lancement",
-    "library_check_at_launch_hint": "Quand la dernière vérification a plus d’une semaine. Sinon, S.O.K vérifie seulement quand tu le demandes, depuis la Bibliothèque."
+    "library_check_at_launch_hint": "Quand la dernière vérification a plus d’une semaine. Sinon, S.O.K vérifie seulement quand tu le demandes, depuis la Bibliothèque.",
+    "web_library_unavailable": "indisponible",
+    "web_library_check": "Vérifier",
+    "web_home_library_gone": "{path} n’est pas là.",
+    "web_home_library_never": "Pas encore vérifiée.",
+    "web_home_library_clean": "Rien à signaler · vérifiée {when}",
+    "web_home_library_checked": "vérifiée {when}",
+    "web_home_library_points_one": "{n} point à vérifier",
+    "web_home_library_points_other": "{n} points à vérifier"
 }

@@ -1203,5 +1203,13 @@
     "library_n_days_other": "{n} Tage",
     "library_trash_hint": "Eine Korrektur der Bibliothek legt Duplikate und Ordner ohne Medien in den S.O.K-Papierkorb, auf demselben Laufwerk. Bis er geleert wird, stellt der Verlauf sie wieder her.",
     "library_check_at_launch": "Bibliothek beim Start prüfen",
-    "library_check_at_launch_hint": "Wenn die letzte Prüfung über eine Woche alt ist. Sonst prüft S.O.K nur, wenn du es in der Bibliothek verlangst."
+    "library_check_at_launch_hint": "Wenn die letzte Prüfung über eine Woche alt ist. Sonst prüft S.O.K nur, wenn du es in der Bibliothek verlangst.",
+    "web_library_unavailable": "nicht verfügbar",
+    "web_library_check": "Prüfen",
+    "web_home_library_gone": "{path} ist nicht da.",
+    "web_home_library_never": "Noch nicht geprüft.",
+    "web_home_library_clean": "Nichts zu melden · geprüft {when}",
+    "web_home_library_checked": "geprüft {when}",
+    "web_home_library_points_one": "{n} Punkt zu prüfen",
+    "web_home_library_points_other": "{n} Punkte zu prüfen"
 }

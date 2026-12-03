@@ -1329,5 +1329,14 @@
     "library_n_days_many": "{n} дней",
     "library_trash_hint": "Исправление библиотеки перемещает дубликаты и папки без медиа в корзину S.O.K на том же диске. Пока она не очищена, История возвращает их на место.",
     "library_check_at_launch": "Проверять библиотеку при запуске",
-    "library_check_at_launch_hint": "Если последней проверке больше недели. Иначе S.O.K проверяет только по твоему запросу, в Библиотеке."
+    "library_check_at_launch_hint": "Если последней проверке больше недели. Иначе S.O.K проверяет только по твоему запросу, в Библиотеке.",
+    "web_library_unavailable": "недоступно",
+    "web_library_check": "Проверить",
+    "web_home_library_gone": "{path} недоступна.",
+    "web_home_library_never": "Ещё не проверена.",
+    "web_home_library_clean": "Замечаний нет · проверена {when}",
+    "web_home_library_checked": "проверена {when}",
+    "web_home_library_points_one": "{n} пункт для проверки",
+    "web_home_library_points_few": "{n} пункта для проверки",
+    "web_home_library_points_many": "{n} пунктов для проверки"
 }

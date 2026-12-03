@@ -11,6 +11,7 @@
   import { loadDisks, sizeText, type Disks } from "../lib/disks";
   import { errorText, stopText, watchProblemText } from "../lib/errors";
   import { loadHistory, undo, type Operation } from "../lib/history";
+  import { checkedWhen, countFacts, library, loadLibrary } from "../lib/library.svelte";
   import { i18n, t, tn } from "../lib/i18n.svelte";
   import { setLight } from "../lib/light.svelte";
   import { MEDIA_PAGES } from "../lib/pages";
@@ -55,6 +56,7 @@
   onMount(() => {
     loadWatch().catch(() => {});
     if (!settings.data) loadSettings().catch(() => {});
+    if (!library.summary) loadLibrary().catch(() => {});
     return () => setLight(null);
   });
 
@@ -120,6 +122,47 @@
       undoing = false;
     }
   }
+
+  // "Your library": what the destination folders hold, and the last check.
+  const libraryCounts = $derived(library.summary?.counts ?? null);
+  const libraryFacts = $derived.by((): Fact[] => {
+    return libraryCounts ? countFacts(libraryCounts.counts, libraryCounts.unavailable) : [];
+  });
+  /** The line under the counts: a folder gone, points to look at, nothing
+   * to report, or not checked yet. */
+  const libraryLine = $derived.by((): { text: string; caution: boolean } => {
+    const summary = library.summary;
+    if (libraryCounts?.gone.length) {
+      return {
+        text: t("web_home_library_gone", "{path} is not there.", { path: libraryCounts.gone[0] }),
+        caution: true,
+      };
+    }
+    if (!summary?.last || !summary.report) {
+      return { text: t("web_home_library_never", "Not checked yet."), caution: false };
+    }
+    const when = checkedWhen(summary.last.date);
+    const points = summary.report.findings.filter((f) => !f.left).length;
+    if (!points) {
+      return {
+        text: t("web_home_library_clean", "Nothing to report · checked {when}", { when }),
+        caution: false,
+      };
+    }
+    return {
+      text: tn("web_home_library_points", points, "{n} point to look at", "{n} points to look at"),
+      caution: true,
+    };
+  });
+  const libraryWhen = $derived(
+    library.summary?.last &&
+      !libraryCounts?.gone.length &&
+      library.summary.report?.findings.some((f) => !f.left)
+      ? t("web_home_library_checked", "checked {when}", {
+          when: checkedWhen(library.summary.last.date),
+        })
+      : "",
+  );
 
   function time(value: string): string {
     return new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(new Date(value));
@@ -528,6 +571,19 @@
     {#if sourceFacts.length}
       <p class="label mt-[30px] mb-3">{t("web_sources", "Sources")}</p>
       <Facts facts={sourceFacts} />
+    {/if}
+    {#if libraryFacts.length}
+      <p class="label mt-[30px] mb-3">{t("web_library_yours", "Your library")}</p>
+      <Facts facts={libraryFacts} />
+      <div class="mt-3 flex w-full items-center justify-between gap-3 text-[13.5px] text-muted">
+        <span>
+          <span class={libraryLine.caution ? "text-caution" : ""}>{libraryLine.text}</span>
+          {#if libraryWhen}· {libraryWhen}{/if}
+        </span>
+        <a href={href("/library")} onclick={follow} class="key key-sm shrink-0">
+          {library.summary?.last ? t("web_see", "See") : t("web_library_check", "Check")}
+        </a>
+      </div>
     {/if}
     {#if disks?.disks.length}
       <p class="label mt-[30px] mb-3">{t("web_your_disks", "Your disks")}</p>

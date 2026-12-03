@@ -2,6 +2,9 @@
 // "library" events of the server.
 
 import { api } from "./api";
+import type { Fact } from "../components/scene/Facts.svelte";
+import { i18n, t, tn } from "./i18n.svelte";
+import { MEDIA_PAGES } from "./pages";
 
 export type FindingKind =
   | "duplicate"
@@ -130,6 +133,61 @@ export interface LibraryStatus {
   last: { date: string; finished: string; auto: boolean } | null;
   /** The next weekly check, local time of the server. */
   next: string | null;
+  /** The last count of the library, for the home page. */
+  counts: LibraryCounts | null;
+}
+
+/** What the library holds (sok.library.counts). */
+export interface LibraryCounts {
+  counts: Record<string, number>;
+  /** Media types whose destination folder is not there: never zero. */
+  unavailable: string[];
+  /** Those folders. */
+  gone: string[];
+  date: string;
+}
+
+/** What the library holds, one fact per media type; a media type whose
+ * folder is not there reads "unavailable", never zero. */
+export function countFacts(counts: Record<string, number>, unavailable: string[] = []): Fact[] {
+  const n = (key: string) => new Intl.NumberFormat(i18n.language).format(counts[key] ?? 0);
+  const values: Record<string, string> = {
+    movies: n("movies"),
+    tv: t("web_library_series_episodes", "{series} · {episodes} episodes", {
+      series: n("series"),
+      episodes: n("episodes"),
+    }),
+    music: tn("web_library_tracks", counts.tracks ?? 0, "{n} track", "{n} tracks", {
+      n: n("tracks"),
+    }),
+    books: counts.comics
+      ? t("web_library_books_comics", "{n} · {comics} comics", {
+          n: n("books"),
+          comics: n("comics"),
+        })
+      : n("books"),
+    games: n("games"),
+  };
+  return MEDIA_PAGES.map((page): Fact => {
+    const type = page.mediaType!;
+    const label = t(page.key, page.english);
+    return unavailable.includes(type)
+      ? { label, value: t("web_library_unavailable", "unavailable"), tone: "faint" }
+      : { label, value: values[type] ?? "" };
+  });
+}
+
+/** "today at 14:21", "on 3 Dec at 04:00". */
+export function checkedWhen(value: string): string {
+  const date = new Date(value);
+  const time = new Intl.DateTimeFormat(i18n.language, { timeStyle: "short" }).format(date);
+  if (date.toDateString() === new Date().toDateString()) {
+    return t("web_library_today_at", "today at {time}", { time });
+  }
+  const day = new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }).format(
+    date,
+  );
+  return t("web_library_on_at", "on {day} at {time}", { day, time });
 }
 
 export interface LibrarySummary extends LibraryStatus {

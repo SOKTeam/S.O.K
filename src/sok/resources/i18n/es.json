@@ -1203,5 +1203,13 @@
     "library_n_days_other": "{n} días",
     "library_trash_hint": "Una corrección de la biblioteca pone los duplicados y las carpetas sin contenido en la papelera de S.O.K, en el mismo disco. Hasta que se vacía, el Historial los devuelve a su sitio.",
     "library_check_at_launch": "Revisar la biblioteca al iniciar",
-    "library_check_at_launch_hint": "Cuando la última revisión tiene más de una semana. Si no, S.O.K solo revisa cuando lo pides, desde la Biblioteca."
+    "library_check_at_launch_hint": "Cuando la última revisión tiene más de una semana. Si no, S.O.K solo revisa cuando lo pides, desde la Biblioteca.",
+    "web_library_unavailable": "no disponible",
+    "web_library_check": "Revisar",
+    "web_home_library_gone": "{path} no está.",
+    "web_home_library_never": "Aún sin revisar.",
+    "web_home_library_clean": "Nada que señalar · revisada {when}",
+    "web_home_library_checked": "revisada {when}",
+    "web_home_library_points_one": "{n} punto por revisar",
+    "web_home_library_points_other": "{n} puntos por revisar"
 }

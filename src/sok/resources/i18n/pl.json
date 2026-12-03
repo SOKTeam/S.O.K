@@ -1329,5 +1329,14 @@
     "library_n_days_many": "{n} dni",
     "library_trash_hint": "Poprawka biblioteki przenosi duplikaty i foldery bez multimediów do kosza S.O.K, na tym samym dysku. Dopóki nie zostanie opróżniony, Historia przywraca je na miejsce.",
     "library_check_at_launch": "Sprawdzaj bibliotekę przy uruchomieniu",
-    "library_check_at_launch_hint": "Gdy ostatnie sprawdzenie ma ponad tydzień. W przeciwnym razie S.O.K sprawdza tylko na twoją prośbę, z Biblioteki."
+    "library_check_at_launch_hint": "Gdy ostatnie sprawdzenie ma ponad tydzień. W przeciwnym razie S.O.K sprawdza tylko na twoją prośbę, z Biblioteki.",
+    "web_library_unavailable": "niedostępne",
+    "web_library_check": "Sprawdź",
+    "web_home_library_gone": "{path} jest niedostępny.",
+    "web_home_library_never": "Jeszcze nie sprawdzona.",
+    "web_home_library_clean": "Nic do zgłoszenia · sprawdzona {when}",
+    "web_home_library_checked": "sprawdzona {when}",
+    "web_home_library_points_one": "{n} punkt do sprawdzenia",
+    "web_home_library_points_few": "{n} punkty do sprawdzenia",
+    "web_home_library_points_many": "{n} punktów do sprawdzenia"
 }

@@ -44,6 +44,7 @@ from sok.library.actions import (
     remember_choice,
 )
 from sok.library.choices import CHOICES_FILE, LibraryChoices
+from sok.library.counts import count_library, counts_of, history_mark
 from sok.library.online import CACHE_FILE, LookupCache, ServiceLookup, check_item
 from sok.library.report import UNIDENTIFIED, LibraryReport
 from sok.server.db import Database
@@ -58,6 +59,8 @@ logger = logging.getLogger(__name__)
 # The options table keeps the last report and the day of the last purge.
 REPORT_OPTION = "library_report"
 PURGED_OPTION = "library_purged_on"
+# The last count of the library, for the home page (sok.library.counts).
+COUNTS_OPTION = "library_counts"
 
 # The automatic check and the purge run from this hour (local time).
 NIGHT_HOUR = 4
@@ -197,6 +200,7 @@ class Library:
                 "auto": stored["auto"],
             },
             "next": self.next_check(stored),
+            "counts": self._option(COUNTS_OPTION),
         }
 
     def summary(self) -> Dict[str, Any]:
@@ -334,6 +338,8 @@ class Library:
                     "report": report.to_dict(items=True),
                 },
             )
+            # The check counted the library too.
+            self._set_option(COUNTS_OPTION, counts_of(report, self._mark()))
         except _Stopped:
             logger.info("Library check stopped")
         except Exception as exc:  # noqa: BLE001 - the check must end
@@ -342,6 +348,31 @@ class Library:
         finally:
             self._running = None
             self._publish()
+
+    # ------------------------------------------------------------- Counts
+
+    def _mark(self) -> str:
+        return history_mark(self._history.operations())
+
+    def counts_due(self) -> bool:
+        """Whether to count the library again: never counted, or the history
+        changed since (a rename, an undo, a fix)."""
+        if not self._all_roots():
+            return False
+        stored = self._option(COUNTS_OPTION)
+        return stored is None or stored.get("mark") != self._mark()
+
+    async def count(self) -> None:
+        """Count the library (names and sizes only) and tell the pages."""
+        result = await asyncio.to_thread(count_library, self.roots(), self._mark())
+        if result is not None:
+            self._set_option(COUNTS_OPTION, result)
+            self._publish()
+
+    async def count_if_due(self) -> None:
+        """Count when due and no check reads the library meanwhile."""
+        if self._running is None and self.counts_due():
+            await self.count()
 
     # ------------------------------------------------------------ Trash
 
@@ -363,10 +394,16 @@ class Library:
     async def run(self) -> None:
         """Purge the trash each night, and check the library each week when
         library_weekly is on (the task of the server)."""
+        # The count of the home page, at start: the last one shows meanwhile.
+        try:
+            await self.count_if_due()
+        except Exception as exc:  # noqa: BLE001 - the task must go on
+            logger.exception("Counting the library failed", exc_info=exc)
         while True:
             # First wait: the server starts free for the user.
             await asyncio.sleep(TICK)
             try:
+                await self.count_if_due()
                 await self.tick()
             except Exception as exc:  # noqa: BLE001 - the task must go on
                 logger.exception("Night work of the library failed", exc_info=exc)
