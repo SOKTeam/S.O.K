@@ -429,7 +429,9 @@ async def _cached(cache: LookupCache, key: str, fetch, keep) -> Any:
     return data
 
 
-def _unidentified(item_title: str, media_type: str, folder, reason, query, candidates):
+def _unidentified(
+    item_title: str, media_type: str, folder, reason, query, candidates, **more
+):
     return Finding(
         kind=UNIDENTIFIED,
         media_type=media_type,
@@ -439,6 +441,7 @@ def _unidentified(item_title: str, media_type: str, folder, reason, query, candi
             "reason": reason,
             "query": query,
             "candidates": candidates[:CANDIDATES],
+            **more,
         },
     )
 
@@ -672,7 +675,14 @@ async def _missing_tracks(
     if album is None:
         reason = UNIDENTIFIED_EDITIONS if editions else UNIDENTIFIED_UNKNOWN
         return _unidentified(
-            title, MUSIC, item.folder, reason, title, editions or first
+            title,
+            MUSIC,
+            item.folder,
+            reason,
+            title,
+            editions or first,
+            artist=item.artist,
+            album=item.album,
         )
     tracks = await _cached(
         cache,
@@ -688,7 +698,14 @@ async def _missing_tracks(
     # unless the user picked this one.
     if not chosen and not owned <= cores:
         return _unidentified(
-            title, MUSIC, item.folder, UNIDENTIFIED_OTHER_TRACKS, title, editions
+            title,
+            MUSIC,
+            item.folder,
+            UNIDENTIFIED_OTHER_TRACKS,
+            title,
+            editions,
+            artist=item.artist,
+            album=item.album,
         )
     missing = [
         {"disc": track["disc"], "number": track["number"], "title": track["title"]}

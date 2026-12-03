@@ -77,6 +77,9 @@ class Move:
     # Undoing keeps it.
     metadata: Optional[List[str]] = None
     metadata_error: Optional[str] = None
+    # The date the S.O.K trash was emptied of the target (library check): it
+    # can no longer be put back.
+    purged: Optional[str] = None
 
 
 @dataclass
@@ -98,11 +101,19 @@ class Operation:
     moves: List[Move] = field(default_factory=list)
     folders: List[str] = field(default_factory=list)
     artwork: List[Artwork] = field(default_factory=list)
+    # Empty folders the operation removed (library check): undoing makes
+    # them again.
+    removed_folders: List[str] = field(default_factory=list)
+
+    # True once the removed folders were made again.
+    folders_back: bool = False
 
     @property
     def undone(self) -> bool:
-        """True when every file was put back."""
-        return all(move.undone for move in self.moves)
+        """True when every file was put back (and every removed folder made)."""
+        return all(move.undone for move in self.moves) and (
+            self.folders_back or not self.removed_folders
+        )
 
     @property
     def partly_undone(self) -> bool:
@@ -118,6 +129,8 @@ class Operation:
             moves=[Move(**move) for move in data.get("moves", [])],
             folders=list(data.get("folders", [])),
             artwork=[Artwork(**art) for art in data.get("artwork", [])],
+            removed_folders=list(data.get("removed_folders", [])),
+            folders_back=bool(data.get("folders_back", False)),
         )
 
 
@@ -137,6 +150,7 @@ class Journal:
         self.moves: List[Move] = []
         self.folders: List[str] = []
         self.artwork: List[Artwork] = []
+        self.removed_folders: List[str] = []
         # Id of the Operation saved at the end of record(), if any.
         self.operation_id: Optional[str] = None
 
@@ -165,6 +179,9 @@ class Journal:
 
     def saved_artwork(self, path: str, files: List[str]) -> None:
         self.artwork.append(Artwork(str(path), [str(f) for f in files]))
+
+    def removed_folder(self, folder: str) -> None:
+        self.removed_folders.append(str(folder))
 
 
 def content_kind(media_item: Any) -> str:
@@ -198,7 +215,7 @@ def record(kind: str, store: Optional["HistoryStore"] = None) -> Iterator[Journa
         yield journal
     finally:
         _journal.reset(token)
-        if journal.moves:
+        if journal.moves or journal.removed_folders:
             operation = Operation(
                 id=uuid.uuid4().hex,
                 date=datetime.now().isoformat(timespec="seconds"),
@@ -206,6 +223,7 @@ def record(kind: str, store: Optional["HistoryStore"] = None) -> Iterator[Journa
                 moves=journal.moves,
                 folders=journal.folders,
                 artwork=journal.artwork,
+                removed_folders=journal.removed_folders,
             )
             (store or get_history()).add(operation)
             journal.operation_id = operation.id
@@ -257,6 +275,22 @@ class HistoryStore:
             del self._operations[MAX_OPERATIONS:]
             self._save()
 
+    def mark_purged(self, folder: str, date: str) -> None:
+        """Note that the files moved into a folder (of the S.O.K trash) were
+        deleted for good: they can no longer be put back.
+        """
+        prefix = os.path.join(folder, "")
+        with self._lock:
+            changed = False
+            for operation in self._operations:
+                for move in operation.moves:
+                    inside = move.target == folder or move.target.startswith(prefix)
+                    if inside and not move.undone and not move.purged:
+                        move.purged = date
+                        changed = True
+            if changed:
+                self._save()
+
     def clear(self) -> None:
         with self._lock:
             self._operations = []
@@ -298,6 +332,13 @@ class HistoryStore:
                 else:
                     move.undone = True
                     report.restored.append(move)
+            if index is None and operation.removed_folders:
+                for folder in operation.removed_folders:
+                    try:
+                        os.makedirs(folder, exist_ok=True)
+                    except OSError as exc:
+                        logger.warning("Could not make %s again: %s", folder, exc)
+                operation.folders_back = True
             _remove_artwork(operation)
             _remove_folders(operation)
             self._save()

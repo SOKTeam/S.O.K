@@ -31,6 +31,7 @@ parts of a movie (CD1, CD2), the regions and revisions of a game.
 
 import os
 import re
+import string
 from collections import defaultdict
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
@@ -48,7 +49,14 @@ from sok.library.inventory import (
     media_extensions,
     take_inventory,
 )
-from sok.library.names import follows_format, format_of, optional_values
+from sok.library.names import (
+    RELEASE_TAG,
+    follows_format,
+    format_of,
+    optional_values,
+    propose_name,
+)
+from sok.library.quality import best_copy
 from sok.library.report import (
     BOOKS,
     DUPLICATE,
@@ -122,6 +130,7 @@ def _duplicates(
             continue
         files = [file for item in items for file in item]
         inodes = {file.inode for item in items for file in item[:1]}
+        paths = [[str(file.path) for file in item] for item in items]
         findings.append(
             Finding(
                 kind=DUPLICATE,
@@ -129,23 +138,74 @@ def _duplicates(
                 title=titles[key],
                 files=[_info(file) for file in files],
                 details={
-                    "items": [[str(file.path) for file in item] for item in items],
+                    "items": paths,
                     # Hard links of one file: removing one frees no space.
                     "same_data": len(inodes) < len(items),
+                    # The copy kept by default: the best quality, or None
+                    # when the names do not tell (the user picks).
+                    "keep": best_copy(paths),
                 },
             )
         )
     return findings
 
 
-def _name_finding(media_type: str, file: LibraryFile, fmt: str, parts: Sequence[str]):
+# Words of a release name that are no part of a title: "MULTi", "VOSTFR"…
+RELEASE_WORD = re.compile(
+    r"(?<![a-z0-9])(?:multi|vostfr|vff|vfq|vf2?|truefrench|french|english|"
+    r"subbed|dubbed|proper|repack|internal|extended|uncut|remastered)(?![a-z0-9])",
+    re.I,
+)
+
+
+def _words(text: str) -> str:
+    """The title words of a piece of release name: "Half.Loop.1080p-GRP" is
+    "Half Loop".
+    """
+    text = re.sub(r"[._]+", " ", text)
+    for pattern in (
+        RELEASE_TAG,
+        RELEASE_WORD,
+        re.compile(r"(?<![0-9])(?:19|20)\d{2}(?![0-9])"),
+    ):
+        found = pattern.search(text)
+        if found:
+            text = text[: found.start()]
+    text = text.strip(" -[(")
+    return _cased(text)
+
+
+def _cased(text: str) -> str:
+    """ "heat" is "Heat": a title all in small letters gets capitals."""
+    text = re.sub(r"\s+", " ", (text or "").replace("_", " ")).strip()
+    return string.capwords(text) if text.islower() else text
+
+
+def _name_finding(
+    media_type: str,
+    file: LibraryFile,
+    fmt: str,
+    parts: Sequence[str],
+    values: Optional[Dict[str, object]] = None,
+):
+    """A NAME_FORMAT finding when the name does not follow the format, with
+    the name the format gives as `target` when the name tells every value
+    the format needs (else no rename is proposed).
+    """
     if follows_format(fmt, parts, optional_values(media_type)):
         return None
+    target = None
+    if values:
+        name = propose_name(media_type, fmt, values, file.path.suffix)
+        # A name already taken (the other copy of a duplicate) is no rename.
+        if name and name != file.path.name and not file.path.with_name(name).exists():
+            target = str(file.path.with_name(name))
     return Finding(
         kind=NAME_FORMAT,
         media_type=media_type,
         title=file.path.name,
         files=[_info(file)],
+        target=target,
         details={"format": fmt},
     )
 
@@ -160,7 +220,17 @@ def _check_movies(files: List[LibraryFile], fmt: str) -> List[Finding]:
         title = info.get("title") or file.path.stem
         part = MOVIE_PART.search(file.path.stem)
         key = (normalize_title(title), info.get("year"), part and int(part.group(1)))
-        finding = _name_finding(MOVIES, file, fmt, [file.path.stem])
+        finding = _name_finding(
+            MOVIES,
+            file,
+            fmt,
+            [file.path.stem],
+            {
+                "title": _cased(info.get("title") or ""),
+                "year": info.get("year"),
+                "quality": info.get("quality"),
+            },
+        )
         if finding:
             findings.append(finding)
         if key[0]:
@@ -285,7 +355,21 @@ def _check_tv(
                     details={"season": season, "folder_season": int(folder.group(1))},
                 )
             )
-        finding = _name_finding(TV, file, fmt, [file.path.stem])
+        values = None
+        if series_key and season is not None and episode is not None:
+            code = EPISODES.search(file.path.stem)
+            values = {
+                "title": _split_name(series_name)[0]
+                if len(file.relative.parts) > 1
+                else _cased(info.get("title") or ""),
+                "season": season,
+                "episode": episode,
+                "season_num": season,
+                "episode_num": episode,
+                "episode_title": _words(file.path.stem[code.end() :]) if code else "",
+                "year": _split_name(series_name)[1],
+            }
+        finding = _name_finding(TV, file, fmt, [file.path.stem], values)
         if finding:
             findings.append(finding)
     return _duplicates(TV, groups, titles) + findings, list(series.values())
@@ -352,7 +436,20 @@ def _check_music(
                 key,
                 f"{album} · {number:02d} {title}" if number else f"{album} · {title}",
             )
-        finding = _name_finding(MUSIC, file, fmt, _music_parts(file))
+        # "01_one_more_time": the words are cut by underscores.
+        spaced = ops.extract_info_from_filename(re.sub(r"_+", " ", file.path.name))
+        finding = _name_finding(
+            MUSIC,
+            file,
+            fmt,
+            _music_parts(file),
+            {
+                "track": spaced.get("track_number"),
+                "title": _cased(re.sub(r"[._]+", " ", spaced.get("title") or "")),
+                "artist": album_item.artist if album_item else "",
+                "album": album_item.album if album_item else "",
+            },
+        )
         if finding:
             findings.append(finding)
     found = [album for album in albums.values() if album is not None]
@@ -375,7 +472,21 @@ def _check_books(files: List[LibraryFile], fmt: str) -> List[Finding]:
             titles.setdefault(key, f"{author} - {title}" if author else title)
         # Comics get a name format of their own later: not compared yet.
         if file.path.suffix.lower() not in COMIC_EXTENSIONS:
-            finding = _name_finding(BOOKS, file, fmt, [file.path.stem])
+            finding = _name_finding(
+                BOOKS,
+                file,
+                fmt,
+                [file.path.stem],
+                # Only "Author - Title" names tell which is which.
+                {
+                    "author": _cased(author),
+                    "title": _cased(title),
+                    "year": info.get("year"),
+                }
+                if author
+                and normalize_title(file.path.stem).startswith(normalize_title(author))
+                else None,
+            )
             if finding:
                 findings.append(finding)
     duplicates = []
