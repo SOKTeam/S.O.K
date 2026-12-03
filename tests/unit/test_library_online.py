@@ -695,3 +695,38 @@ def test_a_failing_book_source_hands_over_to_the_next():
     alone = ServiceLookup({"google_books": _BookSource(quota)})
     with pytest.raises(APIRateLimitError):
         asyncio.run(alone.book_cover("Frank Herbert", "Dune"))
+
+
+def test_a_stop_ends_the_other_lookups_before_it_goes_up():
+    """The progress raises to stop the check: the lookups still running stop
+    with it, so the worker never closes its loop under them."""
+    import asyncio
+
+    from sok.library import online
+
+    class Stop(Exception):
+        pass
+
+    def progress(media_type, done, total):
+        raise Stop()
+
+    stopped = []
+
+    async def look(item):
+        if item == "fast":
+            return None
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            stopped.append(item)
+            raise
+
+    async def run():
+        with pytest.raises(Stop):
+            await online._run_items(
+                online._Run("tv", 2, progress), ["slow", "fast"], look
+            )
+        return [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+
+    assert asyncio.run(run()) == []
+    assert stopped == ["slow"]

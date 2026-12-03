@@ -808,7 +808,14 @@ async def _run_items(run: _Run, items, look) -> List[Finding]:
             finally:
                 run.step()
 
-    found = await asyncio.gather(*(one(item) for item in items))
+    # A task group: when the progress raises (the check is stopped), the
+    # other lookups stop before it goes up.
+    try:
+        async with asyncio.TaskGroup() as group:
+            tasks = [group.create_task(one(item)) for item in items]
+    except ExceptionGroup as group_error:
+        raise group_error.exceptions[0] from None
+    found = [task.result() for task in tasks]
     return [finding for finding in found if finding is not None]
 
 
