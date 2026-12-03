@@ -11,8 +11,9 @@
 """Destinations section: the default folder of each media type.
 
 One line per type of the navigation (Movies, TV shows, Music, Books,
-Games): its name, the folder in Geist Mono and a "Change" key. TV shows
-go with the movies until they get a folder of their own.
+Games), and one for the comics of the Books page: its name, the folder in
+Geist Mono and a "Change" key. TV shows go with the movies, and comics with
+the books, until they get a folder of their own.
 """
 
 from typing import Dict, List, Tuple
@@ -26,11 +27,25 @@ from sok.ui.i18n import tr
 from sok.ui.theme import ui_font
 
 # (translation key, default, setting) of each line, in the navigation order.
+# A line whose folder is empty shows the folder of the type it goes with.
+SAME_AS = {
+    "default_series_path": (
+        "default_video_path",
+        "settings_same_as_movies",
+        "Same as movies",
+    ),
+    "default_comics_path": (
+        "default_books_path",
+        "settings_same_as_books",
+        "Same as books",
+    ),
+}
 DESTINATIONS: List[Tuple[str, str, str]] = [
     ("movies", "Movies", "default_video_path"),
     ("tv_shows", "TV Shows", "default_series_path"),
     ("music", "Music", "default_music_path"),
     ("books", "Books", "default_books_path"),
+    ("comics", "Comics", "default_comics_path"),
     ("games", "Games", "default_games_path"),
 ]
 
@@ -108,6 +123,12 @@ class PathsSection(QWidget):
             self._paths[config_key] = path
             self._keys.append(key)
             lines.add(row)
+            if config_key == "default_comics_path":
+                self._comics_hint = QLabel()
+                self._comics_hint.setObjectName("SettingHint")
+                self._comics_hint.setFont(ui_font(13))
+                self._comics_hint.setWordWrap(True)
+                lines.add(self._comics_hint)
 
     def _browse_path(self, key: str):
         current = self._config.get(key, "") or self._config.get(
@@ -125,12 +146,11 @@ class PathsSection(QWidget):
         """Show the folders of the settings."""
         for key, label in self._paths.items():
             path = self._config.get(key, "")
+            same = SAME_AS.get(key)
             if path:
                 label.set_path(path)
-            elif key == "default_series_path" and self._config.get(
-                "default_video_path", ""
-            ):
-                label.set_path(tr("settings_same_as_movies", "Same as movies"), True)
+            elif same and self._config.get(same[0], ""):
+                label.set_path(tr(same[1], same[2]), True)
             else:
                 label.set_path(tr("not_defined", "Not defined"), True)
 
@@ -139,4 +159,11 @@ class PathsSection(QWidget):
             label.setText(tr(label.property("tr_key"), label.property("tr_default")))
         for key in self._keys:
             key.setText(tr("change", "Change"))
+        self._comics_hint.setText(
+            tr(
+                "settings_comics_hint",
+                "Empty, comics and manga go with the books. Kavita and Jellyfin "
+                "read them best in a folder of their own.",
+            )
+        )
         self.load()

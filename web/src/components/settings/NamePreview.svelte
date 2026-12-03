@@ -16,7 +16,7 @@
     mode,
   }: {
     label: string;
-    /** movies, tv, music, books or games. */
+    /** movies, tv, music, books, comics or games. */
     type: string;
     model: string;
     /** The first folder of the type; "" when it has none. */
@@ -25,13 +25,18 @@
     mode: FileMode;
   } = $props();
 
-  const page = $derived(MEDIA_PAGES.find((p) => p.mediaType === type)!);
+  // The comics live in the Books page.
+  const page = $derived(
+    MEDIA_PAGES.find((p) => p.mediaType === (type === "comics" ? "books" : type))!,
+  );
   const from = $derived(source || "/downloads");
   const after = $derived(
     previewPath(type, model, destination || `/${t(page.key, page.english)}`, t("season", "Season")),
   );
   const colors = $derived(EXAMPLE_COLORS[type]);
-  const shape = $derived(type === "music" ? "square" : type === "books" ? "book" : "poster");
+  const shape = $derived(
+    type === "music" ? "square" : type === "books" || type === "comics" ? "book" : "poster",
+  );
 
   const modeLine = $derived(
     {

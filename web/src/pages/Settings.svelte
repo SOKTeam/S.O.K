@@ -26,11 +26,14 @@
   import { library, loadLibrary } from "../lib/library.svelte";
   import { setLight } from "../lib/light.svelte";
   import {
+    BOOK_LAYOUTS,
+    bookLayout,
     EXAMPLE_COLORS,
     EXAMPLE_LIGHTS,
     EXAMPLES,
     FORMAT_KEYS,
     previewPath,
+    type BookLayout,
   } from "../lib/namePreview";
   import { MEDIA_PAGES } from "../lib/pages";
   import { follow as followLink, href, replace, router } from "../lib/router.svelte";
@@ -193,10 +196,23 @@
 
   // ------------------------------------------------------------ Folders
 
+  // The types of the File names block and of the destinations: the pages,
+  // and the comics of the Books page right after the books.
+  const TYPES = $derived(
+    MEDIA_PAGES.flatMap((page) => {
+      const own = { type: page.mediaType!, label: t(page.key, page.english) };
+      return own.type === "books" ? [own, { type: "comics", label: t("comics", "Comics") }] : [own];
+    }),
+  );
+
   const ROLES = $derived([
     { role: "sources", label: t("web_watched", "Watched") },
-    ...MEDIA_PAGES.map((page) => ({ role: page.mediaType!, label: t(page.key, page.english) })),
+    ...TYPES.map(({ type, label }) => ({ role: type, label })),
   ]);
+
+  /** The first destination of a type: comics without one go with the books. */
+  const destinationOf = (type: string): string =>
+    data?.folders[type]?.[0] ?? (type === "comics" ? (data?.folders.books?.[0] ?? "") : "");
 
   async function saveFolders(role: string, paths: string[]) {
     folderErrors[role] = "";
@@ -427,11 +443,18 @@
     movies: "{title} {year} {quality}",
     tv: "{title} {season} {episode} {episode_title} {season_num} {episode_num}",
     music: "{artist} {album} {track} {title} {year} /",
-    books: "{author} {title} {year} {series} {series_number}",
+    books: "{author} {title} {year} {series} {series_number} /",
+    comics: "{series} {volume} {title} {author} {year} /",
     games: "{title} {year} {platform} {tags}",
   };
 
   const modelOf = (type: string) => models[type] ?? String(data?.settings[FORMAT_KEYS[type]] ?? "");
+
+  const layout = $derived(bookLayout(modelOf("books")));
+
+  async function chooseLayout(value: BookLayout) {
+    if (await save({ settings: { book_format: BOOK_LAYOUTS[value] } })) delete models.books;
+  }
 
   async function saveModel(type: string) {
     const value = models[type];
@@ -510,12 +533,7 @@
   // The preview of the File names block, under 1000px.
   const small = $derived(
     data
-      ? previewPath(
-          example,
-          modelOf(example),
-          data.folders[example]?.[0] ?? "",
-          t("season", "Season"),
-        )
+      ? previewPath(example, modelOf(example), destinationOf(example), t("season", "Season"))
       : null,
   );
   $effect(() => {
@@ -654,6 +672,14 @@
                   data.folders[role].filter((p) => p !== path),
                 )}
             />
+            {#if role === "comics"}
+              {@render hint(
+                t(
+                  "settings_comics_hint",
+                  "Empty, comics and manga go with the books. Kavita and Jellyfin read them best in a folder of their own.",
+                ),
+              )}
+            {/if}
           {/each}
         </div>
       </section>
@@ -1039,11 +1065,10 @@
               </p>
             </div>
           </div>
-          {#each MEDIA_PAGES as page (page.path)}
-            {@const type = page.mediaType!}
+          {#each TYPES as { type, label } (type)}
             {@const line = `format:${type}`}
             <Line
-              label={t(page.key, page.english)}
+              {label}
               value={String(data.settings[FORMAT_KEYS[type]])}
               open={openLine === line}
               onclick={() => toggle(line)}
@@ -1061,7 +1086,7 @@
                     class="field h-[38px] font-mono text-[13px]"
                     value={modelOf(type)}
                     oninput={(event) => (models[type] = event.currentTarget.value)}
-                    aria-label={t(page.key, page.english)}
+                    aria-label={label}
                     spellcheck="false"
                     autocomplete="off"
                     autofocus
@@ -1069,7 +1094,10 @@
                 </form>
                 <p class="mt-2 text-[12px] leading-[1.5] text-faint">
                   <code class="font-mono">{VARIABLES[type]}</code>
-                  {#if type === "music"}· {t("web_slash_folder", "a / makes a folder")}{/if}
+                  {#if VARIABLES[type].endsWith("/")}· {t(
+                      "web_slash_folder",
+                      "a / makes a folder",
+                    )}{/if}
                 </p>
                 <div class="mt-2.5 flex gap-2">
                   <button
@@ -1093,6 +1121,27 @@
                   </button>
                 </div>
               </OpenBox>
+            {/if}
+            {#if type === "books"}
+              <Line label={t("settings_book_layout", "Book layout")}>
+                <Choice
+                  label={t("settings_book_layout", "Book layout")}
+                  options={[
+                    { value: "author", label: t("settings_by_author", "By author") },
+                    { value: "series", label: t("settings_by_series", "By series") },
+                  ]}
+                  value={layout}
+                  onchoose={chooseLayout}
+                />
+              </Line>
+              {@render hint(
+                layout === "series"
+                  ? t(
+                      "settings_by_series_hint",
+                      "A folder per author, then one per series. A book without a series: Author/Title.",
+                    )
+                  : t("settings_by_author_hint", "A folder per author, then one per book."),
+              )}
             {/if}
           {/each}
         </div>
@@ -1243,7 +1292,7 @@
         label={t("web_live_preview", "Live preview")}
         type={example}
         model={modelOf(example)}
-        destination={data.folders[example]?.[0] ?? ""}
+        destination={destinationOf(example)}
         source={data.folders.sources[0] ?? ""}
         {mode}
       />

@@ -11,8 +11,21 @@ export const FORMAT_KEYS: Record<string, string> = {
   tv: "video_format",
   music: "music_format",
   books: "book_format",
+  comics: "comic_format",
   games: "game_format",
 };
+
+/** The ready-made book models: by author (a folder per book) or by series.
+ * As BOOK_FORMAT and SERIES_BOOK_FORMAT of src/sok/config/config_manager.py. */
+export const BOOK_LAYOUTS = {
+  author: "{author} - {title} ({year})",
+  series: "{author}/{series}/{series_number} - {title}",
+} as const;
+export type BookLayout = keyof typeof BOOK_LAYOUTS;
+
+/** The layout of a book model: by series when it makes folders. */
+export const bookLayout = (model: string): BookLayout =>
+  model.includes("/") ? "series" : "author";
 
 /** The colors of the stand-in poster of each example, and of its light. */
 export const EXAMPLE_COLORS: Record<string, [string, string]> = {
@@ -20,6 +33,7 @@ export const EXAMPLE_COLORS: Record<string, [string, string]> = {
   tv: ["#5f8fb0", "#14273a"],
   music: ["#c0607e", "#3a1220"],
   books: ["#c99a5b", "#3d2a12"],
+  comics: ["#e0503a", "#3a1208"],
   games: ["#5fae9d", "#0f3029"],
 };
 export const EXAMPLE_LIGHTS: Record<string, string> = {
@@ -27,6 +41,7 @@ export const EXAMPLE_LIGHTS: Record<string, string> = {
   tv: "95, 143, 176",
   music: "192, 96, 126",
   books: "201, 154, 91",
+  comics: "224, 80, 58",
   games: "95, 174, 157",
 };
 
@@ -42,9 +57,10 @@ interface Example {
   before: string;
   values: Record<string, string>;
   extension: string;
-  /** Music: a "/" of the model makes folders. */
+  /** Music, books, comics: a "/" of the model makes folders. */
   foldersInModel?: boolean;
-  /** The folders before the name; "{season}" is the word of the language. */
+  /** The folders before the name; "{season}" is the word of the language. A
+   * model that makes its own folders replaces them. */
   folders?: string[];
 }
 
@@ -89,9 +105,32 @@ export const EXAMPLES: Record<string, Example> = {
     title: "Dune",
     year: "1965",
     before: "dune_frank_herbert.epub",
-    values: { author: "Frank Herbert", title: "Dune", year: "1965" },
+    values: {
+      author: "Frank Herbert",
+      title: "Dune",
+      year: "1965",
+      series: "Dune",
+      series_number: "01",
+    },
     extension: ".epub",
-    folders: [filled("Frank Herbert")],
+    foldersInModel: true,
+    // By author, a book gets its own folder (Book.get_folder_structure).
+    folders: [filled("Frank Herbert"), filled("Frank Herbert - Dune (1965)")],
+  },
+  comics: {
+    title: "One Piece",
+    year: "2022",
+    before: "One.Piece.T101.FR.cbz",
+    values: {
+      series: "One Piece",
+      volume: "101",
+      series_number: "101",
+      title: "Les stars entrent en scène",
+      author: "Eiichiro Oda",
+      year: "2022",
+    },
+    extension: ".cbz",
+    foldersInModel: true,
   },
   games: {
     title: "Celeste",
@@ -174,7 +213,10 @@ export function previewPath(
     .filter((part) => part.replace(new RegExp(`[${OPEN}${CLOSE}]`, "g"), "").trim());
   if (!parts.length) return null;
   parts[parts.length - 1] += example.extension;
-  const folders = (example.folders ?? []).map((folder) => folder.replace("{season}", season));
+  const own = example.foldersInModel && model.includes("/");
+  const folders = (own ? [] : (example.folders ?? [])).map((folder) =>
+    folder.replace("{season}", season),
+  );
   const root = destination.replace(/\/+$/, "");
   return pieces([root, ...folders, ...parts].join("/"));
 }

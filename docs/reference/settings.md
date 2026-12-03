@@ -20,12 +20,12 @@ folder, with its key, the rename history and the log (`data_dir()` and
 | `language`                                                                                                    | `en`                                          | Appearance         | Language of the interface and of the folder names (`Season`, `Saison`…)                                                                                          |
 | `theme`                                                                                                       | `system`                                      | Appearance         | `light`, `dark`, or `system` to follow the system                                                                                                                |
 | `default_video_path`, `default_series_path`, `default_music_path`, `default_books_path`, `default_games_path` | empty                                         | Destinations       | Destination folder filled in on the pages of that type. TV shows use `default_video_path` while `default_series_path` is empty                                   |
-| `default_comics_path`                                                                                         | empty                                         |                    | Destination of the comics and manga of the Books page; empty, they go with the books                                                                             |
+| `default_comics_path`                                                                                         | empty                                         | Destinations       | Destination of the comics and manga of the Books page; empty, they go with the books                                                                             |
 | `movie_format`                                                                                                | `{title} ({year})`                            | File names         | Name of a movie. Also `{quality}`                                                                                                                                |
 | `video_format`                                                                                                | `{title} S{season}E{episode} {episode_title}` | File names         | Name of an episode. Also `{season_num}`, `{episode_num}` (not padded)                                                                                            |
 | `music_format`                                                                                                | `{artist} - {album}/{track} - {title}`        | File names         | Folders and name of a track: one part per folder, the name last. Also `{year}`                                                                                   |
-| `book_format`                                                                                                 | `{author} - {title} ({year})`                 | File names         | Name of a book found online; a `/` makes a folder (without one, the book gets its own folder). A new install gets `{author}/{series}/{series_number} - {title}` |
-| `comic_format`                                                                                                | `{series}/{series} - T{volume} - {title}`     |                    | Folders and name of a comic or a manga. `{volume}` and `{series_number}` are the same number                                                                     |
+| `book_format`                                                                                                 | `{author} - {title} ({year})`                 | File names         | Name of a book found online; a `/` makes a folder (without one, the book gets its own folder). A new install gets `{author}/{series}/{series_number} - {title}`. "Book layout" (By author, By series) sets one of the two ready-made models |
+| `comic_format`                                                                                                | `{series}/{series} - T{volume} - {title}`     | File names         | Folders and name of a comic or a manga. `{volume}` and `{series_number}` are the same number                                                                     |
 | `game_format`                                                                                                 | `{title} {tags}`                              | File names         | Name of a one-file game found online. Also `{year}`, `{platform}`; `{tags}` are those of the dump                                                                |
 | `input_patterns`                                                                                              | `{}`                                          | Input Formats      | Patterns of the file names, per kind: `episode`, `movie`, `music`, `book`, `game` ([Reading the file names](/architecture/organizing/#2-reading-the-file-names)) |
 | `create_folders`                                                                                              | `true`                                        | Behavior           | Creates the missing folders; when off, a file whose folder is missing is an error                                                                                |
@@ -50,9 +50,14 @@ names then lose the characters that Windows does not accept:
 In Settings › File names, a model is saved when its field loses the focus or
 its line is closed, and only if it can be used: closed braces and only the
 variables of its type (the renaming of movies and TV shows stops on an unknown
-one). The live preview next
-to it fills the model of an example file with `fill_format()` and
-`format_name()`, as the renaming does (`sok.ui.components.settings.preview`).
+one). Under Books, "Book layout" (By author, By series) saves one of the two
+ready-made book models (`BOOK_FORMAT`, `SERIES_BOOK_FORMAT`); the word chosen
+follows the model typed (by series when it has a `/`). Comics have their own
+line. The live preview next to it fills the model of an example file with
+`fill_format()` and `format_name()`, as the renaming does
+(`sok.ui.components.settings.preview`): a book by author shows its own
+folder, a model with a `/` its folders. In Settings › Destinations, "Comics"
+shows "Same as books" while it is empty.
 
 In Settings › Sources, each type of media starts with a "Searched first" line
 whose words are its services: a click sets `preferred_api_*`

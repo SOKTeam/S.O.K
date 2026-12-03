@@ -305,8 +305,11 @@ interface at each change and sends the `/api` requests to the server.
   time: a key (its fields, Save, Test, Remove, "Get a key"; Test tries the
   key typed, else the saved one), a target of the notifications (its fields,
   Save, Test once set, Remove), a name model (its field and its fields
-  `{title}`…). A refused change shows its error at the top (a folder: under
-  its role). **Browse…** opens the folder browser in the scene
+  `{title}`…). Comics have a destination role (`comics`, "Same as books"
+  while empty) and a model of their own, right after the books; under the
+  book model, "Book layout" (By author, By series) saves one of the two
+  ready-made book models (`BOOK_LAYOUTS` in `lib/namePreview.ts`). A refused
+  change shows its error at the top (a folder: under its role). **Browse…** opens the folder browser in the scene
   (`FolderPicker`: the folders of the server, its path can be typed), next
   to the last folder of the role, or next to the sources. In `link` mode,
   each hard link that cannot be made shows under the file mode, in a caution

@@ -20,7 +20,13 @@ from sok.ui.components.settings.formats_section import (
 )
 from sok.ui.components.settings.layout import Choice, Switch
 from sok.ui.components.settings.paths_section import PathsSection
-from sok.ui.components.settings.preview import _CLOSE, _OPEN, preview_parts
+from sok.ui.components.settings.preview import (
+    _CLOSE,
+    _OPEN,
+    preview_folders,
+    preview_parts,
+)
+from sok.config.config_manager import BOOK_FORMAT, SERIES_BOOK_FORMAT
 
 
 @pytest.fixture
@@ -82,7 +88,28 @@ class TestPreviewParts:
         ]
 
     def test_a_model_without_values_gives_no_name(self):
-        assert preview_parts("book_format", "{series}") == []
+        assert preview_parts("movie_format", "{episode}") == []
+
+    def test_books_by_series_make_their_folders(self):
+        parts = plain(preview_parts("book_format", SERIES_BOOK_FORMAT))
+        assert parts == ["Frank Herbert", "Dune", "01 - Dune.epub"]
+        assert preview_folders("book_format", SERIES_BOOK_FORMAT) == []
+
+    def test_books_by_author_get_their_own_folder(self):
+        assert plain(preview_folders("book_format", BOOK_FORMAT)) == [
+            "Frank Herbert",
+            "Frank Herbert - Dune (1965)",
+        ]
+        assert plain(preview_parts("book_format", BOOK_FORMAT)) == [
+            "Frank Herbert - Dune (1965).epub"
+        ]
+
+    def test_a_comic_is_named_with_its_volume(self):
+        model = "{series}/{series} - T{volume} - {title}"
+        assert plain(preview_parts("comic_format", model)) == [
+            "One Piece",
+            "One Piece - T101 - Les stars entrent en scène.cbz",
+        ]
 
 
 @pytest.fixture
@@ -132,6 +159,34 @@ class TestFormatsSection:
         assert config.get("movie_format") == before
         assert not formats._error.isHidden()
 
+    def test_the_layout_follows_the_book_model(self, formats, config):
+        config.set("book_format", BOOK_FORMAT)
+        formats.load()
+        assert formats._layout.choice.value() == "author"
+
+        formats._toggle("book_format")
+        formats._input.setText("{author}/{title}")
+
+        assert formats._layout.choice.value() == "series"
+
+    def test_choosing_a_layout_saves_its_model(self, qtbot, formats, config):
+        config.set("book_format", BOOK_FORMAT)
+        formats.load()
+
+        with qtbot.waitSignal(formats.model_changed) as signal:
+            formats._layout.choice._click("series")
+
+        assert config.get("book_format") == SERIES_BOOK_FORMAT
+        assert formats._rows["book_format"].value.text() == SERIES_BOOK_FORMAT
+        assert signal.args == ["book_format", SERIES_BOOK_FORMAT]
+
+    def test_the_comic_model_accepts_its_variables(self, formats, config):
+        formats._toggle("comic_format")
+        formats._input.setText("{series}/{series_number} - {title}")
+        formats._toggle("comic_format")
+
+        assert config.get("comic_format") == "{series}/{series_number} - {title}"
+
     def test_a_variable_is_inserted_at_the_cursor(self, formats, config):
         formats._toggle("movie_format")
         formats._input.setText("{title} ")
@@ -152,6 +207,17 @@ class TestPathsSection:
         label = section._paths["default_series_path"]
         assert label.property("empty") == "true"
         assert section._paths["default_video_path"].toolTip() == str(tmp_path)
+
+    def test_comics_show_they_follow_the_books(self, qtbot, config, tmp_path):
+        config.set("default_books_path", str(tmp_path))
+        section = PathsSection(config)
+        qtbot.addWidget(section)
+
+        section.load()
+
+        label = section._paths["default_comics_path"]
+        assert label.property("empty") == "true"
+        assert label.toolTip() == ""
 
 
 class TestWidgets:
