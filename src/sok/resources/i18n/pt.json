@@ -1193,5 +1193,15 @@
     "web_folders_made_again_one": "{n} · recriada",
     "web_folders_made_again_other": "{n} · recriadas",
     "web_put_in_trash": "posto no lixo do S.O.K",
-    "web_undo_fix": "Anular esta correção"
+    "web_undo_fix": "Anular esta correção",
+    "show_in_explorer": "Mostrar no Explorador",
+    "show_in_files": "Mostrar em Ficheiros",
+    "library_unreadable_one": "O S.O.K não consegue ler {n} pasta de {path}.",
+    "library_unreadable_other": "O S.O.K não consegue ler {n} pastas de {path}.",
+    "library_trash_days": "Dias no lixo",
+    "library_n_days_one": "{n} dia",
+    "library_n_days_other": "{n} dias",
+    "library_trash_hint": "Uma correção da biblioteca põe os duplicados e as pastas sem conteúdo no lixo do S.O.K, no mesmo disco. Enquanto não for esvaziado, o Histórico repõe-nos.",
+    "library_check_at_launch": "Verificar a biblioteca ao abrir",
+    "library_check_at_launch_hint": "Quando a última verificação tem mais de uma semana. Caso contrário, o S.O.K só verifica quando pedes, a partir da Biblioteca."
 }

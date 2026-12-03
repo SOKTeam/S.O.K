@@ -74,6 +74,7 @@ from sok.ui.pages.games_page import GamesPage
 from sok.ui.pages.music_page import MusicPage
 from sok.ui.pages.settings_page import SettingsPage
 from sok.ui.pages.history_page import HistoryPage
+from sok.ui.pages.library_page import LibraryPage
 from sok.ui.components.integrations.discord import setup_discord_rpc
 from sok.ui.components.integrations.updates import check_and_show_updates
 from sok.config import get_config_manager
@@ -86,6 +87,7 @@ from sok.ui.i18n import tr, reload_language
 HOME_PAGE = 0
 SETTINGS_PAGE = 6
 HISTORY_PAGE = 7
+LIBRARY_PAGE = 8
 # Media pages in the order of the navigation: Movies, TV shows, Music,
 # Books, Games.
 NAV_PAGES = (2, 1, 3, 4, 5)
@@ -225,6 +227,11 @@ class MainWindow(QMainWindow):
         if self._config.get("check_updates"):
             QTimer.singleShot(2000, lambda: check_and_show_updates(self))
 
+        # The check of the library at launch, when it is on in the settings
+        # and the last check is over a week old.
+        if self._library.store.due_at_launch():
+            QTimer.singleShot(3000, lambda: self._library.start_check(auto=True))
+
     def _build(self):
         """Build the main window layout.
 
@@ -276,7 +283,11 @@ class MainWindow(QMainWindow):
         self._navbar = NavBar(
             HOME_PAGE,
             [(i, self._nav_titles()[i]) for i in NAV_PAGES],
-            [(HISTORY_PAGE, "history"), (SETTINGS_PAGE, "settings")],
+            [
+                (LIBRARY_PAGE, "library"),
+                (HISTORY_PAGE, "history"),
+                (SETTINGS_PAGE, "settings"),
+            ],
         )
         self._navbar.navigate.connect(self._go)
         self._set_nav_tooltips()
@@ -417,6 +428,13 @@ class MainWindow(QMainWindow):
         self._pages.addWidget(settings_page)
 
         self._pages.addWidget(HistoryPage())
+
+        library_page = LibraryPage()
+        library_page.history_requested.connect(lambda: self._go(HISTORY_PAGE))
+        self._pages.addWidget(library_page)
+        self._library = library_page
+        # The first destination folder chosen: S.O.K checks the library once.
+        settings_page.paths_section.changed.connect(self._first_library_check)
 
         # The done screen of the batch pages opens the history.
         for page in self._pages.findChildren(BatchPage):
@@ -661,6 +679,13 @@ class MainWindow(QMainWindow):
         for i in range(self._pages.count()):
             yield self._pages.widget(i)
 
+    def _first_library_check(self) -> None:
+        """Check the library once, when the destination folders are first
+        set (never checked before)."""
+        store = self._library.store
+        if store.never_checked() and store.all_roots():
+            self._library.start_check(auto=True)
+
     def _go(self, idx: int):
         """Navigate to a page by index.
 
@@ -709,6 +734,7 @@ class MainWindow(QMainWindow):
             tr("games", "Games"),
             tr("settings", "Settings"),
             tr("history", "History"),
+            tr("web_library", "Library"),
         ]
 
     def _update_title_by_index(self, idx: int):

@@ -22,6 +22,7 @@ puts what it renames, and lists what to look at. It is the core of the
 | `sok/library/quality.py`   | `best_copy()`: the copy of a duplicate kept by default                           |
 | `sok/library/online.py`    | `check_online()`: the episodes and tracks a series or an album lacks             |
 | `sok/library/report.py`    | `LibraryReport` and its `Finding`s, `Counts`, `RootStatus`; `to_dict()` for JSON |
+| `sok/library/store.py`     | `LibraryStore`: the last check of the desktop app, its fixes and choices         |
 
 ## What it never does
 
@@ -288,3 +289,27 @@ one check to the next (`Finding.id`).
 S.O.K Server runs the check, its fixes and the purge of the trash in its
 background slot, each night when due: see
 [Library check](/server/overview/#library-check).
+
+## In the desktop app
+
+`LibraryStore` (`sok/library/store.py`) does for the desktop app what
+`server/library.py` does for the server, without Qt: the roots come from the
+`default_*_path` settings (the series from the movies folder while theirs is
+empty), and the last check is kept whole in `library-report.json`, beside the
+history, with `library-choices.json` and `library-cache.json`. `check()` empties
+the old days of the trash (`library_trash_days`), reads the folders, then asks
+the services; a check stopped (`Stopped`, raised by its progress callback) or
+that failed keeps the report before it. `fix()`, `leave()` and `choose()` work
+on that report.
+
+The screen is `ui/pages/library_page.py` (the Library icon of the navigation),
+its words `ui/pages/library_texts.py` (the `web_library_*` keys of the server
+screen), and `ui/workers/library_worker.py` runs the check and the changes off
+the GUI thread. "Fix" has ⌘↩ (Ctrl+Enter); "Show in Finder" (Explorer,
+Files) shows the file or folder of a finding, except for what is missing and
+the series to identify.
+
+The app is not always open, so it has no weekly check: it checks on demand,
+once when the destination folders are first set (never checked before), and
+at launch when `library_check_at_launch` is on and the last check is over a
+week old. Settings → Library holds both settings.

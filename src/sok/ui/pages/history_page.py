@@ -47,6 +47,7 @@ from PySide6.QtWidgets import (
 
 from sok.config import get_config_manager
 from sok.core.history import COPY, LINK, Move, Operation, get_history
+from sok.library.inventory import TRASH_FOLDER
 from sok.ui import message_box
 from sok.ui.components.thin_scroll_bar import RAIL, thin_scroll_bar
 from sok.ui.components.base import KeyButton, parse_color
@@ -81,9 +82,32 @@ def main_moves(operation: Operation) -> List[Move]:
     return [m for m in operation.moves if m.follows is None] or list(operation.moves)
 
 
+# The kind of a fix of the library check (sok.library.actions).
+LIBRARY_KIND = "library"
+
+
+def in_trash(path: str) -> bool:
+    """Whether a file went to the S.O.K trash (a fix of the library)."""
+    return TRASH_FOLDER in Path(path).parts
+
+
 def operation_title(operation: Operation) -> str:
     """ "17 movies sorted", in the words of the page it was made on."""
     count = len(main_moves(operation))
+    if operation.kind == LIBRARY_KIND:
+        if count or not operation.removed_folders:
+            return trn(
+                "web_op_library",
+                count,
+                "{n} file fixed in the library",
+                "{n} files fixed in the library",
+            )
+        return trn(
+            "web_op_library_folders",
+            len(operation.removed_folders),
+            "{n} empty folder removed",
+            "{n} empty folders removed",
+        )
     kind = OPERATION_KINDS.get(operation.kind)
     if kind is None:
         return trn("history_files_sorted", count, "{n} file sorted", "{n} files sorted")
@@ -232,7 +256,20 @@ class OperationRow(QWidget):
         source = common_parent([m.source for m in moves])
         target = common_parent([m.target for m in moves])
         parts = []
-        if source is not None:
+        if operation.kind == LIBRARY_KIND:
+            # Where the fix was: the folder of its files and removed folders.
+            source = common_parent(
+                [m.source for m in moves]
+                + [str(Path(f) / "x") for f in operation.removed_folders]
+            )
+            target = None
+            if source is not None:
+                parts.append(
+                    tr("web_op_library_in", "In {folder}").format(
+                        folder=display_path(source, 48)
+                    )
+                )
+        elif source is not None:
             parts.append(
                 tr("history_from", "From {0}").format(display_path(source, 36))
             )
@@ -644,7 +681,26 @@ class HistoryScene(QWidget):
         fields = []
         # The paths are shortened; the whole one shows under the mouse.
         tips = {}
-        if source is not None:
+        if op.kind == LIBRARY_KIND:
+            # A fix of the library: where, and the empty folders removed.
+            source = common_parent(
+                [m.source for m in moves]
+                + [str(Path(f) / "x") for f in op.removed_folders]
+            )
+            target = None
+            transfer = ""
+            if source is not None:
+                label = tr("web_in", "In")
+                fields.append((label, display_path(source, 28)))
+                tips[label] = str(source)
+            if op.removed_folders:
+                fields.append(
+                    (
+                        tr("web_fact_folders_removed", "Empty folders removed"),
+                        str(len(op.removed_folders)),
+                    )
+                )
+        if op.kind != LIBRARY_KIND and source is not None:
             label = tr("history_field_from", "From")
             fields.append((label, display_path(source, 28)))
             tips[label] = str(source)
@@ -652,7 +708,8 @@ class HistoryScene(QWidget):
             label = tr("history_field_to", "To")
             fields.append((label, display_path(target, 28)))
             tips[label] = str(target)
-        fields.append((tr("history_field_transfer", "Transfer"), transfer))
+        if transfer:
+            fields.append((tr("history_field_transfer", "Transfer"), transfer))
         size = operation_size(op)
         if size:
             fields.append((tr("batch_size", "Size"), human_size(size)))
@@ -674,9 +731,16 @@ class HistoryScene(QWidget):
                 )
             except ValueError:
                 new = Path(move.target).name
-            line = _FileLine(
-                new, f"{tr('batch_was', 'was')} {Path(move.source).name}", move.undone
-            )
+            if move.purged:
+                was = tr("web_purged_on", "emptied from the trash on {day}").format(
+                    day=move.purged
+                )
+            elif in_trash(move.target):
+                new = Path(move.target).name
+                was = tr("web_put_in_trash", "put in the S.O.K trash")
+            else:
+                was = f"{tr('batch_was', 'was')} {Path(move.source).name}"
+            line = _FileLine(new, was, move.undone or bool(move.purged))
             line.button.clicked.connect(lambda _=False, i=index: self.undo_file.emit(i))
             self._files.addWidget(line)
             self._lines.append(line)
@@ -688,7 +752,11 @@ class HistoryScene(QWidget):
         )
         self._more.setVisible(rest > 0)
         self._fit_files(scrolled)
-        self.undo_btn.setText(tr("home_undo_last", "Undo this rename"))
+        self.undo_btn.setText(
+            tr("web_undo_fix", "Undo this fix")
+            if op.kind == LIBRARY_KIND
+            else tr("home_undo_last", "Undo this rename")
+        )
         self.open_btn.setText(tr("batch_open_folder", "Open the folder"))
         self.undo_btn.setVisible(not op.undone)
         self._restyle()

@@ -52,7 +52,7 @@ from PySide6.QtWidgets import (
 )
 
 from sok.config import get_config_manager
-from sok.core.history import get_history
+from sok.core.history import Operation, get_history
 from sok.core.interfaces import ContentType
 from sok.file_operations.detection import (
     DetectedFile,
@@ -184,6 +184,11 @@ def first_name() -> str:
         return ""
     parts = name.split()
     return parts[0] if parts else ""
+
+
+def renames(operations: List[Operation]) -> List[Operation]:
+    """The renames of the history: a fix of the library check is not one."""
+    return [op for op in operations if op.moves and op.kind != "library"]
 
 
 def when_text(moment: datetime, today: Optional[date] = None) -> str:
@@ -873,7 +878,7 @@ class HomePage(QWidget):
             if name
             else tr("home_hello", "Hello")
         )
-        operations = [op for op in get_history().operations() if op.moves]
+        operations = renames(get_history().operations())
         if not operations:
             return hello
         try:
@@ -884,7 +889,7 @@ class HomePage(QWidget):
         return f"{hello} · {last}"
 
     def _update_band(self) -> None:
-        operations = [op for op in get_history().operations() if op.moves]
+        operations = renames(get_history().operations())
         op = operations[0] if operations else None
         if op is None or op.undone:
             self._band.setVisible(False)

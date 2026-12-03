@@ -1317,5 +1317,17 @@
     "web_folders_made_again_few": "{n} · odtworzone",
     "web_folders_made_again_many": "{n} · odtworzonych",
     "web_put_in_trash": "przeniesiony do kosza S.O.K",
-    "web_undo_fix": "Cofnij tę poprawkę"
+    "web_undo_fix": "Cofnij tę poprawkę",
+    "show_in_explorer": "Pokaż w Eksploratorze",
+    "show_in_files": "Pokaż w Plikach",
+    "library_unreadable_one": "S.O.K nie może odczytać {n} folderu w {path}.",
+    "library_unreadable_few": "S.O.K nie może odczytać {n} folderów w {path}.",
+    "library_unreadable_many": "S.O.K nie może odczytać {n} folderów w {path}.",
+    "library_trash_days": "Dni w koszu",
+    "library_n_days_one": "{n} dzień",
+    "library_n_days_few": "{n} dni",
+    "library_n_days_many": "{n} dni",
+    "library_trash_hint": "Poprawka biblioteki przenosi duplikaty i foldery bez multimediów do kosza S.O.K, na tym samym dysku. Dopóki nie zostanie opróżniony, Historia przywraca je na miejsce.",
+    "library_check_at_launch": "Sprawdzaj bibliotekę przy uruchomieniu",
+    "library_check_at_launch_hint": "Gdy ostatnie sprawdzenie ma ponad tydzień. W przeciwnym razie S.O.K sprawdza tylko na twoją prośbę, z Biblioteki."
 }

@@ -1193,5 +1193,15 @@
     "web_folders_made_again_one": "{n} · recréé",
     "web_folders_made_again_other": "{n} · recréés",
     "web_put_in_trash": "mis dans la corbeille de S.O.K",
-    "web_undo_fix": "Annuler cette correction"
+    "web_undo_fix": "Annuler cette correction",
+    "show_in_explorer": "Afficher dans l’Explorateur",
+    "show_in_files": "Afficher dans Fichiers",
+    "library_unreadable_one": "S.O.K ne peut pas lire {n} dossier de {path}.",
+    "library_unreadable_other": "S.O.K ne peut pas lire {n} dossiers de {path}.",
+    "library_trash_days": "Jours dans la corbeille",
+    "library_n_days_one": "{n} jour",
+    "library_n_days_other": "{n} jours",
+    "library_trash_hint": "Une correction de la bibliothèque met les doublons et les dossiers sans média dans la corbeille de S.O.K, sur le même disque. Tant qu’elle n’est pas vidée, l’Historique les remet en place.",
+    "library_check_at_launch": "Vérifier la bibliothèque au lancement",
+    "library_check_at_launch_hint": "Quand la dernière vérification a plus d’une semaine. Sinon, S.O.K vérifie seulement quand tu le demandes, depuis la Bibliothèque."
 }
