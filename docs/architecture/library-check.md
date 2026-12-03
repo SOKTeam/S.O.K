@@ -262,4 +262,16 @@ of the settings (30 days by default); the history marks the files deleted
 
 **Choices.** `remember_choice()` keeps what the user picked for an
 `unidentified` finding at once, with no "Fix": it moves no file. The next
-check uses it.
+check uses it, and `check_item()` looks that one series or album up at once:
+the finding becomes what it lacks (or goes), without a whole new check. It
+needs the series and albums of the report: `to_dict(items=True)` keeps them,
+and `LibraryReport.from_dict()` reads the report back.
+
+**Left as is.** `LibraryChoices.leave()` keeps the id of a finding the user
+leaves as it is (`left:<id>` in the choices file); the screens hide it from
+the next checks until `show_again()`. The id of a finding stays the same from
+one check to the next (`Finding.id`).
+
+S.O.K Server runs the check, its fixes and the purge of the trash in its
+background slot, each night when due: see
+[Library check](/server/overview/#library-check).
