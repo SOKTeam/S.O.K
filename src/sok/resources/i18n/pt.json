@@ -1203,5 +1203,13 @@
     "library_n_days_other": "{n} dias",
     "library_trash_hint": "Uma correção da biblioteca põe os duplicados e as pastas sem conteúdo no lixo do S.O.K, no mesmo disco. Enquanto não for esvaziado, o Histórico repõe-nos.",
     "library_check_at_launch": "Verificar a biblioteca ao abrir",
-    "library_check_at_launch_hint": "Quando a última verificação tem mais de uma semana. Caso contrário, o S.O.K só verifica quando pedes, a partir da Biblioteca."
+    "library_check_at_launch_hint": "Quando a última verificação tem mais de uma semana. Caso contrário, o S.O.K só verifica quando pedes, a partir da Biblioteca.",
+    "web_library_unavailable": "indisponível",
+    "web_library_check": "Verificar",
+    "web_home_library_gone": "{path} não está lá.",
+    "web_home_library_never": "Ainda não verificada.",
+    "web_home_library_clean": "Nada a assinalar · verificada {when}",
+    "web_home_library_checked": "verificada {when}",
+    "web_home_library_points_one": "{n} ponto a verificar",
+    "web_home_library_points_other": "{n} pontos a verificar"
 }

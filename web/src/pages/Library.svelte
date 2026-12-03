@@ -15,6 +15,8 @@
   import { errorText } from "../lib/errors";
   import { i18n, t, tn } from "../lib/i18n.svelte";
   import {
+    checkedWhen,
+    countFacts,
     chooseIdentity,
     fixFindings,
     leaveFinding,
@@ -206,15 +208,6 @@
     return new Intl.DateTimeFormat(i18n.language, { day: "numeric", month: "short" }).format(
       new Date(value),
     );
-  }
-
-  /** "today at 14:21", "on 3 Dec at 04:00". */
-  function whenText(value: string): string {
-    const date = new Date(value);
-    const today = new Date();
-    return date.toDateString() === today.toDateString()
-      ? t("web_library_today_at", "today at {time}", { time: time(value) })
-      : t("web_library_on_at", "on {day} at {time}", { day: day(value), time: time(value) });
   }
 
   /** The next weekly check: local time of the server, "Monday at 04:00". */
@@ -459,31 +452,7 @@
   // ---------------------------------------------------------- The scene
 
   const sceneFacts = $derived.by<Fact[]>(() => {
-    const counts = report?.counts ?? {};
-    const list: Fact[] = [
-      { label: TYPE_NAMES.movies, value: String(counts.movies ?? 0) },
-      {
-        label: TYPE_NAMES.tv,
-        value: t("web_library_series_episodes", "{series} · {episodes} episodes", {
-          series: counts.series ?? 0,
-          episodes: counts.episodes ?? 0,
-        }),
-      },
-      {
-        label: TYPE_NAMES.music,
-        value: tn("web_library_tracks", counts.tracks ?? 0, "{n} track", "{n} tracks"),
-      },
-      {
-        label: TYPE_NAMES.books,
-        value: counts.comics
-          ? t("web_library_books_comics", "{n} · {comics} comics", {
-              n: counts.books ?? 0,
-              comics: counts.comics,
-            })
-          : String(counts.books ?? 0),
-      },
-      { label: TYPE_NAMES.games, value: String(counts.games ?? 0) },
-    ];
+    const list: Fact[] = countFacts(report?.counts ?? {});
     if (summary?.next) {
       list.push({
         label: t("web_library_next", "Next check"),
@@ -1124,7 +1093,7 @@
           {t("web_library_fixed_at", "Fixed at {time}", { time: time(done.at) })}
         {:else}
           {#if !report.complete}{t("web_library_partial", "Partial check")} ·{/if}
-          {t("web_library_checked", "Checked {when}", { when: whenText(summary!.last!.date) })}
+          {t("web_library_checked", "Checked {when}", { when: checkedWhen(summary!.last!.date) })}
         {/if}
       </div>
       <h1 class="m-0 text-[50px] leading-[1.04] font-[650] tracking-[-0.04em]">

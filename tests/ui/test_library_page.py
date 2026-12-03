@@ -37,8 +37,8 @@ def no_user_patterns(monkeypatch):
 def english(monkeypatch):
     """The English texts, whatever the language of the settings."""
 
-    def plural(key, n, one, other):
-        return (one if n == 1 else other).replace("{n}", str(n))
+    def plural(key, n, one, other, shown=None):
+        return (one if n == 1 else other).replace("{n}", shown or str(n))
 
     for module in (texts, history_page):
         monkeypatch.setattr(module, "tr", lambda key, default=None: default)

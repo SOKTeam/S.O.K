@@ -39,6 +39,7 @@ from sok.library.actions import (
 )
 from sok.library.checks import check_library
 from sok.library.choices import CHOICES_FILE, LibraryChoices
+from sok.library.counts import count_library, counts_of, history_mark
 from sok.library.online import CACHE_FILE, LookupCache, check_item, check_online
 from sok.library.report import (
     BOOKS,
@@ -53,6 +54,7 @@ from sok.library.report import (
 logger = logging.getLogger(__name__)
 
 REPORT_FILE = "library-report.json"
+COUNTS_FILE = "library-counts.json"
 WEEK = timedelta(days=7)
 
 # Phases of a running check.
@@ -171,14 +173,15 @@ class LibraryStore:
             return None
         return data if isinstance(data, dict) and "report" in data else None
 
-    def _write(self, data: Dict[str, Any]) -> None:
-        """Write the report whole or not at all."""
+    def _write(self, data: Dict[str, Any], path: Optional[Path] = None) -> None:
+        """Write the report (or another file of the store) whole or not at
+        all."""
         self.folder.mkdir(parents=True, exist_ok=True)
         handle, temp = tempfile.mkstemp(dir=self.folder, suffix=".tmp")
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as file:
                 json.dump(data, file, ensure_ascii=False)
-            os.replace(temp, self.path)
+            os.replace(temp, path or self.path)
         except BaseException:
             try:
                 os.unlink(temp)
@@ -234,6 +237,45 @@ class LibraryStore:
 
     def never_checked(self) -> bool:
         return not self.path.exists()
+
+    # ------------------------------------------------------------- Counts
+
+    def _mark(self) -> str:
+        history = self._history
+        if history is None:
+            from sok.core.history import get_history
+
+            history = get_history()
+        return history_mark(history.operations())
+
+    def counts(self) -> Optional[Dict[str, Any]]:
+        """The last count of the library (see sok.library.counts), or None
+        when it was never counted."""
+        try:
+            with open(self.folder / COUNTS_FILE, encoding="utf-8") as file:
+                data = json.load(file)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            logger.warning("Could not read %s: %s", COUNTS_FILE, exc)
+            return None
+        return data if isinstance(data, dict) and "counts" in data else None
+
+    def counts_due(self) -> bool:
+        """Whether to count again: never counted, or the history changed
+        since (a rename, an undo, a fix)."""
+        if not self.all_roots():
+            return False
+        stored = self.counts()
+        return stored is None or stored.get("mark") != self._mark()
+
+    def count(self) -> Optional[Dict[str, Any]]:
+        """Count the library now and keep it; None without destination
+        folder."""
+        result = count_library(self.roots(), self._mark())
+        if result is not None:
+            self._write(result, self.folder / COUNTS_FILE)
+        return result
 
     # ------------------------------------------------------------ A check
 
@@ -305,6 +347,8 @@ class LibraryStore:
                 "report": report.to_dict(items=True),
             }
         )
+        # The check counted the library too.
+        self._write(counts_of(report, self._mark()), self.folder / COUNTS_FILE)
 
     # --------------------------------------------------------- Changes
 

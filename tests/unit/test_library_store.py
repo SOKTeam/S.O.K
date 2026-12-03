@@ -226,3 +226,35 @@ def test_an_unreadable_report_counts_as_none(store):
     store.folder.mkdir(parents=True)
     store.path.write_text("{")
     assert store.summary() is None
+
+
+def test_the_library_is_counted_again_after_a_rename(store, folders):
+    assert store.counts() is None
+    assert store.counts_due()
+
+    found = store.count()
+
+    assert found["counts"]["movies"] == 1
+    assert found["counts"]["episodes"] == 1
+    assert found["unavailable"] == []
+    assert store.counts() == found
+    assert not store.counts_due()
+    # A fix is in the history: the counts are due again.
+    run_check(store)
+    finding = by_kind(store.summary())["name_format"]
+    store.fix([finding["id"]])
+    assert store.counts_due()
+
+
+def test_an_unplugged_folder_is_unavailable_not_zero(store, settings, tmp_path):
+    settings["default_music_path"] = str(tmp_path / "Unplugged")
+    found = store.count()
+    assert found["unavailable"] == ["music"]
+    assert found["gone"] == [str(tmp_path / "Unplugged")]
+    assert found["counts"]["movies"] == 1
+
+
+def test_a_check_counts_the_library_too(store):
+    run_check(store)
+    assert store.counts()["counts"]["movies"] == 1
+    assert not store.counts_due()

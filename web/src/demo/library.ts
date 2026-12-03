@@ -192,7 +192,22 @@ export function createLibrary(context: DemoContext) {
     return context.local(date).slice(0, 16);
   };
 
-  const status = () => ({ running, error: null, last, next: next() });
+  const COUNTS = {
+    movies: 412,
+    series: 38,
+    episodes: 1630,
+    tracks: 5210,
+    books: 290,
+    comics: 40,
+    games: 54,
+  };
+  const status = () => ({
+    running,
+    error: null,
+    last,
+    next: next(),
+    counts: { counts: COUNTS, unavailable: [], gone: [], date: last.finished },
+  });
 
   function summary(): LibrarySummary {
     return {
@@ -206,15 +221,7 @@ export function createLibrary(context: DemoContext) {
           "/media/Books",
           "/media/Games",
         ].map((path) => ({ path, media_types: [], available: true, unreadable: [] })),
-        counts: {
-          movies: 412,
-          series: 38,
-          episodes: 1630,
-          tracks: 5210,
-          books: 290,
-          comics: 40,
-          games: 54,
-        },
+        counts: COUNTS,
         findings,
         online: { tv: "done", music: "done" },
         complete: true,

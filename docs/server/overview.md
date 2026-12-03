@@ -1009,10 +1009,18 @@ analysis or a rename, which answer `library_running` meanwhile. A check:
 `purge`, `read` or `online`, the `folder` read and the `folders` read so far,
 the `media_type` looked up online with `done` and `total`), `error` (`failed`
 or `null`), `last` (`date`, `finished`, `auto`), `next` (the next weekly
-check, local time, or `null`) and `report` (`roots`, `counts`, `findings`,
+check, local time, or `null`), `counts` (the last count of the library for
+the home page, or `null`: see below) and `report` (`roots`, `counts`, `findings`,
 `online`, `complete`). Each finding adds `ready` (`is_ready()`: "Fix" takes it
 as it is) and `left` (left as it is). The events send the same without the
 report, at most every 0.25 s.
+
+The Analysis page shows "Your library" between the sources and the disks:
+`counts` (`counts`, `unavailable`, `gone`, `date`, `mark`) from
+`sok.library.counts`, kept in `options` (`library_counts`). The task of
+`Library` counts at start, then each minute when the history changed since
+(`counts_due()`: a rename, an undo, a fix) and no check runs; a check counts
+too. Each count sends a `library` event.
 
 - **Fix.** `POST /api/library/fix` with `{ids, keep?}` runs `fix_findings()`
   in the slot: one operation of the history, kind `library`. `keep` gives the

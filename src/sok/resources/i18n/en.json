@@ -1203,5 +1203,13 @@
     "library_n_days_other": "{n} days",
     "library_trash_hint": "A fix of the library puts duplicates and folders without media in the S.O.K trash, on the same disk. Until it is emptied, the History puts them back.",
     "library_check_at_launch": "Check the library at launch",
-    "library_check_at_launch_hint": "When the last check is over a week old. Otherwise S.O.K checks only when you ask, from the Library."
+    "library_check_at_launch_hint": "When the last check is over a week old. Otherwise S.O.K checks only when you ask, from the Library.",
+    "web_library_unavailable": "unavailable",
+    "web_library_check": "Check",
+    "web_home_library_gone": "{path} is not there.",
+    "web_home_library_never": "Not checked yet.",
+    "web_home_library_clean": "Nothing to report · checked {when}",
+    "web_home_library_checked": "checked {when}",
+    "web_home_library_points_one": "{n} point to look at",
+    "web_home_library_points_other": "{n} points to look at"
 }
