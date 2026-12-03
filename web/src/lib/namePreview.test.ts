@@ -51,6 +51,23 @@ describe("previewPath", () => {
     expect(text(path)).toBe("/m/Daft Punk/Discovery/01 - One More Time.flac");
   });
 
+  it("files a book by series in its author and series folders", () => {
+    const path = previewPath("books", "{author}/{series}/{series_number} - {title}", "/b", "S");
+    expect(text(path)).toBe("/b/Frank Herbert/Dune/01 - Dune.epub");
+  });
+
+  it("gives a book filed by author its own folder", () => {
+    const path = previewPath("books", "{author} - {title} ({year})", "/b", "S");
+    expect(text(path)).toBe(
+      "/b/Frank Herbert/Frank Herbert - Dune (1965)/Frank Herbert - Dune (1965).epub",
+    );
+  });
+
+  it("names a comic with its series and volume", () => {
+    const path = previewPath("comics", "{series}/{series} - T{volume} - {title}", "/bd", "S");
+    expect(text(path)).toBe("/bd/One Piece/One Piece - T101 - Les stars entrent en scène.cbz");
+  });
+
   it("gives nothing when the model gives no name", () => {
     expect(previewPath("movies", "{nothing}", "/media", "Season")).toBeNull();
     expect(previewPath("movies", "{", "/media", "Season")).toBeNull();

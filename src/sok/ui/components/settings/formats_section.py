@@ -10,9 +10,11 @@
 # ===----------------------------------------------------------------------=== #
 """File names section: the name model of each media type, as a dotted sheet.
 
-A line per type (Movies, TV shows, Music, Books, Games) with its model; a
-click opens it to edit the model, its variables under the field. The
-preview of the settings screen follows the line open, as it is typed.
+A line per type (Movies, TV shows, Music, Books, Comics, Games) with its
+model; a click opens it to edit the model, its variables under the field.
+Under Books, the layout of the books: by author (a folder per book) or by
+series, each a ready-made model. The preview of the settings screen follows
+the line open, as it is typed.
 """
 
 from string import Formatter
@@ -27,8 +29,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from sok.config.config_manager import AppConfig
-from sok.ui.components.settings.layout import SheetRow, VariableChip
+from sok.config.config_manager import BOOK_FORMAT, SERIES_BOOK_FORMAT, AppConfig
+from sok.ui.components.settings.layout import ChoiceLine, SheetRow, VariableChip
 from sok.ui.i18n import tr
 from sok.ui.theme import ui_font
 
@@ -68,6 +70,12 @@ MODELS: List[NameModel] = [
         ["author", "title", "year", "series", "series_number"],
     ),
     NameModel(
+        "comic_format",
+        "comics",
+        "Comics",
+        ["series", "volume", "title", "author", "year"],
+    ),
+    NameModel(
         "game_format",
         "games",
         "Games",
@@ -76,7 +84,20 @@ MODELS: List[NameModel] = [
 ]
 
 # Variables the engine fills without a key for them.
-HIDDEN_VARIABLES: Dict[str, List[str]] = {"video_format": ["season_num", "episode_num"]}
+HIDDEN_VARIABLES: Dict[str, List[str]] = {
+    "video_format": ["season_num", "episode_num"],
+    "comic_format": ["series_number"],
+}
+
+# The layouts of the books, each a ready-made model: by author, a folder per
+# book; by series, Author/Series/01 - Title. A model with a "/" is by series.
+BY_AUTHOR, BY_SERIES = "author", "series"
+BOOK_LAYOUTS = {BY_AUTHOR: BOOK_FORMAT, BY_SERIES: SERIES_BOOK_FORMAT}
+
+
+def book_layout(model: str) -> str:
+    """The layout of a book model: by series when it makes folders."""
+    return BY_SERIES if "/" in model else BY_AUTHOR
 
 
 def allowed_variables(model: "NameModel") -> List[str]:
@@ -147,6 +168,16 @@ class FormatsSection(QWidget):
             row.clicked.connect(lambda k=model.config_key: self._toggle(k))
             self._rows[model.config_key] = row
             layout.addWidget(row)
+            if model.config_key == "book_format":
+                self._layout = ChoiceLine([BY_AUTHOR, BY_SERIES])
+                self._layout.choice.chosen.connect(self._choose_layout)
+                layout.addWidget(self._layout)
+                self._layout_hint = QLabel()
+                self._layout_hint.setObjectName("SettingHint")
+                self._layout_hint.setFont(ui_font(13))
+                self._layout_hint.setWordWrap(True)
+                self._layout_hint.setContentsMargins(0, 0, 0, 8)
+                layout.addWidget(self._layout_hint)
 
         # One editor, moved into the line that is open.
         self._editor = QWidget()
@@ -220,6 +251,37 @@ class FormatsSection(QWidget):
         for key, row in self._rows.items():
             if not (row.is_open() and self._editing):
                 row.value.setText(self._config.get(key, "") or "")
+        books = self._config.get("book_format", "") or BOOK_FORMAT
+        if self._editing and self._key == "book_format":
+            books = self._input.text()
+        self._layout.choice.set_value(book_layout(books))
+        self._show_layout_hint(book_layout(books))
+
+    def _show_layout_hint(self, layout: str) -> None:
+        if layout == BY_SERIES:
+            text = tr(
+                "settings_by_series_hint",
+                "A folder per author, then one per series. A book without a "
+                "series: Author/Title.",
+            )
+        else:
+            text = tr(
+                "settings_by_author_hint", "A folder per author, then one per book."
+            )
+        self._layout_hint.setText(text)
+
+    def _choose_layout(self, layout: str) -> None:
+        """Give the books the ready-made model of a layout, and show it."""
+        model = BOOK_LAYOUTS[layout]
+        self._config.set("book_format", model)
+        if self._editing and self._key == "book_format":
+            self._input.blockSignals(True)
+            self._input.setText(model)
+            self._input.blockSignals(False)
+        self._key = "book_format"
+        self._show_values()
+        self._rows["book_format"].value.setText(model)
+        self.model_changed.emit("book_format", model)
 
     def _typed(self, *_args) -> None:
         model = self.current()
@@ -233,6 +295,9 @@ class FormatsSection(QWidget):
             and text.strip() == default_model(model.config_key)
         )
         self._rows[model.config_key].value.setText(text)
+        if model.config_key == "book_format":
+            self._layout.choice.set_value(book_layout(text))
+            self._show_layout_hint(book_layout(text))
         self.model_changed.emit(model.config_key, text)
 
     def _save(self) -> None:
@@ -262,6 +327,13 @@ class FormatsSection(QWidget):
     def retranslate(self):
         for model in MODELS:
             self._rows[model.config_key].name.setText(tr(model.tr_key, model.default))
+        self._layout.name.setText(tr("settings_book_layout", "Books filed"))
+        self._layout.choice.set_texts(
+            [
+                tr("settings_by_author", "By author"),
+                tr("settings_by_series", "By series"),
+            ]
+        )
         self._compatible.setText(
             tr("settings_media_servers", "Compatible with Plex, Jellyfin and Kodi")
         )

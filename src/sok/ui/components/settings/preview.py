@@ -48,8 +48,9 @@ class Example:
     before: str
     values: Dict[str, str]
     extension: str
-    folders_in_model: bool = False  # music: "/" in the model makes folders
-    folders: List[str] = field(default_factory=list)  # before the name
+    folders_in_model: bool = False  # music, books: "/" in the model makes folders
+    # Before the name; a book's own folders, shown while its model has no "/".
+    folders: List[str] = field(default_factory=list)
 
 
 EXAMPLES: Dict[str, Example] = {
@@ -97,8 +98,36 @@ EXAMPLES: Dict[str, Example] = {
         "1965",
         Shape.BOOK,
         "dune_frank_herbert.epub",
-        {"author": "Frank Herbert", "title": "Dune", "year": "1965"},
+        {
+            "author": "Frank Herbert",
+            "title": "Dune",
+            "year": "1965",
+            "series": "Dune",
+            "series_number": "01",
+        },
         ".epub",
+        folders_in_model=True,
+        # By author, a book gets its own folder (Book.get_folder_structure).
+        folders=[
+            f"{_OPEN}Frank Herbert{_CLOSE}",
+            f"{_OPEN}Frank Herbert - Dune (1965){_CLOSE}",
+        ],
+    ),
+    "comic_format": Example(
+        "One Piece",
+        "2022",
+        Shape.BOOK,
+        "One.Piece.T101.FR.cbz",
+        {
+            "series": "One Piece",
+            "volume": "101",
+            "series_number": "101",
+            "title": "Les stars entrent en scène",
+            "author": "Eiichiro Oda",
+            "year": "2022",
+        },
+        ".cbz",
+        folders_in_model=True,
     ),
     "game_format": Example(
         "Celeste",
@@ -109,6 +138,12 @@ EXAMPLES: Dict[str, Example] = {
         ".nsp",
     ),
 }
+
+
+def preview_folders(config_key: str, model: str) -> List[str]:
+    """The folders S.O.K adds before the parts of the model."""
+    example = EXAMPLES[config_key]
+    return [] if example.folders_in_model and "/" in model else example.folders
 
 
 def preview_parts(config_key: str, model: str) -> List[str]:
@@ -236,7 +271,10 @@ class SettingsPreview(QWidget):
             )
             return
         season = tr("season", "Season")
-        folders = [f.replace("{season}", season) for f in example.folders]
+        folders = [
+            f.replace("{season}", season)
+            for f in preview_folders(self._key, self._model)
+        ]
         root = self._destination or tr("settings_preview_folder", "Destination")
         path = os.path.join(root, *folders, *parts)
         self._after.setText(_rich(path, c["accent-text"]))

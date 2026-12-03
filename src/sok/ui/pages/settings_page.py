@@ -59,6 +59,7 @@ MODEL_FOLDERS = {
     "video_format": ("default_series_path", "default_video_path"),
     "music_format": ("default_music_path",),
     "book_format": ("default_books_path",),
+    "comic_format": ("default_comics_path", "default_books_path"),
     "game_format": ("default_games_path",),
 }
 
