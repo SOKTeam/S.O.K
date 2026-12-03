@@ -15,9 +15,11 @@ puts what it renames, and lists what to look at. It is the core of the
 | Module                     | Contents                                                                         |
 | -------------------------- | -------------------------------------------------------------------------------- |
 | `sok/library/choices.py`   | `LibraryChoices`: the series and albums the user identified                      |
+| `sok/library/actions.py`   | `fix_findings()`, `purge_trash()`, `remember_choice()`: what the user validates  |
 | `sok/library/checks.py`    | `check_library()`: the inventory of each folder, then the checks                 |
 | `sok/library/inventory.py` | `take_inventory()`: the files and folders of one destination folder              |
 | `sok/library/names.py`     | `follows_format()`: whether a name follows the name format of the settings       |
+| `sok/library/quality.py`   | `best_copy()`: the copy of a duplicate kept by default                           |
 | `sok/library/online.py`    | `check_online()`: the episodes and tracks a series or an album lacks             |
 | `sok/library/report.py`    | `LibraryReport` and its `Finding`s, `Counts`, `RootStatus`; `to_dict()` for JSON |
 
@@ -112,6 +114,13 @@ the same in the next check while the same files are concerned.
 | Books      | Same author, title and volume; all in different formats gives `formats` instead                                                   |                                |
 | Games      | Same platform folder, title, region, revision, languages and tags; the `.cue` and `.bin` of one game, and its discs, are one item | Another region or revision     |
 
+**The copy kept.** `details.keep` is the copy a duplicate keeps by default,
+the best one by what its name says (`best_copy()`): definition first
+(`2160p`, `1080p`…), then HDR and codec (`AV1`, `HEVC`, `x264`), then source
+(`REMUX`, `BluRay`, `WEB-DL`…); for music, a lossless format (FLAC, ALAC,
+WAV) before a lossy one. It is `None` when a name says nothing of its
+quality or the best copies tie: the user picks.
+
 **Names.** `follows_format()` checks that a name has the shape of the format,
 not that its title is right: the check asks no online service. A value S.O.K
 leaves out when it does not know it may be missing (the year of a movie, the
@@ -121,6 +130,16 @@ or underscores in place of spaces (`The.Office.S01E01`), does not follow it.
 Movies, episodes, books and games compare their file name; tracks their
 file name and album folder, without the `CD1` folders. Comics are not
 compared yet.
+
+A `name_format` finding proposes the name the format gives as `target`
+(`propose_name()`), from what the name tells: the title and year of a
+movie (`dune.2021.multi.1080p.web` is `Dune (2021)`), the series folder,
+season, episode and the words after the episode number (`Half Loop`) of an
+episode, the number and title of a track, the author and title of a book
+named `Author - Title`. A title all in small letters gets capitals. No
+name is proposed when a value the format needs is unknown, when the name
+of a book does not tell which part is the author, or when another file
+already has the name (the other copy of a duplicate). Games get none yet.
 
 **Season folders.** An episode whose season (`S02E01`) is not the one of its
 folder (`Season 1`) gets the folder of its season next to it as `target`, or
@@ -210,3 +229,37 @@ What was found before a refusal is kept, and the answers are cached, so
 the next check goes on from there. `quota`, `offline` and `error` make the
 report not `complete`. A series or album the service does not know (404)
 is only left out.
+
+## Fixing
+
+`fix_findings()` fixes the findings the user validated, as one operation of
+the history (kind `library`): undoing it puts everything back. `is_ready()`
+says whether a finding has what it needs (a copy kept, a proposed name).
+
+| Kind                  | What "Fix" does                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------- |
+| `duplicate`           | The copies not kept go to the trash, with their subtitles (not those of the kept copy's name) |
+| `name_format`         | The file takes its proposed name, with the files of the same name (`.srt`, `.nfo`)            |
+| `wrong_season_folder` | The episode goes to the folder of its season, made if needed                                  |
+| `no_media_folder`     | The folder goes to the trash, whole                                                           |
+| `empty_folder`        | Its junk files are deleted and the folder removed; undoing makes it again (`removed_folders`) |
+
+The other kinds are only shown (`not_fixable`). A finding is left, with
+why (`FixReport.left`), when a file changed or is gone since the check
+(size and time), when the place it goes to is taken (nothing is ever
+overwritten), or when a folder to remove now holds something else.
+Files are always moved, never copied or deleted, even when S.O.K hard
+links: a file of the library that is also the file of a torrent stays the
+torrent's, and a linked copy in the trash frees no space until it is
+emptied.
+
+**The trash.** `.sok-trash/<date>/` in the destination folder of the file,
+on the same disk: going there is a rename, and the file keeps its place
+inside it (`.sok-trash/2026-12-02/Old/heat.1995.mkv`). The check leaves it
+out (hidden folder). `purge_trash()` deletes the days older than the delay
+of the settings (30 days by default); the history marks the files deleted
+(`Move.purged`), which undoing can no longer put back.
+
+**Choices.** `remember_choice()` keeps what the user picked for an
+`unidentified` finding at once, with no "Fix": it moves no file. The next
+check uses it.
