@@ -13,9 +13,11 @@
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from PySide6.QtWidgets import QWidget
+
 from sok.config import get_config_manager
 from sok.config.config_manager import BOOK_FORMAT
-from sok.core.batch import parse_book, same_book
+from sok.core.batch import normalize_title, parse_book, same_book
 from sok.core.interfaces import ContentType, MediaType
 from sok.file_operations import BookFileOperations
 from sok.file_operations.book_series import (
@@ -25,11 +27,21 @@ from sok.file_operations.book_series import (
     FROM_NAME,
     is_comic,
 )
-from sok.ui.i18n import tr
-from sok.ui.components.scene import Shape
+from sok.file_operations.book_operations import volume_text
+from sok.ui.i18n import tr, trn
+from sok.ui.components.scene import SceneItem, Shape
 from sok.ui.components.file_row import RowData
-from sok.ui.components.organize.media_list import Entry
-from sok.ui.pages.batch_page import BatchPage
+from sok.ui.components.organize.book_widgets import (
+    VolumeChips,
+    VolumeLine,
+    VolumeLines,
+)
+from sok.ui.components.organize.media_list import (
+    STATUS_OK,
+    STATUS_PENDING,
+    Entry,
+)
+from sok.ui.pages.batch_page import BatchPage, human_size, sized_image_url
 
 
 def volume_number(number: Any) -> str:
@@ -78,6 +90,8 @@ class BooksPage(BatchPage):
     # The language of the app would hide books written in other languages.
     localized = False
     describe = staticmethod(describe_book)
+    # The volumes of a series share one row (series_of).
+    groups_series = True
 
     def make_ops(self) -> BookFileOperations:
         return BookFileOperations()
@@ -161,6 +175,172 @@ class BooksPage(BatchPage):
             "No database knows it. <b>The file is enough to put it away</b>;"
             " check the title first.",
         )
+
+    # ----------------------------------------------------------- Series
+
+    def _series_info(self, file: Path) -> Dict[str, Any]:
+        """The series of a file (series_info), read once."""
+        cache: Dict[Path, Dict[str, Any]] = self.__dict__.setdefault(
+            "_series_cache", {}
+        )
+        if file not in cache:
+            cache[file] = self._ops.series_info(str(file))
+        return cache[file]
+
+    def series_of(self, entry: Entry) -> Optional[Tuple[str, float]]:
+        """The series of a volume, read from its file: books and comics
+        apart, the name without case, accents or punctuation; its number
+        orders the volumes."""
+        file = entry.files[0]
+        found = self._series_info(file)
+        name = normalize_title(found["series"] or "")
+        if not name:
+            return None
+        kind = "comic" if is_comic(file) else "book"
+        number = found["series_number"]
+        return f"{kind}-{name}", float(number) if number is not None else 1e9
+
+    def _volume_code(self, entry: Entry) -> str:
+        number = self._series_info(entry.files[0])["series_number"]
+        return f"T{volume_text(number)}" if number is not None else "—"
+
+    def _volume_title(self, entry: Entry) -> str:
+        """The title of a volume; "" when it has none of its own (a comic
+        named by its series and number)."""
+        candidate = entry.candidate or {}
+        if candidate.get("from_file"):
+            series = self._series_info(entry.files[0])["series"]
+            title = candidate.get("title") or ""
+            return "" if title == series else title
+        item = self._media_item(entry.candidate, entry.files)
+        return item.title if item is not None else entry.query
+
+    def series_row(self, entries: List[Entry]) -> RowData:
+        """A series: its name, its author, how many volumes, the format;
+        the gauge of its least sure volume."""
+        data = self._row_data(entries[0])
+        data.title = self._series_info(entries[0].files[0])["series"] or data.title
+        data.unknown = False
+        data.by = next(
+            (
+                self.item_author(item)
+                for item in (self._media_item(e.candidate, e.files) for e in entries)
+                if item is not None and self.item_author(item)
+            ),
+            "",
+        )
+        n = len(entries)
+        note = trn(
+            "batch_series_volumes", n, "Series · {n} volume", "Series · {n} volumes"
+        )
+        to_pick = sum(1 for e in entries if e.status not in (STATUS_OK, STATUS_PENDING))
+        if to_pick:
+            note += " · " + trn(
+                "batch_volumes_to_pick",
+                to_pick,
+                "{n} volume to pick",
+                "{n} volumes to pick",
+            )
+        data.note, data.was = note, ""
+        data.confidence = min(e.confidence for e in entries)
+        data.tags = sorted(
+            {f.suffix.lstrip(".").upper() for e in entries for f in e.files if f.suffix}
+        )[:1]
+        return data
+
+    def series_detail(
+        self, entries: List[Entry], current: Optional[Path]
+    ) -> Optional[QWidget]:
+        """The volumes of the open series: number, title, where the number
+        was read, or that the volume waits for a choice."""
+        lines = []
+        for entry in entries:
+            if entry.status not in (STATUS_OK, STATUS_PENDING):
+                side, tone = tr("web_status_to_pick", "to pick"), "accent-text"
+            else:
+                source = self._series_info(entry.files[0])["series_source"]
+                side, tone = series_source_text(source or ""), "ink-faint"
+            lines.append(
+                VolumeLine(
+                    entry.key,
+                    self._volume_code(entry),
+                    self._volume_title(entry),
+                    entry.files[0].name,
+                    side,
+                    tone,
+                )
+            )
+        return VolumeLines(
+            lines,
+            current,
+            tr("batch_was", "was"),
+            tr("batch_untitled", "untitled"),
+        )
+
+    def series_scene(self, entries: List[Entry]) -> Tuple[SceneItem, Optional[QWidget]]:
+        """A series on the scene: its volumes stacked, their numbers, where
+        the numbers were read, the services, the format, and where the
+        first volume goes."""
+        first = entries[0]
+        series = self._series_info(first.files[0])["series"] or first.query
+        images = []
+        for entry in entries[:4]:
+            item = self._media_item(entry.candidate, entry.files)
+            url = sized_image_url(getattr(item, "poster_url", None), "scene")
+            title = self._volume_title(entry) or series
+            images.append((self._image(url, entry.key, 456, 684), title))
+        author = self.series_row(entries).by
+        n = len(entries)
+        subtitle = " · ".join(
+            x
+            for x in (
+                author,
+                trn(
+                    "batch_series_of",
+                    n,
+                    "series of {n} volume",
+                    "series of {n} volumes",
+                ),
+            )
+            if x
+        )
+        sources = list(
+            dict.fromkeys(
+                series_source_text(self._series_info(e.files[0])["series_source"] or "")
+                for e in entries
+            )
+        )
+        services = list(
+            dict.fromkeys(self.found_via(e) for e in entries if e.status == STATUS_OK)
+        )
+        files = [f for e in entries for f in e.files]
+        formats = sorted({f.suffix.lstrip(".").upper() for f in files if f.suffix})
+        size = sum(f.stat().st_size for f in files if f.exists())
+        format_text = " · ".join(
+            x
+            for x in (
+                ", ".join(formats),
+                trn("web_n_files", len(files), "{n} file", "{n} files"),
+                human_size(size) if size else "",
+            )
+            if x
+        )
+        fields = [(tr("batch_series_read_in", "Series read in"), ", ".join(sources))]
+        if services:
+            fields.append(
+                (tr("batch_found_with", "Recognized via"), ", ".join(services))
+            )
+        fields.append((tr("batch_format", "Format"), format_text))
+        item = SceneItem(
+            series,
+            subtitle,
+            image=images[0][0],
+            shape=self.scene_shape,
+            fields=fields,
+            destination=self.scene_destination(first),
+            behind=images[1:],
+        )
+        return item, VolumeChips([self._volume_code(e) for e in entries])
 
     def _row_data(self, entry: Entry) -> RowData:
         """A book: its spine at the left, the author, the format as a tag."""

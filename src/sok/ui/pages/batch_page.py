@@ -432,6 +432,8 @@ class BatchPage(QWidget):
     show_found_in = True
     # Size the thumbnails of the list are loaded at.
     thumb_size = (72, 108)
+    # Gather the volumes of a series under one row (series_of, books).
+    groups_series = False
 
     def __init__(self, parent: Optional[QWidget] = None):
         """Initialize the page."""
@@ -743,6 +745,9 @@ class BatchPage(QWidget):
             group_files=self.group_files,
             make_detail=self.row_detail,
             grid=self.grid,
+            series_of=self.series_of if self.groups_series else None,
+            make_series_row=self._phased_series_row,
+            make_series_detail=self._series_detail,
         )
         self._list.row_changed.connect(self._refresh_previews_and_action)
         self._list.row_rescan_requested.connect(self._rescan_row)
@@ -1170,8 +1175,11 @@ class BatchPage(QWidget):
         def loaded(pixmap: QPixmap, u: str = source, k: Path = key) -> None:
             self._images[u] = pixmap
             self._list.refresh_row(k)
-            if k == self._list.current():
-                self._show_scene(k)
+            current = self._list.current()
+            if current is not None and (
+                k == current or self._list.series_of_item(k) == current
+            ):
+                self._show_scene(current)
 
         load_poster(url, width, height, self, loaded)
         return None
@@ -1201,6 +1209,74 @@ class BatchPage(QWidget):
             data.line, data.line_tone = entry.reason, "danger"
             data.action = tr("batch_action_retry", "Retry")
         return data
+
+    # ----------------------------------------------------------- Series
+
+    def series_of(self, entry: Entry) -> Optional[Tuple[str, float]]:
+        """The series of an item and its place in it, when the page gathers
+        the volumes of a series (groups_series); None for an item alone."""
+        return None
+
+    def series_row(self, entries: List[Entry]) -> RowData:
+        """What the row of a series shows (groups_series)."""
+        return self._row_data(entries[0])
+
+    def series_detail(
+        self, entries: List[Entry], current: Optional[Path]
+    ) -> Optional[QWidget]:
+        """What an open series shows under its row: its volumes."""
+        return None
+
+    def series_scene(self, entries: List[Entry]) -> Tuple[SceneItem, Optional[QWidget]]:
+        """The scene of a series and the widget under its title."""
+        first = entries[0]
+        return SceneItem(first.query, shape=self.scene_shape), None
+
+    def _series_detail(
+        self, entries: List[Entry], current: Optional[Path]
+    ) -> Optional[QWidget]:
+        detail = self.series_detail(entries, current)
+        chosen = getattr(detail, "chosen", None)
+        if chosen is not None:
+            chosen.connect(self._on_volume_chosen)
+        return detail
+
+    def _on_volume_chosen(self, key: Path) -> None:
+        """A volume clicked under its series: the series row stays open."""
+        self._list.set_current(key)
+        self._panel.open()
+
+    def _phased_series_row(self, entries: List[Entry]) -> RowData:
+        """The row of a series, with where its volumes are in a rename: the
+        state of the one moving, else of one that failed, waits or stays,
+        else sorted when all are."""
+        data = self.series_row(entries)
+        phases = [e.phase for e in entries]
+        for phase in ("current", "failed", "waiting", "stays"):
+            if phase in phases:
+                shown = self._phased_row(entries[phases.index(phase)])
+                break
+        else:
+            if not phases or any(p != "done" for p in phases):
+                return data
+            shown = self._phased_row(entries[0])
+            shown.line = ""
+        data.phase, data.state, data.action = shown.phase, shown.state, shown.action
+        if shown.phase == "failed":
+            data.line, data.line_tone = shown.line, shown.line_tone
+        return data
+
+    def _show_series_scene(self, key: Path) -> None:
+        entries = self._list.series_entries(key)
+        if not entries:
+            return
+        item, extra = self.series_scene(entries)
+        self._scene.set_item(item)
+        self._scene.set_extra(extra)
+        # The result of each volume is changed on its own scene.
+        self._not_it_btn.setVisible(False)
+        self._leave_btn.setText(tr("batch_leave_series", "Leave this series"))
+        self._fit_scene()
 
     def _row_data(self, entry: Entry) -> RowData:
         """What the row of an item shows."""
@@ -1245,6 +1321,17 @@ class BatchPage(QWidget):
             self._right.setVisible(True)
             self._right.setCurrentWidget(self._summary_scroll)
             return
+        if key is not None and self._list.is_series(key):
+            volumes = self._list.series_entries(key)
+            if self._phase == "end" and all(e.status == STATUS_DONE for e in volumes):
+                self._right.setVisible(True)
+                self._right.setCurrentWidget(self._summary_scroll)
+                return
+            self._right.setVisible(True)
+            self._picking = None
+            self._right.setCurrentWidget(self._scene_scroll)
+            self._show_scene(key)
+            return
         if entry is None:
             self._right.setVisible(False)
             return
@@ -1261,6 +1348,12 @@ class BatchPage(QWidget):
 
     def _show_scene(self, key: Path) -> None:
         self._scene_key = key
+        if self._list.is_series(key):
+            self._show_series_scene(key)
+            return
+        self._leave_btn.setText(tr("batch_leave_file", "Leave this file"))
+        if self.groups_series:
+            self._scene.set_extra(None)
         entry = self._list.entry(key)
         if entry is None:
             return
@@ -1375,7 +1468,7 @@ class BatchPage(QWidget):
 
     def _open_picker(self) -> None:
         key = self._list.current()
-        if key is None:
+        if key is None or self._list.is_series(key):
             return
         self._picking = key
 
@@ -2027,6 +2120,17 @@ class BatchPage(QWidget):
 
     def _on_row_action(self, key: Path) -> None:
         """The key of a row: pick what it is, or try the rename again."""
+        if self._list.is_series(key):
+            # The volume the key is for: one that failed, else one to pick.
+            volumes = self._list.series_entries(key)
+            failed = [e for e in volumes if e.phase == "failed"]
+            waiting = [e for e in volumes if e.phase == "stays"]
+            if failed:
+                self._start_rename()
+            elif waiting:
+                self._list.set_current(waiting[0].key)
+                self._panel.open()
+            return
         entry = self._list.entry(key)
         if entry is None:
             return

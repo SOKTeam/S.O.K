@@ -168,6 +168,26 @@ series and volume under the title, and a muted sentence (`SceneItem.note`): the
 file is enough, check the title. The final path of a comic is under the comics
 folder when one is set (`BooksPage.scene_destination`).
 
+**Series rows (books).** On the books page (`groups_series`), two volumes or
+more of one series share a row: `BooksPage.series_of` reads the series of each
+file (`series_info`, once per file) and keys it by kind (books and comics apart)
+and by `normalize_title` of the name (case, accents and punctuation ignored); a
+volume alone stays a row of its own. The grouping is only shown: each volume
+stays an item of the list, with its own search, status, name and history
+(`MediaList` keeps the series in `_series`, under keys `/:series:/…` that
+`is_series_key` tells apart). The series row (`BooksPage.series_row`) shows the
+series name, its author, "Series · N volumes" and how many volumes wait for a
+choice, and the gauge of its least sure volume; during a rename it shows the
+state of the volume moving, else of one that failed, waits or stays, else sorted
+when all are (`BatchPage._phased_series_row`). Open, it lists its volumes under
+it (`VolumeLines`: number, title or "untitled", the file name, where the number
+was read or "to pick"); a click on one opens its own scene, where "This is not
+it" changes its result. The scene of a series stacks up to 4 covers
+(`SceneItem.behind`), shows the volume numbers (`VolumeChips`), where the series
+was read, the services, the format, files and size, and the path of the first
+volume; its only button, "Leave this series", leaves all its volumes. "Sort"
+renames the Ready volumes; a volume to pick stays where it is.
+
 ### 5. Renaming
 
 The main key ("Sort the movies", with the count of Ready rows and Ctrl/Cmd+R)

@@ -89,6 +89,9 @@ class SceneItem:
         warning: Sentence in the caution color when S.O.K does not know.
         note: Muted sentence under the sheet; a part in <b></b> is in the
             ink color. Plain text otherwise: no other markup.
+        behind: The next volumes of a series, drawn behind the object and
+            to its right (3 at most): (cover or None, title for the
+            stand-in).
     """
 
     title: str
@@ -100,6 +103,7 @@ class SceneItem:
     destination: str = ""
     warning: str = ""
     note: str = ""
+    behind: list[tuple[QPixmap | None, str]] = field(default_factory=list)
 
 
 SHADOW_BLUR = 80
@@ -203,11 +207,16 @@ class _Stage(QWidget):
     """The object on the floor: glow, shadows, the visual and its edges."""
 
     FLOOR_GAP = 18
+    # A volume behind the one in front: this far to the right, this far
+    # down, this much shorter, and darker (see paintEvent).
+    STACK_STEP, STACK_DROP, STACK_SHORTER = 26, 6, 12
+    STACK_MAX = 3
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._item: SceneItem | None = None
         self._visual: QPixmap | None = None
+        self._behind: list[QPixmap] = []
         self._color = QColor(128, 128, 128)
         # Below 1, the object is drawn smaller (a low window).
         self._scale = 1.0
@@ -228,6 +237,7 @@ class _Stage(QWidget):
             return
         self._scale = scale
         self._visual = None
+        self._behind = []
         self._fit()
         self.update()
 
@@ -239,15 +249,38 @@ class _Stage(QWidget):
         self._item = item
         self._color = color
         self._visual = None
+        self._behind = []
         self._fit()
         self.update()
 
+    def _stack_count(self) -> int:
+        return min(len(self._item.behind), self.STACK_MAX) if self._item else 0
+
     def object_rect(self) -> QRectF:
-        """Rectangle of the poster, cover or book in this widget."""
+        """Rectangle of the poster, cover or book in this widget (the one in
+        front of a stack: the stack is centered as a whole)."""
         if not self._item:
             return QRectF()
         size = self._size()
-        return QRectF((self.width() - size.width()) / 2, 0, size.width(), size.height())
+        extra = self._stack_count() * self.STACK_STEP * self._scale
+        left = (self.width() - size.width() - extra) / 2
+        return QRectF(left, 0, size.width(), size.height())
+
+    def _behind_pixmaps(self) -> list[QPixmap]:
+        """The volumes behind, rounded, each a little shorter."""
+        assert self._item is not None
+        if not self._behind and self._stack_count():
+            size = self._size()
+            ratio = self.devicePixelRatioF()
+            radius = 6 if self._item.shape == Shape.BOOK else RADIUS["poster"]
+            for i, (image, title) in enumerate(self._item.behind[: self.STACK_MAX]):
+                width = size.width()
+                height = round(
+                    size.height() - (i + 1) * self.STACK_SHORTER * self._scale
+                )
+                source = image or standin_pixmap(title, "", width, height, ratio)
+                self._behind.append(rounded(source, width, height, radius))
+        return self._behind
 
     def object_pixmap(self) -> QPixmap:
         """The poster, cover or book as drawn, rounded."""
@@ -269,8 +302,7 @@ class _Stage(QWidget):
         if not self._item or self.object_hidden:
             return
         size = self._size()
-        x = (self.width() - size.width()) / 2
-        rect = QRectF(x, 0, size.width(), size.height())
+        rect = self.object_rect()
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setPen(Qt.PenStyle.NoPen)
@@ -279,10 +311,11 @@ class _Stage(QWidget):
         # so that its edges are not cut.
 
         # Floor shadow: a flat oval under the object.
+        extra = self._stack_count() * self.STACK_STEP * self._scale
         floor = QRectF(
-            rect.center().x() - (size.width() - 28) / 2,
+            rect.center().x() + extra / 2 - (size.width() + extra - 28) / 2,
             rect.bottom() + self.FLOOR_GAP,
-            size.width() - 28,
+            size.width() + extra - 28,
             18,
         )
         shadow = QRadialGradient(floor.center(), floor.width() / 2)
@@ -299,6 +332,22 @@ class _Stage(QWidget):
         # The drop shadow is drawn by the Scene, behind this widget, so that
         # its blur is not cut at the bottom of the stage.
         radius = 6 if self._item.shape == Shape.BOOK else RADIUS["poster"]
+
+        # The next volumes of a series, the farthest first, each further
+        # right, lower, shorter and darker.
+        behind = self._behind_pixmaps()
+        for i in reversed(range(len(behind))):
+            step = i + 1
+            top_left = QPointF(
+                rect.left() + step * self.STACK_STEP * self._scale,
+                rect.top() + step * self.STACK_DROP * self._scale,
+            )
+            p.drawPixmap(top_left, behind[i])
+            dark = QPainterPath()
+            dark.addRoundedRect(
+                QRectF(top_left, behind[i].deviceIndependentSize()), radius, radius
+            )
+            p.fillPath(dark, QColor(0, 0, 0, round(255 * (0.2 + 0.12 * step))))
 
         p.drawPixmap(rect.topLeft(), self._object())
 
@@ -591,6 +640,7 @@ class Scene(QWidget):
         """Show a widget of the page between the title and the details."""
         if self._extra is not None:
             self._extra_slot.removeWidget(self._extra)
+            self._extra.hide()
             self._extra.deleteLater()
         self._extra = widget
         if widget is not None:
