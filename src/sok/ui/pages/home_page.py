@@ -24,7 +24,7 @@ import logging
 import os
 import shutil
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence, Tuple
@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QProgressBar,
     QScrollArea,
     QFrame,
     QVBoxLayout,
@@ -72,10 +73,12 @@ from sok.ui.controllers.worker_runner import WorkerRunner
 from sok.ui.i18n import tr, trn
 from sok.ui.pages.batch_page import (
     PageSummary,
+    ReadyPlan,
     display_path,
     human_size,
     shortcut_label,
 )
+from sok.ui.platform import IS_MACOS
 from sok.ui.responsive import fit_display, side_width
 from sok.ui.theme import Theme, ui_font
 from sok.ui.tokens import RADIUS
@@ -210,6 +213,10 @@ class Disk:
     label: str
     total: int
     free: int
+    # Its root ("/", "/Volumes/Media", "D:/"), to find the disk of a folder.
+    root: str = ""
+    # Bytes "Sort all" would add to it (drawn in the accent color).
+    adding: int = 0
 
     @property
     def used(self) -> int:
@@ -274,8 +281,44 @@ class DiskWorker(QObject):
             if not destination and total < MIN_DISK_SIZE:
                 continue
             seen.add(key)
-            disks.append(Disk(name, total, free))
+            disks.append(Disk(name, total, free, key))
         self.finished.emit(disks)
+
+
+def disk_key(path: Path) -> str:
+    """The root of the volume of a path, as DiskWorker keys its disks."""
+    root, _name = _volume_of(path)
+    return os.path.normcase(os.path.normpath(root))
+
+
+def room_needed(
+    moves: Sequence[Tuple[Path, int, Path]],
+    mode: str,
+    key_of: Callable[[Path], str] = disk_key,
+) -> dict[str, int]:
+    """Bytes each destination disk receives: (file, size, destination
+    folder) of each file. A hard link takes no room; a move within one disk
+    neither; a copy, or a move to another disk, takes the size of the file."""
+    if mode == "link":
+        return {}
+    keys: dict[Path, str] = {}
+
+    def key(folder: Path) -> str:
+        if folder not in keys:
+            try:
+                keys[folder] = key_of(folder)
+            except OSError:
+                keys[folder] = ""
+        return keys[folder]
+
+    needed: dict[str, int] = {}
+    for file, size, dest in moves:
+        target = key(dest)
+        if not target:
+            continue
+        if mode == "copy" or key(file.parent) != target:
+            needed[target] = needed.get(target, 0) + size
+    return needed
 
 
 def destination_folders() -> List[Path]:
@@ -315,6 +358,8 @@ class TypeRow(QWidget):
         self._name = ""
         self._summary = PageSummary()
         self._hovered = False
+        # "Sort all": (line, tone, right text) in place of the counts.
+        self._override: Optional[Tuple[str, str, str]] = None
         self.setFixedHeight(self.HEIGHT)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         layout = QHBoxLayout(self)
@@ -328,7 +373,19 @@ class TypeRow(QWidget):
         self.open_btn.setText(tr("home_see", "See"))
         self._name = name
         self._summary = summary
-        self.open_btn.setVisible(summary.total > 0)
+        self.open_btn.setVisible(summary.total > 0 and self._override is None)
+        self.update()
+
+    def set_override(self, override: Optional[Tuple[str, str, str]]) -> None:
+        """Show (line, tone of the palette, right text) in place of the
+        counts, for "Sort all"; None goes back to the counts."""
+        self._override = override
+        self.open_btn.setVisible(self._summary.total > 0 and override is None)
+        self.setCursor(
+            Qt.CursorShape.ArrowCursor
+            if override is not None
+            else Qt.CursorShape.PointingHandCursor
+        )
         self.update()
 
     def enterEvent(self, e):  # noqa: N802 - Qt API
@@ -340,7 +397,11 @@ class TypeRow(QWidget):
         self.update()
 
     def mouseReleaseEvent(self, e):  # noqa: N802 - Qt API
-        if e.button() == Qt.MouseButton.LeftButton and self._summary.total:
+        if (
+            e.button() == Qt.MouseButton.LeftButton
+            and self._summary.total
+            and self._override is None
+        ):
             self.open_clicked.emit()
 
     def paintEvent(self, e):  # noqa: N802 - Qt API
@@ -348,7 +409,7 @@ class TypeRow(QWidget):
         s = self._summary
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self._hovered and s.total:
+        if self._hovered and s.total and self._override is None:
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(parse_color(c["surface-raised"]))
             p.drawRoundedRect(QRectF(self.rect()), 14, 14)
@@ -375,7 +436,18 @@ class TypeRow(QWidget):
         line_font = ui_font(14)
         p.setFont(line_font)
         y = int(self.HEIGHT / 2 + 20)
-        if not s.total:
+        if self._override is not None:
+            line, tone, right_text = self._override
+            p.setPen(parse_color(c[tone]))
+            p.drawText(left, y, line)
+            mono = ui_font(13, 400, mono=True, tabular=True)
+            p.setFont(mono)
+            p.setPen(parse_color(c["ink-faint"]))
+            width = QFontMetrics(mono).horizontalAdvance(right_text)
+            p.drawText(
+                int(self.width() - 14 - width), int(self.HEIGHT / 2 + 5), right_text
+            )
+        elif not s.total:
             p.setPen(parse_color(c["ink-muted"]))
             p.drawText(left, y, tr("home_nothing", "Nothing to sort for now"))
         else:
@@ -405,6 +477,46 @@ class TypeRow(QWidget):
             width = QFontMetrics(mono).horizontalAdvance(size_text)
             p.drawText(int(right - width), int(self.HEIGHT / 2 + 5), size_text)
         p.end()
+
+
+def sort_all_label() -> str:
+    """The text of the shortcut of "Sort all", as the system writes it."""
+    return "⇧⌘R" if IS_MACOS else "Ctrl Shift R"
+
+
+# What a ready item is called on each media page, for the note of "Sort all".
+READY_WORDS = {
+    "movies": ("home_sort_part_movies", "{n} movie", "{n} movies"),
+    "series": ("home_sort_part_series", "{n} episode", "{n} episodes"),
+    "music": ("home_sort_part_music", "{n} track", "{n} tracks"),
+    "books": ("home_sort_part_books", "{n} book", "{n} books"),
+    "games": ("home_sort_part_games", "{n} game", "{n} games"),
+}
+
+
+@dataclass
+class SortItem:
+    """A media page in "Sort all".
+
+    Attributes:
+        row: Its row on the home page.
+        page: The media page.
+        plan: What it sorts.
+        state: waiting, current, done, failed (an error) or skipped (no
+            destination, stopped before it).
+        done: Files done of total, while it runs.
+        sorted: Files sorted.
+        missed: Files not sorted (an error, a name taken).
+    """
+
+    row: "TypeRow"
+    page: object
+    plan: ReadyPlan
+    state: str = "waiting"
+    done: int = 0
+    total: int = 0
+    sorted: int = 0
+    missed: int = 0
 
 
 def _local(value: Optional[str]) -> Optional[datetime]:
@@ -505,10 +617,20 @@ class HomeScene(QWidget):
         self._covers: List[Tuple[Optional[QPixmap], str]] = []
         self._disks: List[Disk] = []
         self._room = ""
+        self._room_caution = False
         self._color = QColor(128, 128, 128)
         self._library: Optional[LibraryBlock] = None
         self._library_rect = QRectF()
+        # "Sort all": a title, a line and a sheet in place of the library.
+        self._sheet: Optional[Tuple[str, str, list]] = None
         self.setMouseTracking(True)
+
+    def set_sheet(self, sheet: Optional[Tuple[str, str, list]]) -> None:
+        """(title, line, fields) of "Sort all" in place of the library; None
+        brings the library back."""
+        self._sheet = sheet
+        self._fit_height()
+        self.update()
 
     def set_library(self, block: Optional[LibraryBlock]) -> None:
         self._library = block
@@ -557,9 +679,12 @@ class HomeScene(QWidget):
         super().resizeEvent(e)
         self.light_changed.emit()
 
-    def set_disks(self, disks: List[Disk], room: str = "") -> None:
+    def set_disks(
+        self, disks: List[Disk], room: str = "", caution: bool = False
+    ) -> None:
         self._disks = list(disks)
         self._room = room
+        self._room_caution = caution
         self._fit_height()
         self.update()
 
@@ -569,7 +694,9 @@ class HomeScene(QWidget):
         height = 60
         if self._covers:
             height += 225 + 70
-        if self._library:
+        if self._sheet:
+            height += 64 + self.LIBRARY_ROW * len(self._sheet[2]) + 30
+        elif self._library:
             height += 34 + self.LIBRARY_ROW * len(self._library.fields) + 44
         if self._disks:
             height += 34 + 80 * len(self._disks)
@@ -621,7 +748,20 @@ class HomeScene(QWidget):
         label.setCapitalization(label.Capitalization.AllUppercase)
         width = rect.width() - 2 * pad
         self._library_rect = QRectF()
-        if self._library:
+        if self._sheet:
+            title, line, fields = self._sheet
+            title_font = ui_font(22, 600)
+            title_font.setLetterSpacing(title_font.SpacingType.AbsoluteSpacing, -0.66)
+            p.setFont(title_font)
+            p.setPen(parse_color(c["ink"]))
+            p.drawText(QRectF(pad, y, width, 30), Qt.AlignmentFlag.AlignCenter, title)
+            y += 32
+            p.setFont(ui_font(13))
+            p.setPen(parse_color(c["ink-muted"]))
+            p.drawText(QRectF(pad, y, width, 18), Qt.AlignmentFlag.AlignCenter, line)
+            y += 32
+            y = self._paint_fields(p, c, pad, y, width, fields) + 30
+        elif self._library:
             top = y
             p.setFont(label)
             p.setPen(parse_color(c["ink-faint"]))
@@ -681,6 +821,13 @@ class HomeScene(QWidget):
             share = disk.used / disk.total if disk.total else 0
             p.setBrush(parse_color(c["ink"]))
             p.drawRoundedRect(QRectF(pad, y, width * share, 4), 2, 2)
+            if disk.adding and disk.total:
+                # What "Sort all" adds, after what is used.
+                # At least a few pixels: a small share must still show.
+                extra = max(4.0, width * min(disk.adding, disk.free) / disk.total)
+                extra = min(extra, width * (1 - share))
+                p.setBrush(parse_color(c["accent"]))
+                p.drawRoundedRect(QRectF(pad + width * share, y, extra, 4), 2, 2)
             y += 18
             p.setFont(ui_font(13))
             p.setPen(parse_color(c["ink-faint"]))
@@ -689,7 +836,7 @@ class HomeScene(QWidget):
             y += 34
         if self._room:
             p.setFont(ui_font(13))
-            p.setPen(parse_color(c["ink-faint"]))
+            p.setPen(parse_color(c["caution" if self._room_caution else "ink-faint"]))
             p.drawText(
                 QRectF(pad, y - 10, width, 40),
                 Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap,
@@ -703,12 +850,22 @@ class HomeScene(QWidget):
         """The dotted sheet of what the library holds, then the line of the
         last check and its key; returns the bottom."""
         assert self._library is not None
+        y = self._paint_fields(p, c, pad, y, width, self._library.fields)
+        y += 8
+        return self._paint_check_line(p, c, pad, y, width)
+
+    def _paint_fields(
+        self, p: QPainter, c: dict, pad: float, y: float, width: float, fields
+    ) -> float:
+        """Lines "name ........ value"; the third of each is True (faint),
+        False, or the role of its color."""
         text = ui_font(13)
         mono = ui_font(13, 400, mono=True, tabular=True)
-        for name, value, gone in self._library.fields:
+        for name, value, tone in fields:
+            role = "ink-faint" if tone is True else (tone or "ink")
             p.setFont(mono)
             value_width = QFontMetrics(mono).horizontalAdvance(value)
-            p.setPen(parse_color(c["ink-faint"] if gone else c["ink"]))
+            p.setPen(parse_color(c[role]))
             p.drawText(
                 QRectF(pad, y, width, 18),
                 Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
@@ -725,7 +882,13 @@ class HomeScene(QWidget):
             if right > left:
                 p.drawLine(QPointF(left, y + 13.5), QPointF(right, y + 13.5))
             y += self.LIBRARY_ROW
-        y += 8
+        return y
+
+    def _paint_check_line(
+        self, p: QPainter, c: dict, pad: float, y: float, width: float
+    ) -> float:
+        assert self._library is not None
+        text = ui_font(13)
         # The line of the last check, and a small key to the library screen.
         key_font = ui_font(12, 600)
         key_width = QFontMetrics(key_font).horizontalAdvance(self._library.key) + 22
@@ -760,6 +923,8 @@ class HomePage(QWidget):
     open_group = Signal(object, list)
     # "Your library" was clicked.
     library_requested = Signal()
+    # "See History" after "Sort all".
+    history_requested = Signal()
     # The light of the page moved: the window paints it again.
     light_changed = Signal()
 
@@ -772,6 +937,13 @@ class HomePage(QWidget):
         self._undo_runner = WorkerRunner(self)
         self._count_runner = WorkerRunner(self)
         self._library_store = None
+        # "Sort all": None, confirm, sorting or sorted.
+        self._sort_state: Optional[str] = None
+        self._sort_items: List[SortItem] = []
+        self._sort_stop = False
+        self._sorted_at = ""
+        # Disks with what "Sort all" adds, the line under them, its tone.
+        self._sort_room: Tuple[List[Disk], str, bool] = ([], "", False)
         # (page index, name, page, square covers) of each media type.
         self._pages: List[Tuple[int, Callable[[], str], object, bool]] = []
         self._report: Optional[DetectionReport] = None
@@ -820,6 +992,14 @@ class HomePage(QWidget):
         self._lead.setFont(ui_font(17))
         self._lead.setWordWrap(True)
         head.addWidget(self._lead)
+        # The progress of "Sort all", all types together.
+        self._sort_bar = QProgressBar()
+        self._sort_bar.setObjectName("Progress")
+        self._sort_bar.setFixedHeight(4)
+        self._sort_bar.setTextVisible(False)
+        self._sort_bar.setVisible(False)
+        head.addSpacing(8)
+        head.addWidget(self._sort_bar)
         left.addLayout(head)
         left.addSpacing(28)
 
@@ -864,10 +1044,30 @@ class HomePage(QWidget):
         self._actions = actions
         actions.setContentsMargins(40, 16, 40, 0)
         actions.setSpacing(12)
+        # "Sort all" when files are ready; "Sort" on its confirm step.
+        self._sort_btn = KeyButton("", primary=True)
+        self._sort_btn.clicked.connect(self._on_sort_key)
+        self._sort_btn.setVisible(False)
+        actions.addWidget(self._sort_btn)
+        self._history_btn = KeyButton("")
+        self._history_btn.clicked.connect(self.history_requested.emit)
+        self._history_btn.setVisible(False)
+        actions.addWidget(self._history_btn)
+        # After "Sort all": the first page with files waiting for an answer.
+        self._waiting_btn = KeyButton("")
+        self._waiting_btn.clicked.connect(self._open_waiting)
+        self._waiting_btn.setVisible(False)
+        actions.addWidget(self._waiting_btn)
+        self._waiting_index: Optional[int] = None
         self._choose_btn = KeyButton("", primary=True)
         self._choose_btn.set_shortcut(shortcut_label("O"))
         self._choose_btn.clicked.connect(self._browse)
         actions.addWidget(self._choose_btn)
+        # Cancel, Stop or Close of "Sort all".
+        self._back_btn = KeyButton("")
+        self._back_btn.clicked.connect(self._on_back_key)
+        self._back_btn.setVisible(False)
+        actions.addWidget(self._back_btn)
         self._note = QLabel()
         self._note.setFont(ui_font(13))
         self._note.setWordWrap(True)
@@ -895,6 +1095,12 @@ class HomePage(QWidget):
 
         shortcut = QShortcut(QKeySequence("Ctrl+O"), self)
         shortcut.activated.connect(self._browse)
+        for keys, slot in (
+            ("Ctrl+Return", self._start_sort),
+            ("Ctrl+Enter", self._start_sort),
+            ("Escape", self._on_escape),
+        ):
+            QShortcut(QKeySequence(keys), self).activated.connect(slot)
         self.retranslateUi()
 
     def set_pages(
@@ -906,11 +1112,20 @@ class HomePage(QWidget):
         for row in self._rows:
             row.deleteLater()
         self._rows = []
-        for index, _name, _page, square in pages:
+        for index, _name, _page, square in pages:  # noqa: B007
             row = TypeRow(square)
             row.open_clicked.connect(lambda i=index: self.navigate.emit(i))
             self._rows_box.addWidget(row)
             self._rows.append(row)
+            if hasattr(_page, "rename_finished"):
+                _page.rename_progress.connect(  # type: ignore[attr-defined]
+                    lambda done, total, pg=_page: self._on_sort_progress(
+                        pg, done, total
+                    )
+                )
+                _page.rename_finished.connect(  # type: ignore[attr-defined]
+                    lambda report, pg=_page: self._on_sort_finished(pg, report)
+                )
         self.update_summary()
 
     def _restyle(self) -> None:
@@ -959,6 +1174,8 @@ class HomePage(QWidget):
 
     def retranslateUi(self) -> None:
         self._choose_btn.setText(tr("batch_choose_folder", "Choose a folder"))
+        self._history_btn.setText(tr("home_sort_see_history", "See History"))
+        self._waiting_btn.setText(tr("home_sort_see_waiting", "See what waits"))
         self._undo_btn.setText(tr("home_undo_last", "Undo this rename"))
         self._check_label.setText(tr("drop_to_check", "To check"))
         self._note.setText(
@@ -1080,6 +1297,7 @@ class HomePage(QWidget):
                     "Room left for about {n} movies of this size.",
                 )
         self._scene.set_disks(self._disks, room)
+        self._render_sort(summaries, ready, waiting)
         self._restyle()
 
     def _hello_text(self) -> str:
@@ -1100,6 +1318,9 @@ class HomePage(QWidget):
         return f"{hello} · {last}"
 
     def _update_band(self) -> None:
+        if self._sort_state is not None:
+            self._band.setVisible(False)
+            return
         operations = renames(get_history().operations())
         op = operations[0] if operations else None
         if op is None or op.undone:
@@ -1213,6 +1434,385 @@ class HomePage(QWidget):
             self.open_group.emit(group, [detected.path])
         self._show_checks()
         self.update_summary()
+
+    # ----------------------------------------------------------- Sort all
+
+    def ask_sort_all(self) -> None:
+        """Show the confirm step of "Sort all" (⇧⌘R): what is ready on each
+        media page, where it goes. Nothing moves before "Sort"."""
+        if self._sort_state == "sorting" or self._analyzing:
+            return
+        items = []
+        for row, (_index, _name, page, _square) in zip(self._rows, self._pages):
+            plan_of = getattr(page, "ready_plan", None)
+            plan = plan_of() if plan_of is not None else None
+            if plan is not None and plan.count:
+                items.append(SortItem(row, page, plan))
+        if not items:
+            return
+        self._sort_items = items
+        self._sort_state = "confirm"
+        self._sort_stop = False
+        self._sort_room = self._room_after(items)
+        self.update_summary()
+
+    def _room_after(self, items: List[SortItem]) -> Tuple[List[Disk], str, bool]:
+        """The disks with what "Sort all" adds to each, and the line under
+        them: the room left, or what is missing (caution)."""
+        mode = get_config_manager().get("file_mode", "move")
+        moves = [
+            (file, size, item.plan.destination)
+            for item in items
+            if item.plan.destination is not None
+            for file, size in item.plan.sizes
+        ]
+        try:
+            needed = room_needed(moves, mode)
+        except Exception as exc:  # noqa: BLE001 - the step must show
+            logger.debug("Room after sorting not read: %s", exc)
+            needed = {}
+        disks = [replace(d, adding=needed.get(d.root, 0)) for d in self._disks]
+        lines = []
+        short = False
+        for disk in disks:
+            if not disk.adding:
+                continue
+            if disk.adding > disk.free:
+                short = True
+                lines.append(
+                    tr(
+                        "home_sort_room_short",
+                        "Not enough room on {disk}: {size} missing.",
+                    ).format(disk=disk.label, size=human_size(disk.adding - disk.free))
+                )
+            else:
+                lines.append(
+                    tr(
+                        "home_sort_room", "After sorting: {size} free on {disk}."
+                    ).format(size=human_size(disk.free - disk.adding), disk=disk.label)
+                )
+        return disks, " ".join(lines), short
+
+    def _open_waiting(self) -> None:
+        if self._waiting_index is not None:
+            self.navigate.emit(self._waiting_index)
+
+    def _start_sort(self) -> None:
+        if self._sort_state != "confirm" or not self.isVisible():
+            return
+        for item in self._sort_items:
+            if item.plan.destination is None:
+                item.state = "skipped"
+        self._sort_state = "sorting"
+        self._sort_next()
+
+    def _sort_next(self) -> None:
+        """Start the next media page; the end after the last one."""
+        for item in self._sort_items:
+            if item.state != "waiting":
+                continue
+            if self._sort_stop:
+                item.state = "skipped"
+                continue
+            item.state = "current"
+            item.total = item.plan.files
+            self.update_summary()
+            if item.page.sort_ready():  # type: ignore[attr-defined]
+                return
+            item.state = "skipped"
+        self._sort_state = "sorted"
+        self._sorted_at = datetime.now().strftime("%H:%M")
+        self.refresh()
+
+    def _current_item(self, page) -> Optional[SortItem]:
+        if self._sort_state != "sorting":
+            return None
+        return next(
+            (i for i in self._sort_items if i.page is page and i.state == "current"),
+            None,
+        )
+
+    def _on_sort_progress(self, page, done: int, total: int) -> None:
+        item = self._current_item(page)
+        if item is not None:
+            item.done, item.total = done, total
+            self.update_summary()
+
+    def _on_sort_finished(self, page, report: dict) -> None:
+        item = self._current_item(page)
+        if item is None:
+            return
+        if "error" in report:
+            item.state = "failed"
+            item.missed = item.plan.files
+        else:
+            item.state = "done"
+            item.sorted = int(report.get("success", 0))
+            item.missed = len(report.get("errors", [])) + len(report.get("skipped", []))
+        if report.get("stopped"):
+            self._sort_stop = True
+        self._sort_next()
+
+    def _on_sort_key(self) -> None:
+        if self._sort_state == "confirm":
+            self._start_sort()
+        else:
+            self.ask_sort_all()
+
+    def _on_back_key(self) -> None:
+        if self._sort_state == "sorting":
+            self._sort_stop = True
+            self._back_btn.setEnabled(False)
+            for item in self._sort_items:
+                if item.state == "current":
+                    item.page.stop_sort()  # type: ignore[attr-defined]
+        else:
+            self._close_sort()
+
+    def _on_escape(self) -> None:
+        if self._sort_state in ("confirm", "sorted"):
+            self._close_sort()
+
+    def _close_sort(self) -> None:
+        self._sort_state = None
+        self._sort_items = []
+        self._back_btn.setEnabled(True)
+        self.update_summary()
+        self._update_band()
+
+    def hideEvent(self, e):  # noqa: N802 - Qt API
+        # Back on the home page, the step asked or the result is gone.
+        if self._sort_state in ("confirm", "sorted"):
+            self._close_sort()
+        super().hideEvent(e)
+
+    def _ready_note(
+        self, summaries: List[PageSummary], ready: int, waiting: int
+    ) -> str:
+        parts = []
+        for (_index, _name, page, _square), summary in zip(self._pages, summaries):
+            words = READY_WORDS.get(getattr(page, "kind", ""))
+            if summary.ready and words:
+                parts.append(trn(words[0], summary.ready, words[1], words[2]))
+        note = trn(
+            "home_sort_note", ready, "{n} ready: {parts}.", "{n} ready: {parts}."
+        ).replace("{parts}", ", ".join(parts))
+        if waiting:
+            note += " " + trn(
+                "home_sort_stays",
+                waiting,
+                "The one waiting for your answer stays where it is.",
+                "The {n} waiting for your answer stay where they are.",
+            )
+        return note
+
+    def _mode_word(self) -> str:
+        mode = get_config_manager().get("file_mode", "move")
+        key, default = {
+            "copy": ("file_mode_copy", "Copy"),
+            "link": ("file_mode_link", "Hard link"),
+        }.get(mode, ("file_mode_move", "Move"))
+        return tr(key, default)
+
+    def _render_sort(
+        self, summaries: List[PageSummary], ready: int, waiting: int
+    ) -> None:
+        """Keys, texts, rows and scene of "Sort all" (or of the home page
+        without it)."""
+        state = self._sort_state
+        self._back_btn.setVisible(state is not None)
+        self._history_btn.setVisible(state == "sorted")
+        self._sort_bar.setVisible(state == "sorting")
+        self._waiting_index = None
+        if state == "sorted":
+            for (index, _name, _page, _square), summary in zip(self._pages, summaries):
+                if summary.waiting:
+                    self._waiting_index = index
+                    break
+        self._waiting_btn.setVisible(self._waiting_index is not None)
+        self._choose_btn.setVisible(state is None)
+        if state is None:
+            for row in self._rows:
+                row.set_override(None)
+            self._scene.set_sheet(None)
+            can_sort = bool(ready) and not self._analyzing
+            self._sort_btn.setVisible(can_sort)
+            self._sort_btn.setText(tr("home_sort_all", "Sort all"))
+            self._sort_btn.set_count(ready if can_sort else None)
+            self._sort_btn.set_shortcut(sort_all_label())
+            self._choose_btn.set_primary(not can_sort)
+            self._note.setText(
+                self._ready_note(summaries, ready, waiting)
+                if can_sort
+                else tr("home_note", "You can also drop files anywhere on the window.")
+            )
+            return
+
+        items = self._sort_items
+        shown = {id(i.row): i for i in items}
+        for row in self._rows:
+            item = shown.get(id(row))
+            row.setVisible(item is not None)
+            if item is not None:
+                row.set_override(self._row_text(item))
+        self._band.setVisible(False)
+        files = sum(i.plan.files for i in items if i.plan.destination is not None)
+        size = sum(i.plan.size for i in items if i.plan.destination is not None)
+        sorting = [i for i in items if i.plan.destination is not None]
+        self._note.setText(
+            trn(
+                "home_sort_stays",
+                waiting,
+                "The one waiting for your answer stays where it is.",
+                "The {n} waiting for your answer stay where they are.",
+            )
+            if waiting and state == "confirm"
+            else ""
+        )
+        if state == "confirm":
+            self._hello.setText(tr("home_sort_all", "Sort all"))
+            self._title.setText(
+                trn("home_sort_title", files, "{n} file to sort.", "{n} files to sort.")
+            )
+            self._lead.setText(
+                tr(
+                    "home_sort_lead",
+                    "Each goes to the destination folder of its type ({mode}). "
+                    "Nothing moves before “Sort”.",
+                ).format(mode=self._mode_word().lower())
+            )
+            self._sort_btn.setVisible(bool(files))
+            self._sort_btn.setText(tr("home_sort_go", "Sort"))
+            self._sort_btn.set_count(files or None)
+            self._sort_btn.set_shortcut("⌘↩" if IS_MACOS else "Ctrl ↩")
+            self._back_btn.setText(tr("batch_cancel", "Cancel"))
+        elif state == "sorting":
+            done = sum(i.sorted for i in items) + sum(
+                i.done for i in items if i.state == "current"
+            )
+            self._hello.setText(tr("home_sort_all", "Sort all"))
+            self._title.setText(
+                tr("home_sort_running", "Sorting… {done} of {total}.").format(
+                    done=done, total=files
+                )
+            )
+            self._lead.setText(
+                tr(
+                    "home_sort_running_lead",
+                    "Type by type. You can go to another page, the sorting goes on.",
+                )
+            )
+            self._sort_btn.setVisible(False)
+            self._back_btn.setText(tr("batch_stop", "Stop"))
+            self._sort_bar.setMaximum(max(1, files))
+            self._sort_bar.setValue(min(done, files))
+        else:
+            sorted_files = sum(i.sorted for i in items)
+            renames = sum(1 for i in items if i.sorted)
+            self._hello.setText(
+                tr("home_sorted_at", "Sorted at {time}").format(time=self._sorted_at)
+            )
+            self._title.setText(
+                trn(
+                    "home_sorted_title",
+                    sorted_files,
+                    "{n} file sorted.",
+                    "{n} files sorted.",
+                )
+            )
+            lead = (
+                trn(
+                    "home_sorted_lead",
+                    renames,
+                    "One rename in the History: it can be undone.",
+                    "{n} renames in the History, one per type: each can be undone "
+                    "on its own.",
+                )
+                if renames
+                else ""
+            )
+            if self._sort_stop:
+                lead = (
+                    lead
+                    + " "
+                    + tr("home_sorted_stopped", "Stopped: what is sorted stays sorted.")
+                ).strip()
+            self._lead.setText(lead)
+            self._sort_btn.setVisible(False)
+            self._history_btn.setVisible(bool(renames))
+            self._history_btn.set_primary(bool(renames))
+            self._back_btn.setText(tr("web_close", "Close"))
+        if state == "sorted":
+            self._scene.set_sheet(None)
+            return
+        if state == "confirm":
+            disks, room, short = self._sort_room
+            self._scene.set_disks(disks or self._disks, room, short)
+        stays = [
+            (
+                tr("home_sort_sheet_stays", "Stays"),
+                trn("home_to_check", waiting, "{n} to check", "{n} to check"),
+                "caution",
+            )
+        ]
+        self._scene.set_sheet(
+            (
+                tr("home_sort_all", "Sort all"),
+                f"{trn('home_sort_files', files, '{n} file', '{n} files')}"
+                f" · {human_size(size)}",
+                [
+                    (tr("web_mode", "Mode"), self._mode_word().lower(), False),
+                    (
+                        tr("home_sort_sheet_history", "In the History"),
+                        trn(
+                            "home_sort_sheet_renames",
+                            len(sorting),
+                            "{n} rename",
+                            "{n} renames, one per type",
+                        ),
+                        False,
+                    ),
+                ]
+                + (stays if waiting else []),
+            )
+        )
+
+    def _row_text(self, item: SortItem) -> Tuple[str, str, str]:
+        """(line, tone, right text) of a row in "Sort all"."""
+        plan = item.plan
+        size = human_size(plan.size) if plan.size else ""
+        if plan.destination is None:
+            return (
+                tr("home_sort_no_destination", "No destination folder: it stays."),
+                "caution",
+                size,
+            )
+        where = display_path(plan.destination)
+        files = trn("home_sort_files", plan.files, "{n} file", "{n} files")
+        if item.state == "waiting":
+            if self._sort_state == "confirm":
+                return (f"{files} → {where}", "ink-muted", size)
+            return (tr("home_sort_waiting", "Waiting"), "ink-faint", size)
+        if item.state == "current":
+            return (
+                tr("home_sort_current", "{done} of {total}").format(
+                    done=item.done, total=item.total
+                ),
+                "accent-text",
+                size,
+            )
+        if item.state == "failed" or (item.state == "done" and item.missed):
+            missed = trn(
+                "home_sort_missed", item.missed, "{n} not sorted", "{n} not sorted"
+            )
+            if item.sorted:
+                done = trn("home_sort_done", item.sorted, "{n} sorted", "{n} sorted")
+                missed = f"{done} · {missed}"
+            return (missed, "caution", where)
+        if item.state == "done":
+            done = trn("home_sort_done", item.sorted, "{n} sorted", "{n} sorted")
+            return (f"{done} → {where}", "ink-muted", "")
+        return (tr("home_sort_not_reached", "Not sorted"), "ink-faint", size)
 
     def stop_workers(self) -> None:
         self._count_runner.stop()
