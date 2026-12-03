@@ -66,7 +66,11 @@
       .then((found) => (disks = found))
       .catch(() => {});
     loadHistory()
-      .then((operations) => (last = operations.find((op) => !op.undone) ?? null))
+      // The last rename: a fix of the library check is not one.
+      .then(
+        (operations) =>
+          (last = operations.find((op) => !op.undone && op.kind !== "library") ?? null),
+      )
       .catch(() => {});
   });
 
@@ -387,13 +391,15 @@
           <div class="min-w-0">
             <div class="text-[19px] font-semibold tracking-[-0.02em]">
               {t(page.key, page.english)}<small
-                class="ml-1.5 font-mono text-[13px] font-medium text-faint">{counts.total}</small
+                class="ml-1.5 font-mono text-[13px] font-medium text-faint"
               >
+                {counts.total}
+              </small>
             </div>
             <div class="mt-[3px] text-[13.5px] text-muted">
-              {#each detail(page.mediaType!) as part, i (i)}{i ? ", " : ""}<span class={part.tone}
-                  >{part.text}</span
-                >{/each}
+              {#each detail(page.mediaType!) as part, i (i)}{i ? ", " : ""}<span class={part.tone}>
+                  {part.text}
+                </span>{/each}
             </div>
           </div>
           <a href={href(page.path)} onclick={follow} class="key key-sm">{t("web_see", "See")}</a>

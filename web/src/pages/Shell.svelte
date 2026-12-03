@@ -11,6 +11,7 @@
   import { session } from "../lib/session.svelte";
   import Analysis from "./Analysis.svelte";
   import History from "./History.svelte";
+  import Library from "./Library.svelte";
   import MediaScreen from "./MediaScreen.svelte";
   import Settings from "./Settings.svelte";
 
@@ -56,6 +57,8 @@
         <MediaScreen {page} />
       {:else if page.path === "/history"}
         <History />
+      {:else if page.path === "/library"}
+        <Library />
       {:else}
         <Settings />
       {/if}

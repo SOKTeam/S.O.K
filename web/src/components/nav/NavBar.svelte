@@ -11,7 +11,11 @@
   import { analysis } from "../../lib/scan.svelte";
   import { logOut, session } from "../../lib/session.svelte";
 
-  const ICON: Record<string, string> = { "/history": "nav-history", "/settings": "nav-settings" };
+  const ICON: Record<string, string> = {
+    "/library": "nav-library",
+    "/history": "nav-history",
+    "/settings": "nav-settings",
+  };
 
   function current(path: string): boolean {
     return router.path === path || router.path.startsWith(`${path}/`);
@@ -51,8 +55,10 @@
           class={[
             "ml-[3px] align-[14px] font-mono text-[11px] font-medium tracking-normal",
             on ? "text-accent-text" : "text-faint",
-          ]}>{waiting}</sup
-        >{/if}
+          ]}
+        >
+          {waiting}
+        </sup>{/if}
     </a>
   {/each}
   <div class="ml-auto flex items-center gap-1.5">

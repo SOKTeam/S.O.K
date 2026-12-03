@@ -3,6 +3,7 @@
 
 import { api, openEvents, type Events } from "./api";
 import { setRename, setRenameProgress, type Rename } from "./renames.svelte";
+import { setLibraryStatus, type LibraryStatus } from "./library.svelte";
 import { setWatch, type WatchStatus } from "./watch.svelte";
 
 export type RowStatus = "pending" | "ok" | "ambiguous" | "missing";
@@ -122,6 +123,10 @@ function handle(source: Events): void {
         .then(() => (state.changes += 1))
         .catch(() => {});
     }
+  });
+  source.addEventListener("library", (event) => {
+    const { type: _type, ...status } = JSON.parse((event as MessageEvent).data);
+    setLibraryStatus(status as LibraryStatus);
   });
   source.addEventListener("watch", (event) => {
     const { type: _type, ...status } = JSON.parse((event as MessageEvent).data);

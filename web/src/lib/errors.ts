@@ -42,6 +42,10 @@ export function errorText(error: unknown): string {
       return t("web_error_rename_running", "A rename is running: wait for its end.");
     case "scan_running":
       return t("web_error_scan_running", "An analysis is running: wait for its end.");
+    case "library_running":
+      return t("web_error_library_running", "The library is being checked: wait for its end.");
+    case "unknown_finding":
+      return t("web_error_unknown_finding", "This point is no longer in the last check.");
     case "unreadable_folder":
       return t("web_error_unreadable_folder", "The server cannot read this folder.");
     case "nothing_to_rename":
@@ -187,6 +191,7 @@ export function watchProblemText(problem: WatchProblem): string {
   if (!problem.media_type) {
     return problem.code === "already_running" ||
       problem.code === "rename_running" ||
+      problem.code === "library_running" ||
       problem.code === "no_sources"
       ? errorText(new ApiError(409, problem.code))
       : stopText(problem);

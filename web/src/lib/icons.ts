@@ -2,6 +2,10 @@
 // replaced by the one of the text (currentColor).
 export const ICONS: Record<string, { viewBox: string; body: string }> = {
   // The thin icons of the navigation (art direction, 1.3px strokes).
+  "nav-library": {
+    viewBox: "0 0 24 24",
+    body: '<path d="m16 6 4 14M12 6v14M8 8v12M4 4v16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+  },
   "nav-history": {
     viewBox: "0 0 16 16",
     body: '<path d="M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.2h2.2M8 5v3.2l2 1.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',

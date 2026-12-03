@@ -250,7 +250,40 @@
   /** "6 movies put away", from the media type and the videos. */
   function opTitle(op: Operation): string {
     const n = videoFiles(op).length;
+    if (op.kind === "library") {
+      return n || !op.removed_folders?.length
+        ? tn("web_op_library", n, "{n} file fixed in the library", "{n} files fixed in the library")
+        : tn(
+            "web_op_library_folders",
+            op.removed_folders.length,
+            "{n} empty folder removed",
+            "{n} empty folders removed",
+          );
+    }
     return tn(`web_op_${op.media_type}`, n, "{n} file put away", "{n} files put away");
+  }
+
+  /** The destination folder a fix of the library check was in. */
+  function libraryFolder(op: Operation): string {
+    const paths = [...videoFiles(op).map((file) => file.source), ...(op.removed_folders ?? [])];
+    const roots = Object.entries(settings.data?.folders ?? {})
+      .filter(([role]) => role !== "sources")
+      .flatMap(([, folders]) => folders);
+    // The destination folders it touched: one says it, several share a parent.
+    const touched = [
+      ...new Set(
+        paths.map(
+          (path) => roots.find((root) => path.startsWith(`${root.replace(/\/$/, "")}/`)) ?? path,
+        ),
+      ),
+    ];
+    return touched.length === 1 ? touched[0] : commonFolder(touched);
+  }
+
+  function rowText(op: Operation): string {
+    return op.kind === "library"
+      ? t("web_op_library_in", "In {folder}", { folder: libraryFolder(op) })
+      : t("web_from_to", "From {from} · to {to}", { from: fromOf(op), to: toOf(op) });
   }
 
   /** The common folder of some paths, without the last part. */
@@ -303,20 +336,48 @@
     return path.split("/").pop() ?? path;
   }
 
+  /** The facts of a fix of the library check. */
+  function libraryFacts(op: Operation): Fact[] {
+    const list: Fact[] = [
+      { label: t("web_fixed_by", "Fixed by"), value: t("web_by_you", "you") },
+      { label: t("web_in", "In"), value: libraryFolder(op) },
+    ];
+    const folders = op.removed_folders?.length ?? 0;
+    if (folders) {
+      list.push({
+        label: t("web_fact_folders_removed", "Empty folders removed"),
+        value: op.folders_back
+          ? tn("web_folders_made_again", folders, "{n} · made again", "{n} · made again")
+          : String(folders),
+      });
+    }
+    const purged = op.files.filter((file) => file.purged).length;
+    if (purged) {
+      list.push({
+        label: t("web_fact_purged", "Emptied from the trash"),
+        value: tn("web_n_files", purged, "{n} file", "{n} files"),
+        tone: "caution",
+      });
+    }
+    return list;
+  }
+
   const facts = $derived<Fact[]>(
-    open
-      ? [
-          {
-            label: t("web_put_away_by", "Put away by"),
-            value: open.auto ? t("web_by_auto", "the automatic sorting") : t("web_by_you", "you"),
-          },
-          { label: t("web_from", "From"), value: fromOf(open) },
-          { label: t("web_to", "To"), value: toOf(open) },
-          { label: t("web_transfer", "Transfer"), value: transferOf(open) },
-          ...languageFacts(open),
-          ...metadataFacts(open),
-        ]
-      : [],
+    open && open.kind === "library"
+      ? libraryFacts(open)
+      : open
+        ? [
+            {
+              label: t("web_put_away_by", "Put away by"),
+              value: open.auto ? t("web_by_auto", "the automatic sorting") : t("web_by_you", "you"),
+            },
+            { label: t("web_from", "From"), value: fromOf(open) },
+            { label: t("web_to", "To"), value: toOf(open) },
+            { label: t("web_transfer", "Transfer"), value: transferOf(open) },
+            ...languageFacts(open),
+            ...metadataFacts(open),
+          ]
+        : [],
   );
 
   /** The track languages a rename wrote, and the videos it could not. */
@@ -405,7 +466,28 @@
 {#snippet fan(op: Operation, big: boolean)}
   {@const covers = op.covers?.length ? op.covers : [null]}
   {@const square = op.media_type === "music"}
-  {#if big}
+  {#if op.kind === "library" && !op.covers?.length}
+    <!-- A fix of the library check: the drawing of the library. -->
+    <span
+      class={[
+        "flex shrink-0 items-center justify-center rounded-xl bg-linear-180 from-key to-surface text-muted shadow-[inset_0_1px_0_var(--color-hi),0_0_0_1px_var(--color-line)]",
+        big ? "size-[140px] shadow-[0_30px_60px_var(--drop)]" : "size-[39px] rounded-[9px]",
+      ]}
+      aria-hidden="true"
+    >
+      <svg
+        width={big ? 56 : 18}
+        height={big ? 56 : 18}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.5"
+        stroke-linecap="round"
+      >
+        <path d="m16 6 4 14M12 6v14M8 8v12M4 4v16" />
+      </svg>
+    </span>
+  {:else if big}
     <div class="relative h-[176px] w-[320px] shrink-0" aria-hidden="true">
       {#each covers as cover, i (i)}
         {@const url = bigPosterUrl(cover)}
@@ -571,12 +653,7 @@
                   >
                     {opTitle(op)}
                   </div>
-                  <div class="truncate text-[13px] text-muted">
-                    {t("web_from_to", "From {from} · to {to}", {
-                      from: fromOf(op),
-                      to: toOf(op),
-                    })}
-                  </div>
+                  <div class="truncate text-[13px] text-muted">{rowText(op)}</div>
                 </div>
                 <span class="flex items-center justify-end gap-2 text-[13px] text-muted">
                   {#if op.auto}<span class="tag">auto</span>{/if}
@@ -734,13 +811,21 @@
                   <div class="mt-0.5 truncate text-[12px] text-caution">
                     {reasonText(left.reason)}
                   </div>
+                {:else if file.purged}
+                  <div class="mt-0.5 truncate text-[12px] text-caution">
+                    {t("web_purged_on", "emptied from the trash on {day}", {
+                      day: shortDay(file.purged),
+                    })}
+                  </div>
                 {:else}
                   <div
                     class={["mt-0.5 truncate text-[12px] text-faint", !file.follows && "font-mono"]}
                   >
                     {file.follows
                       ? t("web_subtitle_follows", "subtitle, follows its video")
-                      : t("web_was", "was {name}", { name: name(file.source) })}
+                      : file.target.includes("/.sok-trash/")
+                        ? t("web_put_in_trash", "put in the S.O.K trash")
+                        : t("web_was", "was {name}", { name: name(file.source) })}
                   </div>
                 {/if}
               </div>
@@ -754,7 +839,7 @@
                     ✓ {t("web_put_back_done", "Put back")}
                   </span>
                 {/if}
-              {:else if !file.follows && !open.undone}
+              {:else if !file.follows && !open.undone && !file.purged}
                 <button
                   type="button"
                   class="key key-sm size-[30px] p-0 text-muted"
@@ -848,7 +933,9 @@
             >
               {open.partly_undone
                 ? t("web_undo_rest", "Undo the rest")
-                : t("web_undo_this", "Undo this")}
+                : open.kind === "library"
+                  ? t("web_undo_fix", "Undo this fix")
+                  : t("web_undo_this", "Undo this")}
             </button>
           </div>
         {/if}
