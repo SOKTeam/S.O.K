@@ -230,6 +230,19 @@ the next check goes on from there. `quota`, `offline` and `error` make the
 report not `complete`. A series or album the service does not know (404)
 is only left out.
 
+**Posters.** Each finding but `unidentified` gets `details.poster`, for the
+screens: a TMDB path (`/x.jpg`) or a full URL. A series and an album take
+the one of their lookup (TMDB `poster_path`, the Deezer cover; a chosen
+album edition keeps its own). A movie is looked up on TMDB by the title and
+year of its target, its name or its folder, and keeps the poster only when
+TMDB has one movie of that title and year; a book (`Author - Title`, or the
+title in an author folder) asks Google Books then Open Library, the next
+one when a source fails (Google Books has a small daily quota), and keeps
+the cover of a result with the same title. These answers are cached 90
+days (`tmdb:poster:<title>:<year>`, `book:cover:<author>:<title>`), 7 when
+nothing was found. A poster is a bonus: its lookup failing changes nothing
+in `report.online`. Games and folders have none: the screens draw them.
+
 ## Fixing
 
 `fix_findings()` fixes the findings the user validated, as one operation of
