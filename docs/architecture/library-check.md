@@ -130,7 +130,8 @@ title of an episode: `FORMATS` in `names.py`). A name with release tags
 or underscores in place of spaces (`The.Office.S01E01`), does not follow it.
 Movies, episodes, books and games compare their file name; tracks their
 file name and album folder, without the `CD1` folders. Comics are not
-compared yet.
+compared yet. Two comics are the same work when their series (from the file
+name, `parse_comic_name`), title and volume number match.
 
 A `name_format` finding proposes the name the format gives as `target`
 (`propose_name()`), from what the name tells: the title and year of a
@@ -146,11 +147,13 @@ already has the name (the other copy of a duplicate). Games get none yet.
 folder (`Season 1`) gets the folder of its season next to it as `target`, or
 a new one in the same style (`Season 02` next to `Season 01`).
 
-**Book series.** A volume is a number after `T`, `Tome`, `Vol.`, `Book`,
-`#`… (`Astérix T04`, `One Piece Vol. 12`); a name with only the number
-(`Tome 03`) takes the series from its folder. Only the numbers between the
-first and the last volume of a folder are missing: services know too little
-about which book belongs to which series to say more.
+**Book series.** A volume is a number after `T`, `Tome`, `Vol.`, `v`, `Book`,
+`Livre`, `#`… (`Astérix T04`, `One Piece Vol. 12`, `one-piece-v05`), read by
+`find_volume` of `sok.file_operations.book_series`, the rule that also reads
+comic file names; a name with only the number (`Tome 03`) takes the series from
+its folder, and a special issue (`T1,5`) is not counted. Only the numbers
+between the first and the last volume of a folder are missing: services know too
+little about which book belongs to which series to say more.
 
 **Folders.** Only the highest such folder is reported (a series folder whose
 seasons are all empty is one finding), never the destination folder itself,
