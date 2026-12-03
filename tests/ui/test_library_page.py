@@ -144,3 +144,20 @@ def test_the_page_shows_the_report_and_fixes(qtbot, store, tmp_path):
     assert operation.kind == "library"
     assert page._history_btn.isVisibleTo(page)
 
+
+def test_the_history_names_a_fix_of_the_library():
+    fix = Operation(
+        id="a",
+        date="2026-12-03T20:00:00",
+        kind="library",
+        moves=[Move("/m/a.mkv", "/m/A (2001).mkv")],
+    )
+    assert operation_title(fix) == "1 file fixed in the library"
+    folders = Operation(
+        id="b",
+        date="2026-12-03T20:00:00",
+        kind="library",
+        moves=[],
+        removed_folders=["/m/Old", "/m/Older"],
+    )
+    assert operation_title(folders) == "2 empty folders removed"
