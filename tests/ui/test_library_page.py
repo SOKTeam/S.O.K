@@ -1,0 +1,146 @@
+# ===----------------------------------------------------------------------=== #
+#
+# This source file is part of the S.O.K open source project
+#
+# Copyright (c) 2026 Opale
+# Licensed under the MIT License
+#
+# See LICENSE for license information
+#
+# ===----------------------------------------------------------------------=== #
+"""The library screen of the desktop app, and its words."""
+
+import asyncio
+import sys
+from pathlib import Path
+
+import pytest
+
+from sok.core import name_patterns
+from sok.core.history import Move, Operation
+from sok.library.store import LibraryStore
+from sok.ui.pages import library_texts as texts
+from sok.ui.pages import history_page
+from sok.ui.pages.history_page import operation_title
+from sok.ui.pages.library_page import LibraryPage
+
+sys.path.insert(0, str(Path(__file__).parents[1] / "unit"))
+from test_library_store import Fake  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def no_user_patterns(monkeypatch):
+    monkeypatch.setattr(name_patterns, "user_patterns", lambda kind: [])
+
+
+@pytest.fixture(autouse=True)
+def english(monkeypatch):
+    """The English texts, whatever the language of the settings."""
+
+    def plural(key, n, one, other):
+        return (one if n == 1 else other).replace("{n}", str(n))
+
+    for module in (texts, history_page):
+        monkeypatch.setattr(module, "tr", lambda key, default=None: default)
+        monkeypatch.setattr(module, "trn", plural)
+
+
+@pytest.fixture
+def store(tmp_path, rename_history):
+    movies = tmp_path / "Movies"
+    (movies / "Dune (2021)").mkdir(parents=True)
+    (movies / "Dune (2021)" / "Dune (2021).mkv").write_text("big copy")
+    (movies / "Dune (2021)" / "Dune.2021.720p.mp4").write_text("x")
+    (movies / "arrival.2016.1080p.mkv").write_text("arrival")
+    (movies / "Old").mkdir()
+    settings = {"language": "en", "default_video_path": str(movies)}
+    return LibraryStore(
+        tmp_path / "data", lambda: settings, services=Fake, history=rename_history
+    )
+
+
+def finding(kind, **values):
+    base = {
+        "id": "x",
+        "kind": kind,
+        "media_type": "movies",
+        "title": "Dune (2021)",
+        "folder": "/m/Dune (2021)",
+        "files": [],
+        "target": None,
+        "details": {},
+    }
+    base.update(values)
+    return base
+
+
+def test_the_status_of_a_finding():
+    dup = finding("duplicate", details={"items": [["a"], ["b"]], "keep": None})
+    assert texts.status_of(dup, {}) == texts.PICK
+    assert texts.status_of(dup, {"x": 1}) == texts.READY
+    assert texts.status_of(finding("unidentified"), {}) == texts.IDENT
+    assert texts.status_of(finding("missing_episodes"), {}) == texts.INFO
+    assert texts.status_of(finding("name_format", ready=True), {}) == texts.READY
+    assert texts.status_of(finding("name_format", left=True), {}) == texts.LEFT
+
+
+def test_the_words_of_a_row():
+    season = finding("empty_folder", folder="/tv/Lost/Season 2")
+    assert texts.row_title(season) == "Lost/Season 2"
+    renamed = finding(
+        "name_format",
+        target="/m/Arrival (2016).mkv",
+        files=[{"path": "/m/arrival.2016.mkv", "size": 1}],
+    )
+    assert texts.row_title(renamed) == "Arrival (2016)"
+    assert texts.row_sub(renamed, {}) == "was arrival.2016.mkv"
+    assert texts.act_text(renamed, texts.READY) == "Rename"
+    dup = finding("duplicate", details={"items": [["/m/a.mkv"], ["/m/b.mp4"]]})
+    assert texts.row_sub(dup, {"x": 1}) == "keep b.mp4, the other to the trash"
+    assert texts.lead_counts({texts.READY: 2, texts.INFO: 1}) == (
+        "2 ready and 1 for info"
+    )
+
+
+def test_a_partial_check_says_why():
+    report = {
+        "roots": [{"path": "/gone", "available": False}],
+        "online": {"tv": "quota", "music": "done"},
+    }
+    found = texts.warnings_of(report, {"tv": "TV Shows"})
+    assert len(found) == 2
+    assert "/gone" in found[0]
+    assert found[1].startswith("TV Shows:")
+
+
+def test_the_page_before_any_check(qtbot, store):
+    page = LibraryPage(store)
+    qtbot.addWidget(page)
+    assert page._stack.currentIndex() == 0
+
+
+def test_the_page_shows_the_report_and_fixes(qtbot, store, tmp_path):
+    asyncio.run(store.check(lambda **v: None))
+    page = LibraryPage(store)
+    qtbot.addWidget(page)
+
+    kinds = {row.finding["kind"]: row for row in page._rows}
+    assert {"duplicate", "name_format", "empty_folder"} <= set(kinds)
+    # S.O.K cannot tell the best copy: the user picks it.
+    duplicate = kinds["duplicate"].finding
+    assert kinds["duplicate"].status == texts.PICK
+    page._set_keep(duplicate["id"], 0)
+    kinds = {row.finding["kind"]: row for row in page._rows}
+    assert kinds["duplicate"].status == texts.READY
+    assert page._fix_btn.isEnabled()
+
+    page.fix()
+    qtbot.waitUntil(lambda: page._done is not None, timeout=5000)
+
+    movies = tmp_path / "Movies"
+    assert (movies / "Arrival (2016).mkv").exists()
+    assert not (movies / "Old").exists()
+    (operation,) = store._history.operations()
+    assert operation.kind == "library"
+    assert page._history_btn.isVisibleTo(page)
+

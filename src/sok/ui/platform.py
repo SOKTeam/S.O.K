@@ -187,3 +187,36 @@ def request_attention(widget: QWidget) -> None:
     window = widget.window()
     if IS_MACOS and not window.isActiveWindow():
         QApplication.alert(window)
+
+
+def reveal_in_file_manager(path: str) -> None:
+    """Show a file or folder in the Finder (selected), the Explorer
+    (selected) or the file manager of Linux (its folder open)."""
+    import subprocess
+    from pathlib import Path
+
+    from PySide6.QtCore import QUrl
+    from PySide6.QtGui import QDesktopServices
+
+    target = Path(path)
+    try:
+        if IS_MACOS and target.exists():
+            subprocess.Popen(["open", "-R", str(target)])  # noqa: S603, S607
+            return
+        if IS_WINDOWS and target.exists():
+            subprocess.Popen(["explorer", f"/select,{target}"])  # noqa: S603, S607
+            return
+    except OSError:
+        pass
+    folder = target if target.is_dir() else target.parent
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
+
+
+def file_manager_key() -> tuple[str, str]:
+    """(translation key, English text) of the key that shows a file in the
+    file manager of the system."""
+    if IS_MACOS:
+        return "show_in_finder", "Show in Finder"
+    if IS_WINDOWS:
+        return "show_in_explorer", "Show in Explorer"
+    return "show_in_files", "Show in Files"
