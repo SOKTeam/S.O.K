@@ -126,6 +126,26 @@ def test_a_comic_takes_the_title_of_its_sheet(settings, tmp_path):
     assert target(book("x"), cbz) == "One Piece/One Piece - T103 - Le Pirate.cbz"
 
 
+def test_a_comic_named_by_its_sheet_alone_takes_the_title_of_its_sheet(
+    settings, tmp_path
+):
+    cbz = tmp_path / "scan.cbz"
+    with zipfile.ZipFile(cbz, "w") as archive:
+        archive.writestr(
+            "ComicInfo.xml",
+            "<ComicInfo><Series>Saga</Series><Number>2</Number>"
+            "<Title>Chapitre deux</Title></ComicInfo>",
+        )
+
+    assert target(book("x"), cbz) == "Saga/Saga - T02 - Chapitre deux.cbz"
+
+
+def test_a_numbered_comic_of_a_series_folder_keeps_only_its_title(settings, tmp_path):
+    cbz = write(tmp_path / "Saga" / "02 - Le titre.cbz")
+
+    assert target(book("x"), cbz) == "Saga/Saga - T02 - Le titre.cbz"
+
+
 def test_the_comic_format_of_the_settings_is_used(settings):
     settings["comic_format"] = "{series}/{volume} - {title}"
 

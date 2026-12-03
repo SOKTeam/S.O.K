@@ -521,8 +521,13 @@ class BookFileOperations(
         values = self._values(media_item, file)
         if values["series"]:
             # The title of the volume, never the whole file name: "One
-            # Piece - T103.cbz" has none.
-            title = parse_comic_name(file.name)["title"]
+            # Piece - T103.cbz" has none, and a name that gave no series
+            # ("scan.cbz" with a ComicInfo.xml) gives no title either.
+            numbered = numbered_title(file.stem)
+            named = parse_comic_name(file.name)
+            title = (
+                numbered[1] if numbered else named["title"] if named["series"] else None
+            )
             if not title and file.suffix.lower() == ".cbz":
                 title = read_comicinfo(file).get("title")
             values["title"] = title or ""
