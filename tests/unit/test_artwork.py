@@ -98,6 +98,41 @@ def test_a_book_cover_goes_in_the_book_folder(tmp_path):
     assert targets == {folder / "cover.png": "https://covers/1-L.png"}
 
 
+def test_by_series_a_cover_goes_in_the_series_folder_only(tmp_path):
+    book = with_poster(Book("Dune", "en", None, "Frank Herbert"))
+    series = tmp_path / "Frank Herbert" / "Dune"
+    alone = tmp_path / "Frank Herbert" / "Projet Dernière Chance.epub"
+
+    targets = artwork_targets(
+        book, [str(series / "01 - Dune.epub"), str(alone)], str(tmp_path)
+    )
+
+    # Not in the folder of the author: it would pass for their portrait.
+    assert targets == {series / "cover.jpg": "https://img/x.jpg"}
+    assert artwork_targets(book, [str(tmp_path / "Dune.epub")], str(tmp_path)) == {}
+
+
+def test_the_first_volume_of_a_series_gives_its_cover(tmp_path, monkeypatch):
+    saved = {}
+    monkeypatch.setattr(
+        artwork, "download_artwork", lambda targets: saved.update(targets)
+    )
+    first = with_poster(Book("Dune", "en", None, "Frank Herbert"), "https://img/1.jpg")
+    second = with_poster(
+        Book("Le Messie de Dune", "en", None, "Frank Herbert"), "https://img/2.jpg"
+    )
+    folder = tmp_path / "Frank Herbert" / "Dune"
+    mappings = [(Path("/in/1.epub"), first), (Path("/in/2.epub"), second)]
+    moved = [
+        {"from": "/in/1.epub", "to": str(folder / "01 - Dune.epub")},
+        {"from": "/in/2.epub", "to": str(folder / "02 - Le Messie de Dune.epub")},
+    ]
+
+    save_artwork(mappings, moved, str(tmp_path))
+
+    assert saved == {folder / "cover.jpg": "https://img/1.jpg"}
+
+
 def test_games_and_items_without_image_get_nothing(tmp_path):
     moved = [str(tmp_path / "Halo.iso")]
     assert artwork_targets(with_poster(Game("Halo", "en", None)), moved, "") == {}

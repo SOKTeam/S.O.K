@@ -17,7 +17,8 @@ The names are the ones Plex, Jellyfin and Kodi read:
   folder of its own;
 - a series: "poster.jpg" in the series folder;
 - an album or a track: "cover.jpg" in the album folder;
-- a book: "cover.jpg" in the book folder.
+- a book or a comic: "cover.jpg" in its own folder, or in the folder of
+  its series (the first volume gives it), never in the folder of an author.
 
 Games get none: RAWG gives a screenshot, not a cover. An image already in
 place is kept, and a failed download never stops a rename.
@@ -109,8 +110,17 @@ def artwork_targets(
             if album and album in _letters(file.parent.name):
                 targets[file.parent / f"cover{ext}"] = url
     elif isinstance(item, Book):
+        # A book has a cover in its own folder, or in the folder of its
+        # series (by series, the first volume gives it). None in the folder
+        # of its author, where a book without a series goes, nor at the root.
+        author = _letters(getattr(item, "author", "") or "")
         for file in files:
-            targets[file.parent / f"cover{ext}"] = url
+            folder = file.parent
+            if folder == Path(dest_path) or (
+                author and _letters(folder.name) == author
+            ):
+                continue
+            targets[folder / f"cover{ext}"] = url
     return targets
 
 
@@ -174,6 +184,8 @@ def save_artwork(
     owners: Dict[Path, List[str]] = {}
     for key, files in moved_by_item.items():
         item_targets = artwork_targets(items[key], files, dest_path)
+        # Two books of one series share its cover: the first one gives it.
+        item_targets = {t: u for t, u in item_targets.items() if t not in targets}
         targets.update(item_targets)
         for target in item_targets:
             owners[target] = [f for f in files if Path(f).is_relative_to(target.parent)]

@@ -428,8 +428,14 @@ class Renamer:
                 mappings_by_dest[destination].extend((f, item) for f in files)
         first = next((item for _, item, _, _ in plans if item is not None), None)
         ops = self._searcher.batch_ops(media_type)
-        # Only the videos can be converted to MKV.
-        options = {"to_mkv": self._to_mkv()} if media_type in VIDEO_TYPES else {}
+        # Only the videos can be converted to MKV; the comics of the Books
+        # tab go to their own folder, or with the books.
+        options: Dict[str, Any] = {}
+        if media_type in VIDEO_TYPES:
+            options["to_mkv"] = self._to_mkv()
+        elif media_type == "books":
+            comics = self._searcher.comics_folder()
+            options["comics_path"] = comics or ""
         # The languages of the tracks: never with hard links; the guesses with
         # fill_track_languages, the user's choices always.
         write = media_type in VIDEO_TYPES and self._writes_tracks()

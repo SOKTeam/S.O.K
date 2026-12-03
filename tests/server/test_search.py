@@ -269,11 +269,9 @@ def test_music_books_and_games_are_searched(client, library):
             ],
         ),
         "track": ("ok", ["Daft Punk - Random Access Memories/08 - Get Lucky.mp3"]),
-        # Two editions of one book.
-        "book": (
-            "ok",
-            ["Frank Herbert/Frank Herbert - Dune/Frank Herbert - Dune.epub"],
-        ),
+        # Two editions of one book. A new install files books by series: a
+        # book without a series goes in the folder of its author.
+        "book": ("ok", ["Frank Herbert/Dune.epub"]),
         "game": ("ok", ["Super Nintendo/Chrono Trigger (USA).smc"]),
     }
 

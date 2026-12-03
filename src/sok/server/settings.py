@@ -43,6 +43,7 @@ FORMAT_SETTINGS = (
     "video_format",
     "music_format",
     "book_format",
+    "comic_format",
     "game_format",
 )
 # The service searched for each media type of the registry.
@@ -110,6 +111,10 @@ SETTINGS = (
 # The tabs of the interface, each with its destination folders.
 MEDIA_TYPES = ("movies", "tv", "music", "books", "games")
 SOURCES = "sources"
+# The destination of the comics and manga, which live in the Books tab: empty,
+# they go with the books.
+COMICS = "comics"
+FOLDER_ROLES = (SOURCES,) + MEDIA_TYPES + (COMICS,)
 
 # Why a hard link fails between two folders (LinkCheck.problem).
 DIFFERENT_DRIVES = "different_drives"
@@ -195,7 +200,7 @@ class Settings:
 
     def folders(self) -> Dict[str, List[str]]:
         """The source folders, and the destination folders of each type."""
-        result: Dict[str, List[str]] = {role: [] for role in (SOURCES,) + MEDIA_TYPES}
+        result: Dict[str, List[str]] = {role: [] for role in FOLDER_ROLES}
         with self._db.transaction() as db:
             rows = db.execute(
                 "SELECT role, path FROM folders ORDER BY role, position"
@@ -214,7 +219,7 @@ class Settings:
         """
         cleaned: Dict[str, List[str]] = {}
         for role, paths in folders.items():
-            if role not in (SOURCES,) + MEDIA_TYPES:
+            if role not in FOLDER_ROLES:
                 raise InvalidSetting("unknown_folder_role", role)
             kept: List[str] = []
             for path in paths:
@@ -240,7 +245,7 @@ class Settings:
         """A check of every source with every destination folder."""
         folders = self.folders()
         destinations = []
-        for media_type in MEDIA_TYPES:
+        for media_type in MEDIA_TYPES + (COMICS,):
             for path in folders[media_type]:
                 if path not in destinations:
                     destinations.append(path)

@@ -19,7 +19,10 @@ Three places tell it, read in this order (the first that knows wins):
    (belongs-to-collection, a W3C standard) or the calibre fields
    (calibre:series, calibre:series_index); in a CBZ, ComicInfo.xml (the
    ComicRack sheet that Komga, Kavita and Jellyfin read).
-3. Nothing: S.O.K does not guess a series. The online services come later
+3. The folder, for a name with only its number ("02 - Le Messie de
+   Dune.epub" in a "Dune" folder): the shape S.O.K itself gives a book
+   filed by series, so a sorted library sorts again the same way.
+4. Nothing: S.O.K does not guess a series. The online services come later
    and only for the book itself.
 
 CBR (RAR) and CB7 (7-Zip) archives are read from their name only: opening
@@ -39,6 +42,7 @@ COMIC_EXTENSIONS = frozenset({".cbz", ".cbr", ".cb7"})
 FROM_NAME = "name"
 FROM_EPUB = "epub"
 FROM_COMICINFO = "comicinfo"
+FROM_FOLDER = "folder"
 
 # A sheet bigger than this is not a ComicInfo.xml: it is not read.
 _MAX_SHEET = 1024 * 1024
@@ -168,6 +172,25 @@ def parse_comic_name(filename: str) -> Dict[str, Any]:
         return info
     info["title"] = _clean(stem) or None
     return info
+
+
+# "02 - Le Messie de Dune": a volume number, then the title.
+_NUMBERED = re.compile(r"^(?P<number>\d{1,4}(?:[.,]5)?)\s+-\s+(?P<title>.+)$")
+
+
+def numbered_title(stem: str) -> Optional[Tuple[Number, str]]:
+    """The number and the title of a name such as "02 - Le Messie de Dune".
+
+    Args:
+        stem: The file name without its extension.
+
+    Returns:
+        (number, title), or None for another name.
+    """
+    match = _NUMBERED.match(stem.strip())
+    if not match:
+        return None
+    return _number(match.group("number")), match.group("title").strip()
 
 
 def _local(tag: str) -> str:

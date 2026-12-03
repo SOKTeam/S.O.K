@@ -65,7 +65,7 @@ from sok.file_operations.video_operations import VideoFileOperations
 from sok.media.factory import create_media_item
 from sok.media.video.series import Series
 from sok.server.db import Database
-from sok.server.settings import Settings
+from sok.server.settings import COMICS, Settings
 from sok.file_operations.track_languages import KINDS, LANGUAGE_CODES
 from sok.server.tracks import (
     VIDEO_TYPES,
@@ -754,6 +754,11 @@ class Searcher:
         if not folders:
             return None
         return folders[row["destination"] if row["destination"] < len(folders) else 0]
+
+    def comics_folder(self) -> Optional[str]:
+        """The destination of the comics and manga, if one is set."""
+        folders = self._settings.folders()[COMICS]
+        return folders[0] if folders else None
 
     def media_item(self, row: Any) -> Any:
         """The media item of the candidate picked for a row, or None before a

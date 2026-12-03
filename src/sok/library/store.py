@@ -98,6 +98,10 @@ def desktop_roots(settings: Dict[str, Any]) -> Dict[str, List[str]]:
         if not value and media_type == TV:
             value = str(settings.get(FOLDER_KEYS[MOVIES]) or "").strip()
         roots[media_type] = [value] if value else []
+    # The comics are checked with the books.
+    comics = str(settings.get("default_comics_path") or "").strip()
+    if comics and comics not in roots[BOOKS]:
+        roots[BOOKS].append(comics)
     return roots
 
 

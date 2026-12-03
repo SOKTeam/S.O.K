@@ -13,6 +13,16 @@ import pytest
 from sok.core import history
 
 
+@pytest.fixture
+def books_by_author(monkeypatch):
+    """Books in a folder of their own (Author/Author - Title (Year)/), the
+    format of an install with saved settings; a new install files them by
+    series."""
+    from sok.config.config_manager import BOOK_FORMAT, get_config_manager
+
+    monkeypatch.setattr(get_config_manager().config, "book_format", BOOK_FORMAT)
+
+
 @pytest.fixture(autouse=True)
 def rename_history(tmp_path, monkeypatch):
     """A rename history of its own for each test, never the user's one."""

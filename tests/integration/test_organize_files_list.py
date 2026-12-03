@@ -59,7 +59,7 @@ class TestOrganizeFilesList:
         assert [p.name for p in album_folder.iterdir()] == ["01 - Paranoid Android.mp3"]
         assert not source.exists()
 
-    def test_book_goes_to_book_folder(self, tmp_path):
+    def test_book_goes_to_book_folder(self, tmp_path, books_by_author):
         source, dest = make_file(tmp_path, "Frank Herbert - Dune.epub")
         book = Book("Dune", "en", UniversalMediaManager())
         book.author = "Frank Herbert"
