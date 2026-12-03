@@ -881,7 +881,7 @@ async def _add_posters(
         elif finding.media_type == BOOKS and (book := _book_of(finding)):
             books[book] = None
 
-    async def movie(subject: Tuple[str, int]) -> None:
+    async def look_movie(subject: Tuple[str, int]) -> None:
         title, year = subject
         movies[subject] = await _cached(
             cache,
@@ -890,7 +890,7 @@ async def _add_posters(
             lambda found: KEEP_DONE if found else KEEP_NOT_FOUND,
         )
 
-    async def book(subject: Tuple[str, str]) -> None:
+    async def look_book(subject: Tuple[str, str]) -> None:
         author, title = subject
         books[subject] = await _cached(
             cache,
@@ -900,8 +900,8 @@ async def _add_posters(
         )
 
     jobs: Tuple[Tuple[str, Dict[Any, Optional[str]], Any], ...] = (
-        (MOVIES, movies, movie),
-        (BOOKS, books, book),
+        (MOVIES, movies, look_movie),
+        (BOOKS, books, look_book),
     )
     for media_type, subjects, look in jobs:
         if subjects and services.has(media_type):
