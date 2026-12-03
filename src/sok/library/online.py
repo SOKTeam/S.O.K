@@ -811,10 +811,86 @@ async def check_online(
     return report
 
 
+async def check_item(
+    report: LibraryReport,
+    finding_id: str,
+    services: Optional[Services] = None,
+    cache: Optional[LookupCache] = None,
+    choices: Optional[LibraryChoices] = None,
+    today: Optional[date] = None,
+) -> str:
+    """Look up again the series or album of one finding, at once: after the
+    user identified it, what it lacks shows without a whole new check.
+
+    The finding is replaced by what the lookup finds (nothing, missing
+    episodes or tracks, or a new question). When a service refuses, it is
+    kept as it is.
+
+    Args:
+        report: A report that kept its series and albums (check_library(),
+            or LibraryReport.from_dict() of to_dict(items=True)).
+        finding_id: The finding, of a series or an album.
+        services, cache, choices, today: As for check_online().
+
+    Returns:
+        ONLINE_DONE, or why the lookup did not happen (ONLINE_NO_KEY,
+        ONLINE_QUOTA, ONLINE_OFFLINE, ONLINE_ERROR).
+
+    Raises:
+        LookupError: No finding of this id, or no series or album of it.
+    """
+    finding = report.finding(finding_id)
+    if finding is None:
+        raise LookupError(finding_id)
+    item: Any = None
+    if finding.media_type == TV:
+        item = next(
+            (
+                i
+                for i in report.series
+                if i.name == finding.title and i.folder == finding.folder
+            ),
+            None,
+        )
+    elif finding.media_type == MUSIC:
+        item = next((i for i in report.albums if i.folder == finding.folder), None)
+    if item is None:
+        raise LookupError(finding_id)
+    if services is None:
+        services = ServiceLookup.from_media_manager()
+    if cache is None or choices is None:
+        from sok.config.config_manager import data_dir
+
+        cache = cache or LookupCache(data_dir() / CACHE_FILE)
+        choices = choices or LibraryChoices(data_dir() / CHOICES_FILE)
+    if not services.has(finding.media_type):
+        return ONLINE_NO_KEY
+    run = _Run(finding.media_type, 1, None)
+
+    def look(one: Any) -> Any:
+        if finding.media_type == TV:
+            return _missing_episodes(
+                one, services, cache, choices, today or date.today(), run
+            )
+        return _missing_tracks(one, services, cache, choices, run)
+
+    try:
+        found = await _run_items(run, [item], look)
+    finally:
+        cache.save()
+    if run.state is not None:
+        return run.state
+    report.findings.remove(finding)
+    report.findings.extend(found)
+    report.sort()
+    return ONLINE_DONE
+
+
 __all__ = [
     "CACHE_FILE",
     "LookupCache",
     "ServiceLookup",
     "Services",
+    "check_item",
     "check_online",
 ]

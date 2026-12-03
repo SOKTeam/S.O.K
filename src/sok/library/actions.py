@@ -39,7 +39,7 @@ import shutil
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+from typing import Dict, Iterable, List, Optional, Sequence, Tuple, Union
 
 from sok.core.history import HistoryStore, Journal, get_history, record
 from sok.library.choices import LibraryChoices
@@ -311,7 +311,7 @@ def _raise(exc: OSError) -> None:
 
 def fix_findings(
     findings: Iterable[Finding],
-    roots: Iterable[os.PathLike],
+    roots: Iterable[Union[str, os.PathLike]],
     keep: Optional[Dict[str, int]] = None,
     store: Optional[HistoryStore] = None,
     today: Optional[date] = None,
@@ -346,7 +346,7 @@ def fix_findings(
 
 
 def purge_trash(
-    roots: Iterable[os.PathLike],
+    roots: Iterable[Union[str, os.PathLike]],
     days: int = TRASH_DAYS,
     store: Optional[HistoryStore] = None,
     today: Optional[date] = None,
