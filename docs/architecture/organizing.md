@@ -81,8 +81,10 @@ keeps the first 5 results of each, and gives each row a status with `evaluate`.
 
 A failed search makes its row "Missing", except two errors that would fail every
 row the same way and stop the batch: `APIAuthenticationError` (missing or wrong
-key) and `APIRateLimitError` (quota used). The page then shows a message written
-by `sok.ui.errors.error_message`.
+key) and `APIRateLimitError` (quota used). The searches run in an
+`asyncio.TaskGroup`: the ones still running stop before the error goes up, so the
+worker never closes its event loop under them. The page then shows a message
+written by `sok.ui.errors.error_message`.
 
 ### 4. The status of a row
 

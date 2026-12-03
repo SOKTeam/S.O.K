@@ -560,4 +560,12 @@ class BatchMatcher:
                 progress(done, total, files[0])
             return result
 
-        return list(await asyncio.gather(*(run_one(files) for files in items)))
+        # A task group: when one search raises (a used quota, a wrong key),
+        # the others stop before the error goes up, so the worker never
+        # closes its loop under searches still running.
+        try:
+            async with asyncio.TaskGroup() as group:
+                tasks = [group.create_task(run_one(files)) for files in items]
+        except ExceptionGroup as group_error:
+            raise group_error.exceptions[0] from None
+        return [task.result() for task in tasks]

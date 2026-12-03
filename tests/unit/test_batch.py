@@ -227,3 +227,35 @@ def test_book_matcher_compares_the_title_not_the_whole_query():
         STATUS_READY,
         0,
     )
+
+
+def test_a_quota_error_stops_the_other_searches_before_it_is_raised():
+    """A used quota fails every search: the others stop with it, so the
+    worker never closes its loop under searches still running."""
+    from sok.core.exceptions import APIRateLimitError
+
+    stopped = []
+
+    class QuotaManager:
+        async def search(self, query, content_type, **kwargs):
+            if query == "Dune":
+                raise APIRateLimitError("Quota used")
+            try:
+                await asyncio.sleep(10)
+            except asyncio.CancelledError:
+                stopped.append(query)
+                raise
+            return {"results": []}
+
+    matcher = BatchMatcher(QuotaManager(), ContentType.MOVIE, parse_movie)
+
+    async def run():
+        with pytest.raises(APIRateLimitError):
+            await matcher.match_all(
+                [[Path("Heat (1995).mkv")], [Path("Dune.2021.mkv")]]
+            )
+        others = [t for t in asyncio.all_tasks() if t is not asyncio.current_task()]
+        return others
+
+    assert asyncio.run(run()) == []
+    assert stopped == ["Heat"]
