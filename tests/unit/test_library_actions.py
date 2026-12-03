@@ -337,7 +337,11 @@ def test_a_choice_is_remembered_at_once(tmp_path):
     remember_choice(album, None, LibraryChoices(path))
     choices = LibraryChoices(path)
     assert choices.series("The Office") == {"id": "2316"}
-    assert choices.album("Daft Punk", "Homework") == {"source": None, "id": None}
+    assert choices.album("Daft Punk", "Homework") == {
+        "source": None,
+        "id": None,
+        "poster": None,
+    }
     with pytest.raises(ValueError):
         remember_choice(
             Finding(kind=DUPLICATE, media_type=TV, title="x"), None, choices
