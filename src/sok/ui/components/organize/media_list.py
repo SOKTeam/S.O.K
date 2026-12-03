@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
 from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
@@ -63,6 +63,22 @@ def one_item_per_file(files: List[Path]) -> List[List[Path]]:
 MakeRow = Callable[["Entry"], RowData]
 # What the selected row shows under it (the episodes of a series), or None.
 MakeDetail = Callable[["Entry"], Optional[QWidget]]
+# The series of an item and its place in it, to gather the volumes of a
+# series under one row (books); None for an item of its own.
+SeriesOf = Callable[["Entry"], Optional[Tuple[str, float]]]
+# What the row of a series shows, from its items in order.
+MakeSeriesRow = Callable[[List["Entry"]], RowData]
+# What an open series shows under its row: its volumes, the one selected
+# (None for the series itself) marked.
+MakeSeriesDetail = Callable[[List["Entry"], Optional[Path]], Optional[QWidget]]
+
+# The keys of the series rows live under this folder: never a file.
+SERIES_ROOT = Path("/:series:")
+
+
+def is_series_key(key: Optional[Path]) -> bool:
+    """Whether a key of the list is the one of a series row."""
+    return key is not None and key.parent == SERIES_ROOT
 
 
 @dataclass
@@ -165,6 +181,13 @@ class _TileGrid(QWidget):
 class MediaList(QWidget):
     """Scrollable list of FileRows, one per item, with a selected item.
 
+    With series_of, the items of one series (two or more) are gathered
+    under a series row: their own rows are hidden, and the open series
+    lists them under its row. Each item keeps its own search, status and
+    rename; the series row is only a way to show them. A series row has a
+    key of its own (is_series_key), which current() can return, and whose
+    entry() is None: series_entries() gives its items.
+
     Signals:
         row_changed: The candidate or the status of an item changed.
         row_rescan_requested(Path, str): An item asks for a new search, with
@@ -190,6 +213,9 @@ class MediaList(QWidget):
         make_detail: Optional[MakeDetail] = None,
         grid: bool = False,
         parent: Optional[QWidget] = None,
+        series_of: Optional[SeriesOf] = None,
+        make_series_row: Optional[MakeSeriesRow] = None,
+        make_series_detail: Optional[MakeSeriesDetail] = None,
     ):
         """Build an empty list.
 
@@ -201,6 +227,10 @@ class MediaList(QWidget):
             make_detail: What the selected row shows under it, if anything.
             grid: Show the items as cover tiles in a grid (albums).
             parent: Parent widget.
+            series_of: The series of an item, to gather the volumes of a
+                series under one row (not in a grid).
+            make_series_row: What the row of a series shows.
+            make_series_detail: What an open series shows under its row.
         """
         super().__init__(parent)
         self._make_row = make_row
@@ -215,6 +245,13 @@ class MediaList(QWidget):
         self._was_label = "was"
         self._make_detail = make_detail
         self._detail: Optional[QWidget] = None
+        self._series_of = series_of if not grid else None
+        self._make_series_row = make_series_row
+        self._make_series_detail = make_series_detail
+        # Series key -> keys of its items, in order; item key -> series key.
+        self._series: Dict[Path, List[Path]] = {}
+        self._series_key: Dict[Path, Path] = {}
+        self._series_rows: Dict[Path, FileRow] = {}
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -243,7 +280,7 @@ class MediaList(QWidget):
     def set_was_label(self, text: str) -> None:
         """Set the translated word written before the original name."""
         self._was_label = text
-        for row in self._rows.values():
+        for row in [*self._rows.values(), *self._series_rows.values()]:
             row.set_was_label(text)
 
     def set_texts(self, *_args) -> None:
@@ -253,7 +290,7 @@ class MediaList(QWidget):
 
     def clear(self) -> None:
         """Remove every item."""
-        for row in self._rows.values():
+        for row in [*self._rows.values(), *self._series_rows.values()]:
             row.deleteLater()
         if self._detail is not None:
             self._detail.deleteLater()
@@ -261,6 +298,9 @@ class MediaList(QWidget):
         self._entries.clear()
         self._rows.clear()
         self._owner.clear()
+        self._series.clear()
+        self._series_key.clear()
+        self._series_rows.clear()
         self._set_current(None)
 
     def set_files(self, files: List[Path]) -> None:
@@ -280,8 +320,10 @@ class MediaList(QWidget):
         items = self._group_files(new)
         for item in items:
             self._append(item)
+        self._regroup()
         if self._current is None and items:
-            self._set_current(items[0][0])
+            first = items[0][0]
+            self._set_current(self._series_key.get(first, first))
         return items
 
     def _append(self, files: List[Path]) -> None:
@@ -317,8 +359,100 @@ class MediaList(QWidget):
         return [list(e.files) for e in self._entries.values()]
 
     def item_files(self, key: Path) -> List[Path]:
+        """The files of an item, or of every item of a series."""
+        if key in self._series:
+            return [f for k in self._series[key] for f in self._entries[k].files]
         entry = self._entries.get(key)
         return list(entry.files) if entry else []
+
+    # ------------------------------------------------------------- Series
+
+    def is_series(self, key: Optional[Path]) -> bool:
+        """Whether a key is the one of a series row of the list."""
+        return key is not None and key in self._series
+
+    def series_entries(self, key: Optional[Path]) -> List[Entry]:
+        """The items of a series row, in order; [] for another key."""
+        return [self._entries[k] for k in self._series.get(key, [])] if key else []
+
+    def series_of_item(self, key: Optional[Path]) -> Optional[Path]:
+        """The key of the series row an item is shown under, or None."""
+        return self._series_key.get(key) if key is not None else None
+
+    def _open_series(self) -> Optional[Path]:
+        """The series open now: the one selected, or the one of the item
+        selected."""
+        if self._current in self._series:
+            return self._current
+        return self.series_of_item(self._current)
+
+    def _regroup(self) -> None:
+        """Gather again the items of each series of two or more under a row."""
+        if self._series_of is None or self._make_series_row is None:
+            return
+        found: Dict[str, List[Tuple[float, int, Path]]] = {}
+        for index, (key, entry) in enumerate(self._entries.items()):
+            series = self._series_of(entry)
+            if series:
+                found.setdefault(series[0], []).append((series[1], index, key))
+        self._series = {
+            SERIES_ROOT / name: [key for _, _, key in sorted(items)]
+            for name, items in found.items()
+            if len(items) > 1
+        }
+        self._series_key = {k: s for s, keys in self._series.items() for k in keys}
+        for key in [k for k in self._series_rows if k not in self._series]:
+            row = self._series_rows.pop(key)
+            self._rows_layout.removeWidget(row)
+            row.hide()
+            row.deleteLater()
+        for key in self._series:
+            data = self._make_series_row(self.series_entries(key))
+            if key in self._series_rows:
+                self._series_rows[key].set_data(data)
+                continue
+            row = FileRow(data, self._was_label)
+            row.clicked.connect(lambda k=key: self._click_row(k))
+            row.action_clicked.connect(lambda k=key: self.row_action.emit(k))
+            self._series_rows[key] = row
+        for key, item_row in self._rows.items():
+            item_row.setVisible(key not in self._series_key)
+        self._place_rows()
+
+    def _top_keys(self) -> List[Path]:
+        """The keys of the rows in view, in order: the items of their own,
+        the series, and the items of the series open now."""
+        keys: List[Path] = []
+        opened = self._open_series()
+        for key in self._entries:
+            series = self._series_key.get(key)
+            if series is None:
+                keys.append(key)
+            elif series not in keys:
+                keys.append(series)
+                if series == opened:
+                    keys.extend(self._series[series])
+        return keys
+
+    def _place_rows(self) -> None:
+        """Put the rows in the order of the items, each series row before
+        the (hidden) rows of its items."""
+        if self._grid is not None:
+            return
+        widgets: List[QWidget] = []
+        placed: set[Path] = set()
+        for key in self._entries:
+            series = self._series_key.get(key)
+            if series is None:
+                widgets.append(self._rows[key])
+            elif series not in placed:
+                placed.add(series)
+                widgets.append(self._series_rows[series])
+                widgets.extend(self._rows[k] for k in self._series[series])
+        for index, widget in enumerate(widgets):
+            self._rows_layout.removeWidget(widget)
+            self._rows_layout.insertWidget(index, widget)
+        self._show_detail()
 
     def entry(self, key: Optional[Path]) -> Optional[Entry]:
         """Return the entry of a key, or None."""
@@ -333,7 +467,7 @@ class MediaList(QWidget):
     def thumb_rect(self, key: Path, to: QWidget) -> Optional[QRectF]:
         """Rectangle of the thumbnail of an item in the widget to, if its
         row is fully in view."""
-        row = self._rows.get(key)
+        row = self._series_rows.get(key) or self._rows.get(key)
         if row is None or row.isHidden():
             return None
         viewport = self._scroll.viewport()
@@ -348,28 +482,51 @@ class MediaList(QWidget):
         entry = self._entries.get(key)
         if row and entry:
             row.set_data(self._make_row(entry))
-            if key == self._current:
+            series = self._series_key.get(key)
+            if series is not None and self._make_series_row is not None:
+                self._series_rows[series].set_data(
+                    self._make_series_row(self.series_entries(series))
+                )
+            if key == self._current or (
+                series is not None and series == self._open_series()
+            ):
                 self._show_detail()
 
     def _show_detail(self) -> None:
         """Put the detail of the selected row under it."""
         if self._detail is not None:
             self._rows_layout.removeWidget(self._detail)
+            # Hidden at once: deleteLater only deletes it back in the loop.
+            self._detail.hide()
             self._detail.deleteLater()
             self._detail = None
-        entry = self._entries.get(self._current) if self._current else None
-        if entry is None or self._make_detail is None or self._grid is not None:
+        if self._grid is not None:
             return
-        detail = self._make_detail(entry)
+        series = self._open_series()
+        if series is not None:
+            if self._make_series_detail is None:
+                return
+            current = None if self._current == series else self._current
+            detail = self._make_series_detail(self.series_entries(series), current)
+            anchor = self._series_rows[series]
+        else:
+            entry = self._entries.get(self._current) if self._current else None
+            if entry is None or self._make_detail is None:
+                return
+            detail = self._make_detail(entry)
+            anchor = self._rows[entry.key]
         if detail is None:
             return
-        index = self._rows_layout.indexOf(self._rows[entry.key])
+        index = self._rows_layout.indexOf(anchor)
         self._rows_layout.insertWidget(index + 1, detail)
         self._detail = detail
 
     def refresh_rows(self) -> None:
         for key in self._entries:
             self.refresh_row(key)
+        for key, row in self._series_rows.items():
+            if self._make_series_row is not None:
+                row.set_data(self._make_series_row(self.series_entries(key)))
 
     # ------------------------------------------------------------ Selection
 
@@ -378,22 +535,30 @@ class MediaList(QWidget):
         return self._current
 
     def _set_current(self, key: Optional[Path]) -> None:
-        if key is not None and key not in self._entries:
+        if key is not None and key not in self._entries and key not in self._series:
             key = None
         self._current = key
         for k, row in self._rows.items():
             row.set_selected(k == key)
+        opened = self._open_series()
+        for k, series_row in self._series_rows.items():
+            series_row.set_selected(k == opened)
         self._show_detail()
-        if key is not None and key in self._rows:
-            self._scroll.ensureWidgetVisible(self._rows[key])
+        if opened is not None:
+            shown: Optional[QWidget] = self._series_rows.get(opened)
+        else:
+            shown = self._rows.get(key) if key is not None else None
+        if shown is not None:
+            self._scroll.ensureWidgetVisible(shown)
         self.current_changed.emit(key)
 
     def set_current(self, key: Optional[Path]) -> None:
         self._set_current(key)
 
     def select_next(self, step: int = 1) -> None:
-        """Select the next (or, with -1, the previous) item."""
-        keys = list(self._entries)
+        """Select the next (or, with -1, the previous) row: an item, a
+        series, or an item of the series open now."""
+        keys = self._top_keys()
         if not keys:
             return
         index = keys.index(self._current) if self._current in keys else -1
@@ -475,7 +640,7 @@ class MediaList(QWidget):
     def remove_files(self, files: List[Path]) -> None:
         """Remove the items that hold any of these files."""
         keys = list(dict.fromkeys(self._owner[f] for f in files if f in self._owner))
-        order = list(self._entries)
+        order = self._top_keys()
         for key in keys:
             entry = self._entries.pop(key)
             for f in entry.files:
@@ -486,11 +651,27 @@ class MediaList(QWidget):
             else:
                 self._rows_layout.removeWidget(row)
             row.deleteLater()
-        if self._current in keys:
-            rest = [k for k in order if k in self._entries]
-            following = [k for k in rest if order.index(k) > order.index(self._current)]
-            nxt: List[Optional[Path]] = [*following, *rest, None]
-            self._set_current(nxt[0])
+        self._regroup()
+        current = self._current
+        if (
+            current is not None
+            and current not in self._entries
+            and (current not in self._series)
+        ):
+            # The next row still there, else the one before.
+            def alive(k: Path) -> Optional[Path]:
+                if k in self._entries:
+                    return self._series_key.get(k, k)
+                return k if k in self._series else None
+
+            at = order.index(current) if current in order else -1
+            nxt: List[Optional[Path]] = [
+                *[alive(k) for k in order[at + 1 :]],
+                *[alive(k) for k in reversed(order[: max(at, 0)])],
+            ]
+            self._set_current(next((k for k in nxt if k is not None), None))
+        else:
+            self._set_current(current)
 
     def put_first(self, keys: List[Path]) -> None:
         """Move these items to the top of the list, in this order."""
@@ -503,11 +684,7 @@ class MediaList(QWidget):
             for key in self._entries:
                 self._grid.add(self._rows[key])
             return
-        for index, key in enumerate(self._entries):
-            row = self._rows[key]
-            self._rows_layout.removeWidget(row)
-            self._rows_layout.insertWidget(index, row)
-        self._show_detail()
+        self._place_rows()
 
     def clear_phases(self) -> None:
         """Forget the phases of the last rename, keeping the items."""

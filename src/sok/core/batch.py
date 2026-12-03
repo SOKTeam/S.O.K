@@ -43,6 +43,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from sok.core.exceptions import APIAuthenticationError, APIError, APIRateLimitError
 from sok.core.interfaces import ContentType
 from sok.file_operations.book_operations import BookFileOperations
+from sok.file_operations.book_series import is_comic
 from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
 from sok.file_operations.video_operations import VideoFileOperations
@@ -125,6 +126,31 @@ def normalize_title(text: str) -> str:
     text = "".join(c for c in text if not unicodedata.combining(c))
     text = text.casefold().replace("&", "and")
     return re.sub(r"[^0-9a-z]+", "", text)
+
+
+def book_series(file: Path) -> Optional[Dict[str, Any]]:
+    """The series a book or comic file is a volume of, for its row.
+
+    Read from the file (series_info). Two volumes or more with the same
+    key share a row: books and comics apart, the name without case,
+    accents or punctuation.
+
+    Returns:
+        key, name, number (None without one) and source; None when the
+        file names no series.
+    """
+    found = BookFileOperations().series_info(str(file))
+    name = found["series"] or ""
+    plain = normalize_title(name)
+    if not plain:
+        return None
+    kind = "comic" if is_comic(file) else "book"
+    return {
+        "key": f"{kind}-{plain}",
+        "name": name,
+        "number": found["series_number"],
+        "source": found["series_source"],
+    }
 
 
 def candidate_year(candidate: Dict[str, Any]) -> Optional[int]:
