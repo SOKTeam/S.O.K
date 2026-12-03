@@ -74,10 +74,15 @@ SERVER_SETTINGS: Dict[str, Any] = {
     # row waits for a choice ("wait_audio": for an audio track, "wait_all":
     # for an audio or subtitle track). See tracks.unsure.
     "unsure_languages": "sort",
+    # Check the library each week, at night (server/library.py).
+    "library_weekly": True,
+    # The days a file stays in the S.O.K trash of the library check.
+    "library_trash_days": 30,
 }
 UNSURE_LANGUAGES = ("sort", "wait_audio", "wait_all")
 AUTO_SORT_MINUTES = (1, 1440)
 FREE_SPACE_MARGIN_GB = (0, 10_000)
+LIBRARY_TRASH_DAYS = (1, 365)
 
 # Where the server tells that files were renamed (see notify.py), kept in
 # the options table as notify_<field>. The secret ones are never sent back:
@@ -351,8 +356,15 @@ class Settings:
                         "convert_to_mkv",
                         "fill_track_languages",
                         "write_metadata",
+                        "library_weekly",
                     )
                     and isinstance(value, bool)
+                )
+                or (
+                    key == "library_trash_days"
+                    and isinstance(value, int)
+                    and not isinstance(value, bool)
+                    and LIBRARY_TRASH_DAYS[0] <= value <= LIBRARY_TRASH_DAYS[1]
                 )
                 or (
                     key == "auto_sort_minutes"

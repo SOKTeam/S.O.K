@@ -32,6 +32,7 @@ from sok.server.api import (
     auth,
     events,
     health,
+    library,
     renames,
     rows,
     scans,
@@ -44,6 +45,7 @@ from sok.server.db import Database
 from sok.server.events import EventBus
 from sok.server.history import History
 from sok.server.jobs import Jobs
+from sok.server.library import Library
 from sok.server.notify import Notifier
 from sok.server.renames import Renamer
 from sok.server.scans import Scans
@@ -104,18 +106,30 @@ def create_app(folder: Optional[Path] = None) -> FastAPI:
             app.state.jobs,
             app.state.events,
         )
+        app.state.library = Library(
+            db,
+            app.state.settings,
+            app.state.events,
+            app.state.jobs,
+            app.state.history,
+        )
         if app.state.accounts.create_from_env():
             logger.info("Account created from SOK_USERNAME")
         app.state.accounts.reset_from_env()
         if auth_disabled():
             logger.warning("SOK_AUTH=none: the login is turned off")
-        watching = asyncio.create_task(app.state.watcher.run())
+        tasks = [
+            asyncio.create_task(app.state.watcher.run()),
+            asyncio.create_task(app.state.library.run()),
+        ]
         try:
             yield
         finally:
-            watching.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await watching
+            for task in tasks:
+                task.cancel()
+            for task in tasks:
+                with contextlib.suppress(asyncio.CancelledError):
+                    await task
             db.close()
 
     app = FastAPI(
@@ -133,6 +147,7 @@ def create_app(folder: Optional[Path] = None) -> FastAPI:
     app.include_router(renames.router)
     app.include_router(events.router)
     app.include_router(watch.router)
+    app.include_router(library.router)
     folder_web = web.web_dir()
     if folder_web is not None:
         # Last: every other path is a page of the interface.

@@ -88,6 +88,9 @@ def test_settings_are_changed_and_saved(client, config_folder):
         ({"movie_format": "  "}, "invalid_value"),
         ({"language": "xx"}, "invalid_value"),
         ({"preferred_api_books": "tmdb"}, "invalid_value"),
+        ({"library_trash_days": 0}, "invalid_value"),
+        ({"library_trash_days": True}, "invalid_value"),
+        ({"library_weekly": "yes"}, "invalid_value"),
     ],
 )
 def test_a_wrong_setting_is_refused(client, change, code):
