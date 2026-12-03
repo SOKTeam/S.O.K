@@ -82,27 +82,28 @@ pull it without logging in.
 
 ## Code
 
-| File                                          | Contents                                                                             |
-| --------------------------------------------- | ------------------------------------------------------------------------------------ |
-| `server/app.py`                               | `create_app(folder)`, the logging and `main()`                                       |
-| `server/db.py`                                | `Database`: `sok.db` and its migrations                                              |
-| `server/auth.py`                              | `Accounts`: the account, the password check, the sessions; `auth_disabled()`         |
-| `server/api/auth.py`                          | The routes of the account and the session, and `require_login`                       |
-| `server/api/health.py`                        | `GET /api/health`                                                                    |
-| `server/settings.py`                          | `Settings`: the settings, the keys, the folders, the notifications; `check_link()`   |
-| `server/api/settings.py`                      | The routes of the settings                                                           |
-| `server/scans.py`                             | `Scans`: the analyses, the rows, the files to check                                  |
-| `server/events.py`                            | `EventBus`: the events sent to the browsers                                          |
-| `server/api/scans.py`, `server/api/events.py` | The routes of the analyses and `GET /api/events`                                     |
-| `server/search.py`, `server/api/rows.py`      | `Searcher`: the search of the rows, their changes and what the tabs show; its routes |
-| `server/jobs.py`                              | `Jobs`: the slot of the background work, one analysis or one rename at a time        |
-| `server/renames.py`                           | `Renamer`: the renames                                                               |
-| `server/metadata.py`                          | What a rename writes into a video: `video_info()` of a row (`write_metadata`)        |
-| `server/history.py`                           | `History`: the rename history in the database                                        |
-| `server/api/renames.py`                       | The routes of the renames and of the history                                         |
-| `server/api/web.py`                           | Serves the built interface (`web/dist`)                                              |
-| `server/watcher.py`, `server/api/watch.py`    | `Watcher`: the automatic sorting of the source folders; `GET /api/watch`             |
-| `server/notify.py`                            | `Notifier`: Discord, Jellyfin, Plex, a webhook and a script after each rename        |
+| File                                          | Contents                                                                                    |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `server/app.py`                               | `create_app(folder)`, the logging and `main()`                                              |
+| `server/db.py`                                | `Database`: `sok.db` and its migrations                                                     |
+| `server/auth.py`                              | `Accounts`: the account, the password check, the sessions; `auth_disabled()`                |
+| `server/api/auth.py`                          | The routes of the account and the session, and `require_login`                              |
+| `server/api/health.py`                        | `GET /api/health`                                                                           |
+| `server/settings.py`                          | `Settings`: the settings, the keys, the folders, the notifications; `check_link()`          |
+| `server/api/settings.py`                      | The routes of the settings                                                                  |
+| `server/scans.py`                             | `Scans`: the analyses, the rows, the files to check                                         |
+| `server/events.py`                            | `EventBus`: the events sent to the browsers                                                 |
+| `server/api/scans.py`, `server/api/events.py` | The routes of the analyses and `GET /api/events`                                            |
+| `server/search.py`, `server/api/rows.py`      | `Searcher`: the search of the rows, their changes and what the tabs show; its routes        |
+| `server/jobs.py`                              | `Jobs`: the slot of the background work, one analysis, rename or library check at a time    |
+| `server/renames.py`                           | `Renamer`: the renames                                                                      |
+| `server/metadata.py`                          | What a rename writes into a video: `video_info()` of a row (`write_metadata`)               |
+| `server/history.py`                           | `History`: the rename history in the database                                               |
+| `server/api/renames.py`                       | The routes of the renames and of the history                                                |
+| `server/api/web.py`                           | Serves the built interface (`web/dist`)                                                     |
+| `server/watcher.py`, `server/api/watch.py`    | `Watcher`: the automatic sorting of the source folders; `GET /api/watch`                    |
+| `server/notify.py`                            | `Notifier`: Discord, Jellyfin, Plex, a webhook and a script after each rename               |
+| `server/library.py`, `server/api/library.py`  | `Library`: the check of the library, its last report, its fixes, the night work; its routes |
 
 `create_app()` opens the database when the application starts (its lifespan),
 creates the account from `SOK_USERNAME` and `SOK_PASSWORD` if needed, and puts
@@ -145,6 +146,12 @@ JSON under `/api`. FastAPI's own `/docs` page is turned off.
 | `POST /api/history/{id}/undo`          | Yes   | `{index?}`: undoes the operation, or one of its files; answers what was put back                                                 |
 | `GET /api/processed`                   | Yes   | The files already processed (see [Files already processed](#files-already-processed))                                            |
 | `POST /api/processed/forget`           | Yes   | `{paths}`: the next analysis takes these files again; answers `{"forgotten"}`                                                    |
+| `GET /api/library`                     | Yes   | The library check: running, last report, next weekly check (see [Library check](#library-check))                                 |
+| `POST /api/library/check`              | Yes   | Starts a check (`202`); `409` with `already_running`, `scan_running`, `rename_running` or `no_destination`                       |
+| `POST /api/library/stop`               | Yes   | Stops the running check; the report before it stays (`409` `not_running`)                                                        |
+| `POST /api/library/fix`                | Yes   | `{ids, keep?}`: fixes findings as one operation of the history; answers `{fixed, left, operation}`                               |
+| `POST /api/library/leave`              | Yes   | `{id, left?}`: leaves a finding as it is, or shows it again (`left: false`)                                                      |
+| `POST /api/library/choose`             | Yes   | `{id, candidate?}`: which series or album an `unidentified` finding is, looked up at once                                        |
 
 The interface starts with `GET /api/session`: no account → the first launch
 assistant; an account and no session → the login page; a session on a server
@@ -457,19 +464,19 @@ interface at each change and sends the `/api` requests to the server.
 
 `GET /api/settings` answers:
 
-| Field           | Contents                                                                                                                                                                                                                                                                 |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`      | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages` and `write_metadata` (`SETTINGS` in `settings.py`) |
-| `languages`     | The languages of the interface                                                                                                                                                                                                                                           |
-| `services`      | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`                                                                                                                                                      |
-| `keys`          | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                             |
-| `folders`       | `sources`, and the destination folders of `movies`, `tv`, `music`, `books`, `games`, in order                                                                                                                                                                            |
-| `link_checks`   | In `link` mode, one check per source and destination: `ok`, `problem`, `tested`                                                                                                                                                                                          |
-| `notifications` | `discord`, `webhook`: `{"set"}`; `jellyfin`, `plex`: `{"url", "set"}`; `script`: whether `SOK_AFTER_RENAME` is set (see [Notifications](#notifications))                                                                                                                 |
-| `mkvmerge`      | Whether `mkvmerge` is installed (`mkvmerge_path()`), for `convert_to_mkv`                                                                                                                                                                                                |
-| `mkvpropedit`   | Whether `mkvpropedit` is installed (`mkvpropedit_path()`), for `fill_track_languages` and the MKV videos of `write_metadata`                                                                                                                                            |
-| `track_languages` | The languages a track can be given by hand (`LANGUAGE_CODES`)                                                                                                                                                                                                          |
-| `about`         | `version` of the server, and `data`: the folder of its database (`SOK_CONFIG_DIR`, `/config` in Docker)                                                                                                                                                                  |
+| Field             | Contents                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly` and `library_trash_days` (`SETTINGS` in `settings.py`) |
+| `languages`       | The languages of the interface                                                                                                                                                                                                                                                                                                                                                 |
+| `services`        | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`                                                                                                                                                                                                                                                            |
+| `keys`            | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                                                                                                                                   |
+| `folders`         | `sources`, and the destination folders of `movies`, `tv`, `music`, `books`, `games`, in order                                                                                                                                                                                                                                                                                  |
+| `link_checks`     | In `link` mode, one check per source and destination: `ok`, `problem`, `tested`                                                                                                                                                                                                                                                                                                |
+| `notifications`   | `discord`, `webhook`: `{"set"}`; `jellyfin`, `plex`: `{"url", "set"}`; `script`: whether `SOK_AFTER_RENAME` is set (see [Notifications](#notifications))                                                                                                                                                                                                                       |
+| `mkvmerge`        | Whether `mkvmerge` is installed (`mkvmerge_path()`), for `convert_to_mkv`                                                                                                                                                                                                                                                                                                      |
+| `mkvpropedit`     | Whether `mkvpropedit` is installed (`mkvpropedit_path()`), for `fill_track_languages` and the MKV videos of `write_metadata`                                                                                                                                                                                                                                                   |
+| `track_languages` | The languages a track can be given by hand (`LANGUAGE_CODES`)                                                                                                                                                                                                                                                                                                                  |
+| `about`           | `version` of the server, and `data`: the folder of its database (`SOK_CONFIG_DIR`, `/config` in Docker)                                                                                                                                                                                                                                                                        |
 
 - **Where they are kept.** The settings and the keys shared with the desktop
   app stay in `config.json`, through the `ConfigManager`: the core reads them
@@ -478,7 +485,9 @@ interface at each change and sends the `/api` requests to the server.
   default, `auto_sort_minutes`, 5 by default, from 1 to 1440, and
   `free_space_margin_gb`, 1 by default, from 0 to 10000, and
   `convert_to_mkv`, `fill_track_languages` and `write_metadata`, off by
-  default, and `unsure_languages`, `sort` by default) in the `options` table.
+  default, `unsure_languages`, `sort` by default, `library_weekly`, on by
+  default, and `library_trash_days`, 30 by default, from 1 to 365) in the
+  `options` table.
 - **Changing them.** `PATCH /api/settings` takes any of `settings`, `keys`,
   `folders` and `notifications`. Everything is checked before anything is saved; the first problem
   answers `422` with `{"code", "item"}` in `detail`: `unknown_setting`,
@@ -704,7 +713,9 @@ season folders the series already has (`Season 05` next to `Season 01`).
 it happens, and a comment every 15 seconds so that proxies keep it open. Every
 change of an analysis publishes a `scan` event with the new summary, every
 change of a rename a `rename` event with `GET /api/renames/current`, and every
-check of the automatic sorting a `watch` event with `GET /api/watch`. A listener
+check of the automatic sorting a `watch` event with `GET /api/watch`, and every
+change of a library check a `library` event (its status: `GET /api/library`
+without the report). A listener
 that reads too slowly loses its oldest events (100 are kept).
 
 ## Renames
@@ -714,13 +725,13 @@ tab (status `ok` with a candidate selected); `rows` limits it to some of them,
 and the rows not Ready are left out. `Renamer` checks before starting, and
 answers `409` with a code:
 
-| Code                                                  | Why                                                                                         |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `nothing_to_rename`                                   | No Ready row among those asked                                                              |
-| `no_destination`                                      | The media type has no destination folder                                                    |
-| `scan_running`, `already_running`                     | An analysis or a rename runs (`Jobs`); an analysis answers `rename_running` during a rename |
-| `different_drives`, `no_hard_links`, `missing_folder` | In link mode: `{"code", "source", "destination"}`, the folders that cannot be linked        |
-| `not_enough_space`                                    | In copy or move mode: `{"code", "destination", "needed", "free", "margin"}`, bytes as text  |
+| Code                                                  | Why                                                                                                          |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `nothing_to_rename`                                   | No Ready row among those asked                                                                               |
+| `no_destination`                                      | The media type has no destination folder                                                                     |
+| `scan_running`, `already_running`, `library_running`  | An analysis, a rename or a library check runs (`Jobs`); an analysis answers `rename_running` during a rename |
+| `different_drives`, `no_hard_links`, `missing_folder` | In link mode: `{"code", "source", "destination"}`, the folders that cannot be linked                         |
+| `not_enough_space`                                    | In copy or move mode: `{"code", "destination", "needed", "free", "margin"}`, bytes as text                   |
 
 In link mode, one test link (`can_hard_link`) is made for each drive of the
 files and each destination: a pair that fails stops the whole rename before
@@ -978,6 +989,52 @@ The files seen by the last sorting are kept in memory only: after a restart,
 one analysis runs again once the files are finished; it finds the rows it
 knows and searches nothing again.
 
+## Library check
+
+`Library` (`server/library.py`) runs the check of the library of
+`sok.library` (see [Library check](/architecture/library-check/)) on the
+destination folders of the settings, in the slot of `Jobs`: never during an
+analysis or a rename, which answer `library_running` meanwhile. A check:
+
+1. empties the days of the S.O.K trash older than `library_trash_days`;
+2. reads the folders (`check_library`, in a thread);
+3. asks the services what the series and albums lack (`check_online`);
+4. keeps the report in the `options` table (`library_report`: `date`,
+   `finished`, `auto` and the report with its series and albums), so it stays
+   after a restart. A check stopped (`POST /api/library/stop`) or failed keeps
+   the one before.
+
+`GET /api/library` answers `running` (`null`, or `started`, `auto`, `phase`:
+`purge`, `read` or `online`, the `folder` read and the `folders` read so far,
+the `media_type` looked up online with `done` and `total`), `error` (`failed`
+or `null`), `last` (`date`, `finished`, `auto`), `next` (the next weekly
+check, local time, or `null`) and `report` (`roots`, `counts`, `findings`,
+`online`, `complete`). Each finding adds `ready` (`is_ready()`: "Fix" takes it
+as it is) and `left` (left as it is). The events send the same without the
+report, at most every 0.25 s.
+
+- **Fix.** `POST /api/library/fix` with `{ids, keep?}` runs `fix_findings()`
+  in the slot: one operation of the history, kind `library`. `keep` gives the
+  copy kept of a duplicate (its index); the best copy otherwise. It answers
+  `fixed` (ids), `left` (id → why: `changed`, `occupied`, `not_empty`,
+  `no_choice`, `not_fixable`, `failed`, or `unknown` for an id the report no
+  longer has or a finding left as it is) and `operation`. The fixed findings
+  leave the report.
+- **Leave as is.** `POST /api/library/leave` keeps the id in
+  `library-choices.json` of the data folder; the next checks still find the
+  point, marked `left`, until `{"left": false}`.
+- **Identify.** `POST /api/library/choose` keeps the series or album
+  (`candidate`: its index in `details.candidates`; absent for "none of
+  these"), then looks it up at once (`check_item()`): the finding becomes what
+  it lacks, or goes. `lookup` says whether the lookup happened: `done`, or
+  `no_key`, `quota`, `offline`, `error` (the choice is kept all the same, and
+  the next check uses it).
+- **At night.** A task looks every minute (`TICK`), from 4:00 local time
+  (`NIGHT_HOUR`), when the slot is free: with `library_weekly` on, it checks
+  the library a week after the last check (never checked: the first night to
+  come), marked `auto`; otherwise it empties the trash once a day
+  (`library_purged_on`).
+
 ## Notifications
 
 After each rename that moved files, by hand or automatic, the `Renamer` hands
@@ -1040,15 +1097,19 @@ to 3 posters of the rows it renamed, kept in the result of its rename by
 [Conversion to MKV](#conversion-to-mkv)), `languages` and `languages_error`
 (see [Track languages](#track-languages)), `metadata` and `metadata_error`
 (see [Information in the files](#information-in-the-files)), `undone`,
-`follows` (the new path of the video of a subtitle). The scene says "moved,
+`follows` (the new path of the video of a subtitle), `purged` (the day the
+S.O.K trash was emptied of it: it can no longer be put back). An operation of
+the library check (kind `library`, no `media_type`) also gives
+`removed_folders` (the empty folders it removed) and `folders_back` (undoing
+made them again). The scene says "moved,
 converted to MKV", the track languages written and the videos whose
 languages were not, and the videos whose information was written or not.
 
 `POST /api/history/{id}/undo` undoes the whole operation, or with `{"index"}`
 one file and its subtitles. It answers `restored` (the paths put back),
 `skipped` (`source`, `target` and `reason`: `missing`, `occupied`, `failed`)
-and the `operation`. It waits while a rename runs (`409`
-`rename_running`); an unknown id or index answers `404` `unknown_operation`.
+and the `operation`. It waits while a rename or a library check runs (`409`
+`rename_running`, `library_running`); an unknown id or index answers `404` `unknown_operation`.
 An undone file is not a row again until the next analysis finds it.
 
 ### Files already processed
@@ -1080,21 +1141,21 @@ user_version` says how many are applied, and the missing ones run when the
 database opens. A released entry is never changed: a change of the schema is a
 new entry.
 
-| Table            | Contents                                                                                                                                                                                                          |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `account`        | The account: `username`, `password_hash`, `created`                                                                                                                                                               |
-| `sessions`       | The open sessions: `token_hash`, `created`, `expires`                                                                                                                                                             |
-| `folders`        | The folders: `role` (`sources` or a media type), `position`, `path`                                                                                                                                               |
-| `scans`          | The analyses: `started`, `finished`, `status`, `error`, `missing_sources`, `processed`, `auto`                                                                                                                    |
+| Table            | Contents                                                                                                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `account`        | The account: `username`, `password_hash`, `created`                                                                                                                                                                                                                |
+| `sessions`       | The open sessions: `token_hash`, `created`, `expires`                                                                                                                                                                                                              |
+| `folders`        | The folders: `role` (`sources` or a media type), `position`, `path`                                                                                                                                                                                                |
+| `scans`          | The analyses: `started`, `finished`, `status`, `error`, `missing_sources`, `processed`, `auto`                                                                                                                                                                     |
 | `rows`           | The rows of the tabs: `key`, `media_type`, `kind`, `title`, `files`, then the search (`query`, `year`, `candidates`, `selected`, `status`), `destination`, `details`, `errors`, `series_folder`, `folder_pending`, `track_choices`, `language_pending`, `released` |
-| `series_folders` | The folders S.O.K put each series in: `series` (`tmdb:1396`), `path`, `date`                                                                                                                                      |
-| `to_check`       | The files to check of the last analysis                                                                                                                                                                           |
-| `type_choices`   | The types the user gave to files to check                                                                                                                                                                         |
-| `renames`        | The renames: `media_type`, `started`, `finished`, `status`, `error`, `result`, `auto`                                                                                                                             |
-| `options`        | The settings of the server only, the notification fields and the last automatic sorting: `key`, `value` (JSON)                                                                                                    |
-| `processed`      | The files already processed: `path`, `size`, `mtime_ns`, `target`, `operation_id`, `date`                                                                                                                         |
-| `history`        | The rename history: `id`, `position`, `date`, `kind`, `media_type`, and the `operation` as JSON                                                                                                                   |
-| `tracks`         | The tracks read of the videos: `path`, `size`, `mtime_ns`, `tracks` (JSON, `null` when `mkvmerge` cannot read the file)                                                                                           |
+| `series_folders` | The folders S.O.K put each series in: `series` (`tmdb:1396`), `path`, `date`                                                                                                                                                                                       |
+| `to_check`       | The files to check of the last analysis                                                                                                                                                                                                                            |
+| `type_choices`   | The types the user gave to files to check                                                                                                                                                                                                                          |
+| `renames`        | The renames: `media_type`, `started`, `finished`, `status`, `error`, `result`, `auto`                                                                                                                                                                              |
+| `options`        | The settings of the server only, the notification fields and the last automatic sorting: `key`, `value` (JSON)                                                                                                                                                     |
+| `processed`      | The files already processed: `path`, `size`, `mtime_ns`, `target`, `operation_id`, `date`                                                                                                                                                                          |
+| `history`        | The rename history: `id`, `position`, `date`, `kind`, `media_type`, and the `operation` as JSON                                                                                                                                                                    |
+| `tracks`         | The tracks read of the videos: `path`, `size`, `mtime_ns`, `tracks` (JSON, `null` when `mkvmerge` cannot read the file)                                                                                                                                            |
 
 `Database.transaction()` runs a block of statements together, under a lock: the
 requests of the server share one connection.

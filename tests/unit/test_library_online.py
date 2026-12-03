@@ -20,7 +20,7 @@ from sok.core import name_patterns
 from sok.core.exceptions import APIConnectionError, APIRateLimitError
 from sok.library import check_library, check_online
 from sok.library.choices import LibraryChoices
-from sok.library.online import LookupCache, _edition
+from sok.library.online import LookupCache, _edition, check_item
 from sok.library.report import (
     BOOKS,
     MISSING_EPISODES,
@@ -38,6 +38,7 @@ from sok.library.report import (
     UNIDENTIFIED_OTHER_TRACKS,
     UNIDENTIFIED_SEVERAL,
     UNIDENTIFIED_UNKNOWN,
+    LibraryReport,
 )
 
 TODAY = date(2026, 12, 2)
@@ -559,3 +560,76 @@ def test_missing_volumes_between_those_held(tmp_path):
     )
     volumes = {f.title: f.details["missing"] for f in found(report, MISSING_VOLUMES)}
     assert volumes == {"Astérix": [3, 4], "One Piece": [2]}
+
+
+def test_a_chosen_series_is_looked_up_at_once(tmp_path):
+    report = check(tmp_path, "The Office/The Office S01E02.mkv")
+    fake = Fake(
+        series={"The Office": OFFICE},
+        info={"2316": {"status": "Ended", "seasons": {"1": 2}}},
+        seasons={("2316", 1): episodes(2)},
+    )
+    run(report, fake)
+    (finding,) = report.findings
+    # Saved and read back, as the server keeps it between two requests.
+    report = LibraryReport.from_dict(report.to_dict(items=True))
+    choices = LibraryChoices(None)
+    choices.choose_series("The Office", "2316")
+
+    state = asyncio.run(
+        check_item(report, finding.id, fake, LookupCache(None), choices, TODAY)
+    )
+
+    assert state == ONLINE_DONE
+    (missing,) = report.findings
+    assert missing.kind == MISSING_EPISODES
+    assert [m["episode"] for m in missing.details["missing"]] == [1]
+
+
+def test_a_refused_lookup_keeps_the_question(tmp_path):
+    report = check(tmp_path, "The Office/The Office S01E02.mkv")
+    fake = Fake(
+        series={"The Office": OFFICE},
+        info={"2316": {"status": "Ended", "seasons": {"1": 2}}},
+    )
+    run(report, fake)
+    (finding,) = report.findings
+    choices = LibraryChoices(None)
+    choices.choose_series("The Office", "2316")
+    fake.fail["series_info"] = APIRateLimitError("quota")
+
+    state = asyncio.run(
+        check_item(report, finding.id, fake, LookupCache(None), choices, TODAY)
+    )
+
+    assert state == ONLINE_QUOTA
+    assert report.findings == [finding]
+    with pytest.raises(LookupError):
+        asyncio.run(check_item(report, "nope", fake, LookupCache(None), choices))
+
+
+def test_a_report_reads_back_from_json(tmp_path):
+    report = check(
+        tmp_path,
+        "Severance (2022)/Season 1/Severance S01E01.mkv",
+        "Severance (2022)/Season 1/Severance S02E01.mkv",
+    )
+    report.online[TV] = ONLINE_DONE
+    again = LibraryReport.from_dict(report.to_dict(items=True))
+    assert again.to_dict(items=True) == report.to_dict(items=True)
+    assert again.series == report.series
+    assert "series" not in report.to_dict()
+    first = report.findings[0]
+    assert again.finding(first.id) == first
+    assert again.finding("nope") is None
+
+
+def test_a_finding_left_as_is_is_kept(tmp_path):
+    choices = LibraryChoices(tmp_path / "choices.json")
+    choices.leave("abc", "Heat (1995)")
+    choices.save()
+    again = LibraryChoices(tmp_path / "choices.json")
+    assert again.is_left("abc")
+    assert not again.is_left("def")
+    again.show_again("abc")
+    assert not again.is_left("abc")

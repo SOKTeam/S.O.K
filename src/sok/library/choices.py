@@ -15,6 +15,9 @@ reports it as UNIDENTIFIED and the user picks it, once: the choice is kept
 in `library-choices.json` in the data folder, and the next checks use it.
 "None of these" is kept too, so the question is not asked again.
 
+The findings the user leaves as they are ("Leave as is") are kept here too,
+by finding id: they do not come back at the next checks.
+
 The choices are found again by the folder name ("The Office (2005)",
 "Daft Punk - Discovery"), not its path: they hold when the library moves to
 another disk. Unlike the cache, they never expire.
@@ -40,6 +43,10 @@ def series_key(name: str) -> str:
 
 def album_key(artist: str, album: str) -> str:
     return f"music:{normalize_title(artist)}:{normalize_title(album)}"
+
+
+def left_key(finding_id: str) -> str:
+    return "left:" + finding_id
 
 
 class LibraryChoices:
@@ -80,6 +87,17 @@ class LibraryChoices:
     ) -> None:
         """Keep the edition of an album; None: it is none of the candidates."""
         self._choices[album_key(artist, album)] = {"source": source, "id": album_id}
+
+    def leave(self, finding_id: str, title: str = "") -> None:
+        """Leave a finding as it is: the next checks no longer show it."""
+        self._choices[left_key(finding_id)] = {"title": title}
+
+    def show_again(self, finding_id: str) -> None:
+        """Show again a finding left as it is."""
+        self._choices.pop(left_key(finding_id), None)
+
+    def is_left(self, finding_id: str) -> bool:
+        return left_key(finding_id) in self._choices
 
     def forget(self, key: str) -> None:
         self._choices.pop(key, None)

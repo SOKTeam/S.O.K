@@ -107,6 +107,10 @@ class FileInfo:
     def to_dict(self) -> Dict[str, Any]:
         return {"path": self.path, "size": self.size, "mtime": self.mtime}
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "FileInfo":
+        return cls(data["path"], data["size"], data["mtime"])
+
 
 @dataclass
 class Finding:
@@ -156,6 +160,18 @@ class Finding:
             "details": self.details,
         }
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "Finding":
+        return cls(
+            kind=data["kind"],
+            media_type=data["media_type"],
+            title=data["title"],
+            files=[FileInfo.from_dict(f) for f in data.get("files", [])],
+            folder=data.get("folder"),
+            target=data.get("target"),
+            details=dict(data.get("details") or {}),
+        )
+
 
 @dataclass
 class Counts:
@@ -181,6 +197,11 @@ class Counts:
 
     def to_dict(self) -> Dict[str, int]:
         return dict(self.__dict__)
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, int]) -> "Counts":
+        known = cls.__dataclass_fields__
+        return cls(**{k: v for k, v in data.items() if k in known})
 
 
 @dataclass
@@ -208,6 +229,15 @@ class RootStatus:
             "unreadable": list(self.unreadable),
         }
 
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "RootStatus":
+        return cls(
+            data["path"],
+            list(data.get("media_types", [])),
+            data.get("available", True),
+            list(data.get("unreadable", [])),
+        )
+
 
 @dataclass
 class SeriesItem:
@@ -230,6 +260,27 @@ class SeriesItem:
     folder: Optional[str] = None
     episodes: Dict[int, Set[int]] = field(default_factory=dict)
 
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "name": self.name,
+            "title": self.title,
+            "year": self.year,
+            "tmdb_id": self.tmdb_id,
+            "folder": self.folder,
+            "episodes": {str(s): sorted(e) for s, e in self.episodes.items()},
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "SeriesItem":
+        return cls(
+            name=data["name"],
+            title=data["title"],
+            year=data.get("year"),
+            tmdb_id=data.get("tmdb_id"),
+            folder=data.get("folder"),
+            episodes={int(s): set(e) for s, e in (data.get("episodes") or {}).items()},
+        )
+
 
 @dataclass
 class AlbumItem:
@@ -246,6 +297,20 @@ class AlbumItem:
     album: str
     folder: str
     titles: List[str] = field(default_factory=list)
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            "artist": self.artist,
+            "album": self.album,
+            "folder": self.folder,
+            "titles": list(self.titles),
+        }
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "AlbumItem":
+        return cls(
+            data["artist"], data["album"], data["folder"], list(data.get("titles", []))
+        )
 
 
 @dataclass
@@ -288,11 +353,33 @@ class LibraryReport:
             )
         )
 
-    def to_dict(self) -> Dict[str, Any]:
-        return {
+    def to_dict(self, items: bool = False) -> Dict[str, Any]:
+        """The report for the screens; with `items`, also the series and
+        albums, to save it and look one of them up again later."""
+        data = {
             "roots": [root.to_dict() for root in self.roots],
             "counts": self.counts.to_dict(),
             "findings": [finding.to_dict() for finding in self.findings],
             "online": dict(self.online),
             "complete": self.complete,
         }
+        if items:
+            data["series"] = [item.to_dict() for item in self.series]
+            data["albums"] = [item.to_dict() for item in self.albums]
+        return data
+
+    @classmethod
+    def from_dict(cls, data: Dict[str, Any]) -> "LibraryReport":
+        """A report saved with to_dict(items=True)."""
+        return cls(
+            roots=[RootStatus.from_dict(r) for r in data.get("roots", [])],
+            counts=Counts.from_dict(data.get("counts") or {}),
+            findings=[Finding.from_dict(f) for f in data.get("findings", [])],
+            online=dict(data.get("online") or {}),
+            series=[SeriesItem.from_dict(i) for i in data.get("series", [])],
+            albums=[AlbumItem.from_dict(i) for i in data.get("albums", [])],
+        )
+
+    def finding(self, finding_id: str) -> Optional[Finding]:
+        """The finding of this id, or None."""
+        return next((f for f in self.findings if f.id == finding_id), None)

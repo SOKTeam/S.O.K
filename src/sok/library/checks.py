@@ -34,7 +34,18 @@ import re
 import string
 from collections import defaultdict
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+from typing import (
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    Union,
+)
 
 from sok.core.batch import group_game_files, normalize_title
 from sok.file_operations.book_operations import BookFileOperations
@@ -626,7 +637,9 @@ def _check_folders(inventory: Inventory) -> List[Finding]:
     return findings
 
 
-def _unique_roots(roots: Dict[str, Iterable[os.PathLike]]) -> Dict[Path, List[str]]:
+def _unique_roots(
+    roots: Mapping[str, Iterable[Union[str, os.PathLike]]],
+) -> Dict[Path, List[str]]:
     """Each destination folder once, with the media types it holds."""
     found: Dict[str, Tuple[Path, List[str]]] = {}
     for media_type in MEDIA_TYPES:
@@ -640,7 +653,7 @@ def _unique_roots(roots: Dict[str, Iterable[os.PathLike]]) -> Dict[Path, List[st
 
 
 def check_library(
-    roots: Dict[str, Iterable[os.PathLike]],
+    roots: Mapping[str, Iterable[Union[str, os.PathLike]]],
     settings: Dict[str, str],
     progress: Optional[Callable[[Path], None]] = None,
 ) -> LibraryReport:
