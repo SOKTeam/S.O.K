@@ -433,6 +433,9 @@ class MainWindow(QMainWindow):
         library_page.history_requested.connect(lambda: self._go(HISTORY_PAGE))
         self._pages.addWidget(library_page)
         self._library = library_page
+        # "Your library" on the home page, and its click.
+        self._home.set_library_store(library_page.store)
+        self._home.library_requested.connect(lambda: self._go(LIBRARY_PAGE))
         # The first destination folder chosen: S.O.K checks the library once.
         settings_page.paths_section.changed.connect(self._first_library_check)
 

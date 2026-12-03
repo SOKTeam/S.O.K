@@ -164,6 +164,16 @@ the home pages: `movies`, `series` and `episodes`, `tracks`, `books` and
 among them `comics`, `games` (the files of one game count once). Extras are
 not counted, nor the folders that are not available.
 
+The home pages do not wait for a check: `sok/library/counts.py` counts the
+folders the same way, names and sizes only, without asking any service
+(`count_library()`). Its answer holds `counts`, `unavailable` (the media types
+whose folder is not there: the home says "unavailable", never zero), `gone`
+(those folders), `date` and `mark`. The mark (`history_mark()`) sums up the
+history: operations, the newest, the files undone or purged. The app and the
+server count at start when the mark changed since the last count, so after
+each rename, undo or fix; the last count shows meanwhile. A check counts too
+(`counts_of()` of its report).
+
 ## The online part
 
 `check_online()` reports only what it is sure of, and asks the user about
@@ -313,3 +323,10 @@ The app is not always open, so it has no weekly check: it checks on demand,
 once when the destination folders are first set (never checked before), and
 at launch when `library_check_at_launch` is on and the last check is over a
 week old. Settings → Library holds both settings.
+
+"Your library" on the home page (`HomeScene`, above the disks) reads
+`LibraryStore.counts()` (`library-counts.json`) and the last report: the counts,
+then a line (points to look at, nothing to report, not checked yet, or a
+folder that is not there) and a key; a click opens the Library screen. Each
+time the home page shows, it counts again in the background when
+`counts_due()`.

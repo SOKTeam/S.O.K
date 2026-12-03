@@ -117,7 +117,14 @@ def plural_form(language: str, n: int) -> str:
     return "one" if n == 1 else "other"
 
 
-def trn(key: str, n: int, one: str, other: str) -> str:
+def number(n: int) -> str:
+    """A whole number written as in the language of the app: "1 240"."""
+    from PySide6.QtCore import QLocale
+
+    return QLocale(get_config_manager().get("language", "en")).toString(n)
+
+
+def trn(key: str, n: int, one: str, other: str, shown: Optional[str] = None) -> str:
     """Translate a text that depends on a number, and put the number in it.
 
     The translations are "<key>_one", "<key>_few", "<key>_many" and
@@ -129,15 +136,17 @@ def trn(key: str, n: int, one: str, other: str) -> str:
         n: The number.
         one: English text for 1.
         other: English text for any other number.
+        shown: What "{n}" becomes, when not the bare number (number(n)).
     """
+    shown = str(n) if shown is None else shown
     language = get_config_manager().get("language", "en")
     form = plural_form(language, n)
     default = one if form == "one" else other
     for suffix in (form, "other", "many"):
         text = _translator_instance.translate(f"{key}_{suffix}", None)
         if text != f"{key}_{suffix}":
-            return text.replace("{n}", str(n))
-    return default.replace("{n}", str(n))
+            return text.replace("{n}", shown)
+    return default.replace("{n}", shown)
 
 
 def reload_language() -> None:

@@ -21,7 +21,7 @@ import re
 from pathlib import PurePath
 from typing import Any, Dict, List, Optional
 
-from sok.ui.i18n import tr, trn
+from sok.ui.i18n import number, tr, trn
 
 # The state of a finding on the screen.
 READY = "ready"
@@ -319,3 +319,44 @@ def warnings_of(report: Dict[str, Any], type_names: Dict[str, str]) -> List[str]
                 tr(key, default).format(type=type_names.get(media_type, media_type))
             )
     return found
+
+
+COUNT_KEYS = ("movies", "series", "episodes", "tracks", "books", "comics", "games")
+
+
+def count_fields(
+    counts: Dict[str, int],
+    names: Dict[str, str],
+    unavailable: Optional[List[str]] = None,
+) -> List[tuple]:
+    """What the library holds, line by line: (name, value, unavailable). A
+    media type whose folder is not there reads "unavailable", never zero."""
+    gone = set(unavailable or [])
+    n = {key: number(counts.get(key, 0)) for key in COUNT_KEYS}
+    values = {
+        "movies": n["movies"],
+        "tv": tr(
+            "web_library_series_episodes", "{series} · {episodes} episodes"
+        ).format(series=n["series"], episodes=n["episodes"]),
+        "music": trn(
+            "web_library_tracks",
+            counts.get("tracks", 0),
+            "{n} track",
+            "{n} tracks",
+            n["tracks"],
+        ),
+        "books": tr("web_library_books_comics", "{n} · {comics} comics").format(
+            n=n["books"], comics=n["comics"]
+        )
+        if counts.get("comics")
+        else n["books"],
+        "games": n["games"],
+    }
+    return [
+        (
+            names[t],
+            tr("web_library_unavailable", "unavailable") if t in gone else values[t],
+            t in gone,
+        )
+        for t in ("movies", "tv", "music", "books", "games")
+    ]

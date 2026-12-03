@@ -407,11 +407,96 @@ class TypeRow(QWidget):
         p.end()
 
 
+def _local(value: Optional[str]) -> Optional[datetime]:
+    """A date of the store (UTC) in local time, naive."""
+    try:
+        moment = datetime.fromisoformat(value or "")
+    except ValueError:
+        return None
+    if moment.tzinfo is not None:
+        moment = moment.astimezone().replace(tzinfo=None)
+    return moment
+
+
+def library_block(store) -> Optional["LibraryBlock"]:
+    """ "Your library" from the store: None before the first count."""
+    if store is None:
+        return None
+    from sok.ui.pages.library_texts import count_fields
+
+    try:
+        found = store.counts()
+        summary = store.summary() if found else None
+    except Exception as exc:  # noqa: BLE001 - the home page must open
+        logger.warning("Could not read the library: %s", exc)
+        return None
+    if not found:
+        return None
+    names = {
+        "movies": tr("movies", "Movies"),
+        "tv": tr("tv_shows", "TV Shows"),
+        "music": tr("music", "Music"),
+        "books": tr("books", "Books"),
+        "games": tr("games", "Games"),
+    }
+    fields = count_fields(found["counts"], names, found.get("unavailable"))
+    see = tr("web_see", "See")
+    gone = found.get("gone") or []
+    if gone:
+        line = tr("web_home_library_gone", "{path} is not there.").format(path=gone[0])
+        return LibraryBlock(fields, line, True, see)
+    if summary is None or summary.get("report") is None:
+        return LibraryBlock(
+            fields,
+            tr("web_home_library_never", "Not checked yet."),
+            False,
+            tr("web_library_check", "Check"),
+        )
+    moment = _local(summary.get("date"))
+    when = when_text(moment) if moment else ""
+    points = sum(not f.get("left") for f in summary["report"]["findings"])
+    if not points:
+        line = tr("web_home_library_clean", "Nothing to report · checked {when}")
+        return LibraryBlock(fields, line.format(when=when), False, see)
+    line = trn(
+        "web_home_library_points",
+        points,
+        "{n} point to look at",
+        "{n} points to look at",
+    )
+    return LibraryBlock(fields, line, True, see)
+
+
+@dataclass
+class LibraryBlock:
+    """ "Your library" on the home page.
+
+    Attributes:
+        fields: (name, value, unavailable) of each media type.
+        line: The last check: points to look at, nothing to report, not
+            checked yet, a folder gone.
+        caution: The line is in the caution color.
+        key: The text of the key to the library screen.
+    """
+
+    fields: List[tuple]
+    line: str
+    caution: bool
+    key: str
+
+
 class HomeScene(QWidget):
-    """The right of the home page: covers waiting, and the disks."""
+    """The right of the home page: covers waiting, your library, the disks.
+
+    Signals:
+        library_clicked: "Your library" was clicked: open the library screen.
+    """
 
     # The covers or the size moved: the window repaints the light.
     light_changed = Signal()
+    library_clicked = Signal()
+
+    LIBRARY_ROW = 23
 
     def __init__(self):
         super().__init__()
@@ -421,6 +506,29 @@ class HomeScene(QWidget):
         self._disks: List[Disk] = []
         self._room = ""
         self._color = QColor(128, 128, 128)
+        self._library: Optional[LibraryBlock] = None
+        self._library_rect = QRectF()
+        self.setMouseTracking(True)
+
+    def set_library(self, block: Optional[LibraryBlock]) -> None:
+        self._library = block
+        self._fit_height()
+        self.update()
+
+    def mouseMoveEvent(self, e):  # noqa: N802 - Qt API
+        over = self._library_rect.contains(e.position())
+        self.setCursor(
+            Qt.CursorShape.PointingHandCursor if over else Qt.CursorShape.ArrowCursor
+        )
+        super().mouseMoveEvent(e)
+
+    def mouseReleaseEvent(self, e):  # noqa: N802 - Qt API
+        if e.button() == Qt.MouseButton.LeftButton and self._library_rect.contains(
+            e.position()
+        ):
+            self.library_clicked.emit()
+            return
+        super().mouseReleaseEvent(e)
 
     def set_covers(self, covers: List[Tuple[Optional[QPixmap], str]]) -> None:
         self._covers = covers[:4]
@@ -461,6 +569,8 @@ class HomeScene(QWidget):
         height = 60
         if self._covers:
             height += 225 + 70
+        if self._library:
+            height += 34 + self.LIBRARY_ROW * len(self._library.fields) + 44
         if self._disks:
             height += 34 + 80 * len(self._disks)
             if self._room:
@@ -506,12 +616,28 @@ class HomeScene(QWidget):
             p.restore()
             y += h + 70
 
-        if not self._disks:
-            p.end()
-            return
         label = ui_font(11, 600)
         label.setLetterSpacing(label.SpacingType.AbsoluteSpacing, 0.88)
         label.setCapitalization(label.Capitalization.AllUppercase)
+        width = rect.width() - 2 * pad
+        self._library_rect = QRectF()
+        if self._library:
+            top = y
+            p.setFont(label)
+            p.setPen(parse_color(c["ink-faint"]))
+            p.drawText(
+                QRectF(pad, y, width, 16),
+                Qt.AlignmentFlag.AlignCenter,
+                tr("web_library_yours", "Your library"),
+            )
+            y += 34
+            y = self._paint_library(p, c, pad, y, width)
+            self._library_rect = QRectF(pad, top, width, y - top)
+            y += 30
+
+        if not self._disks:
+            p.end()
+            return
         p.setFont(label)
         p.setPen(parse_color(c["ink-faint"]))
         p.drawText(
@@ -520,7 +646,6 @@ class HomeScene(QWidget):
             tr("home_disks", "Your disks"),
         )
         y += 34
-        width = rect.width() - 2 * pad
         for disk in self._disks:
             amount = tr("home_used_of", "{0} of {1}").format(
                 human_size(disk.used), human_size(disk.total)
@@ -572,6 +697,55 @@ class HomeScene(QWidget):
             )
         p.end()
 
+    def _paint_library(
+        self, p: QPainter, c: dict, pad: float, y: float, width: float
+    ) -> float:
+        """The dotted sheet of what the library holds, then the line of the
+        last check and its key; returns the bottom."""
+        assert self._library is not None
+        text = ui_font(13)
+        mono = ui_font(13, 400, mono=True, tabular=True)
+        for name, value, gone in self._library.fields:
+            p.setFont(mono)
+            value_width = QFontMetrics(mono).horizontalAdvance(value)
+            p.setPen(parse_color(c["ink-faint"] if gone else c["ink"]))
+            p.drawText(
+                QRectF(pad, y, width, 18),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                value,
+            )
+            p.setFont(text)
+            name_width = QFontMetrics(text).horizontalAdvance(name)
+            p.setPen(parse_color(c["ink-muted"]))
+            p.drawText(QRectF(pad, y, width, 18), Qt.AlignmentFlag.AlignVCenter, name)
+            dots = QPen(parse_color(c["line-strong"]), 1, Qt.PenStyle.DotLine)
+            p.setPen(dots)
+            left = pad + name_width + 8
+            right = pad + width - value_width - 8
+            if right > left:
+                p.drawLine(QPointF(left, y + 13.5), QPointF(right, y + 13.5))
+            y += self.LIBRARY_ROW
+        y += 8
+        # The line of the last check, and a small key to the library screen.
+        key_font = ui_font(12, 600)
+        key_width = QFontMetrics(key_font).horizontalAdvance(self._library.key) + 22
+        key = QRectF(pad + width - key_width, y, key_width, 26)
+        p.setPen(QPen(parse_color(c["line-strong"]), 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(key.adjusted(0.5, 0.5, -0.5, -0.5), 6, 6)
+        p.setFont(key_font)
+        p.setPen(parse_color(c["ink"]))
+        p.drawText(key, Qt.AlignmentFlag.AlignCenter, self._library.key)
+        p.setFont(text)
+        p.setPen(parse_color(c["caution"] if self._library.caution else c["ink-muted"]))
+        line = QFontMetrics(text).elidedText(
+            self._library.line,
+            Qt.TextElideMode.ElideMiddle,
+            int(width - key_width - 12),
+        )
+        p.drawText(QRectF(pad, y, width, 26), Qt.AlignmentFlag.AlignVCenter, line)
+        return y + 26
+
 
 class HomePage(QWidget):
     """The first screen: what there is to sort, by media type.
@@ -584,6 +758,8 @@ class HomePage(QWidget):
 
     navigate = Signal(int)
     open_group = Signal(object, list)
+    # "Your library" was clicked.
+    library_requested = Signal()
     # The light of the page moved: the window paints it again.
     light_changed = Signal()
 
@@ -594,6 +770,8 @@ class HomePage(QWidget):
         self._detection_runner = WorkerRunner(self)
         self._disk_runner = WorkerRunner(self)
         self._undo_runner = WorkerRunner(self)
+        self._count_runner = WorkerRunner(self)
+        self._library_store = None
         # (page index, name, page, square covers) of each media type.
         self._pages: List[Tuple[int, Callable[[], str], object, bool]] = []
         self._report: Optional[DetectionReport] = None
@@ -700,6 +878,7 @@ class HomePage(QWidget):
         self._scene = HomeScene()
         self._scene.inline_light = True
         self._scene.light_changed.connect(self.light_changed.emit)
+        self._scene.library_clicked.connect(self.library_requested.emit)
         # In a scroll area: a computer with many disks makes it taller than
         # the window.
         scene_scroll = QScrollArea()
@@ -789,13 +968,45 @@ class HomePage(QWidget):
 
     # ------------------------------------------------------------ Content
 
+    def set_library_store(self, store) -> None:
+        """The store of the library check, for "Your library"."""
+        self._library_store = store
+        self._update_library()
+
     def refresh(self) -> None:
-        """Read the pages, the last rename and the disks again."""
+        """Read the pages, the last rename, the disks and the counts of the
+        library again."""
         self.update_summary()
         self._update_band()
         self._disk_runner.run(
             DiskWorker(destination_folders()), self._on_disks, lambda _e: None
         )
+        self._update_library()
+        self.count_library()
+
+    def count_library(self) -> None:
+        """Count the library in the background when the history changed
+        since the last count (the last one shows meanwhile)."""
+        store = self._library_store
+        if store is None or self._count_runner.is_running():
+            return
+        try:
+            due = store.counts_due()
+        except Exception as exc:  # noqa: BLE001 - the home page must open
+            logger.warning("Could not read the library counts: %s", exc)
+            return
+        if not due:
+            return
+        from sok.ui.workers.library_worker import LibraryTaskWorker
+
+        self._count_runner.run(
+            LibraryTaskWorker(store.count),
+            lambda _result: self._update_library(),
+            lambda _error: None,
+        )
+
+    def _update_library(self) -> None:
+        self._scene.set_library(library_block(self._library_store))
 
     def update_summary(self) -> None:
         """Sentence, rows and scene from what the pages have to sort."""
@@ -1004,6 +1215,7 @@ class HomePage(QWidget):
         self.update_summary()
 
     def stop_workers(self) -> None:
+        self._count_runner.stop()
         self._detection_runner.stop()
         self._disk_runner.stop()
         self._undo_runner.stop()

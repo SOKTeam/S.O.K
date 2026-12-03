@@ -75,6 +75,7 @@ from sok.ui.pages.batch_page import (
 )
 from sok.ui.pages.home_page import when_text
 from sok.ui.pages.library_texts import (
+    count_fields,
     FOLDER_KINDS,
     IDENT,
     INFO,
@@ -942,35 +943,7 @@ class LibraryScene(QWidget):
         )
         names = type_names()
         sheet = _Sheet()
-        fields = [
-            (names["movies"], str(counts.get("movies", 0))),
-            (
-                names["tv"],
-                tr(
-                    "web_library_series_episodes", "{series} · {episodes} episodes"
-                ).format(
-                    series=counts.get("series", 0), episodes=counts.get("episodes", 0)
-                ),
-            ),
-            (
-                names["music"],
-                trn(
-                    "web_library_tracks",
-                    counts.get("tracks", 0),
-                    "{n} track",
-                    "{n} tracks",
-                ),
-            ),
-            (
-                names["books"],
-                tr("web_library_books_comics", "{n} · {comics} comics").format(
-                    n=counts.get("books", 0), comics=counts["comics"]
-                )
-                if counts.get("comics")
-                else str(counts.get("books", 0)),
-            ),
-            (names["games"], str(counts.get("games", 0))),
-        ]
+        fields = [(n, v) for n, v, _gone in count_fields(counts, names)]
         sheet.set_fields(fields)
         self._body.addWidget(sheet)
         self._restyle()
