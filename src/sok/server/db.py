@@ -141,6 +141,9 @@ MIGRATIONS: List[str] = [
     """
     ALTER TABLE rows ADD COLUMN released INTEGER NOT NULL DEFAULT 0;
     """,
+    """
+    ALTER TABLE rows ADD COLUMN series TEXT;
+    """,
 ]
 
 

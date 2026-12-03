@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QWidget
 
 from sok.config import get_config_manager
 from sok.config.config_manager import BOOK_FORMAT
-from sok.core.batch import normalize_title, parse_book, same_book
+from sok.core.batch import book_series, parse_book, same_book
 from sok.core.interfaces import ContentType, MediaType
 from sok.file_operations import BookFileOperations
 from sok.file_operations.book_series import (
@@ -179,26 +179,29 @@ class BooksPage(BatchPage):
     # ----------------------------------------------------------- Series
 
     def _series_info(self, file: Path) -> Dict[str, Any]:
-        """The series of a file (series_info), read once."""
+        """The series of a file (book_series), read once: series,
+        series_number and series_source, None without a series."""
         cache: Dict[Path, Dict[str, Any]] = self.__dict__.setdefault(
             "_series_cache", {}
         )
         if file not in cache:
-            cache[file] = self._ops.series_info(str(file))
+            found = book_series(file) or {}
+            cache[file] = {
+                "key": found.get("key"),
+                "series": found.get("name"),
+                "series_number": found.get("number"),
+                "series_source": found.get("source"),
+            }
         return cache[file]
 
     def series_of(self, entry: Entry) -> Optional[Tuple[str, float]]:
-        """The series of a volume, read from its file: books and comics
-        apart, the name without case, accents or punctuation; its number
-        orders the volumes."""
-        file = entry.files[0]
-        found = self._series_info(file)
-        name = normalize_title(found["series"] or "")
-        if not name:
+        """The series of a volume (book_series); its number orders the
+        volumes."""
+        found = self._series_info(entry.files[0])
+        if not found["key"]:
             return None
-        kind = "comic" if is_comic(file) else "book"
         number = found["series_number"]
-        return f"{kind}-{name}", float(number) if number is not None else 1e9
+        return found["key"], float(number) if number is not None else 1e9
 
     def _volume_code(self, entry: Entry) -> str:
         number = self._series_info(entry.files[0])["series_number"]

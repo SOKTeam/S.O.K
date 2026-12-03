@@ -186,7 +186,10 @@ it" changes its result. The scene of a series stacks up to 4 covers
 (`SceneItem.behind`), shows the volume numbers (`VolumeChips`), where the series
 was read, the services, the format, files and size, and the path of the first
 volume; its only button, "Leave this series", leaves all its volumes. "Sort"
-renames the Ready volumes; a volume to pick stays where it is.
+renames the Ready volumes; a volume to pick stays where it is. The rule of a
+series is `book_series` (`sok.core.batch`); S.O.K Server reads it once at the
+scan and keeps it in `rows.series`, and its web interface gathers the rows the
+same way (`groupSeries` in `web/src/lib/rows.ts`).
 
 ### 5. Renaming
 

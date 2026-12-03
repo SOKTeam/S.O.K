@@ -735,6 +735,9 @@ class Searcher:
             # whether the row waits for a choice among them.
             "series_folder": json.loads(row["series_folder"] or "null"),
             "folder_pending": bool(row["folder_pending"]),
+            # The series of a book, read at the scan (book_series): {"key",
+            # "name", "number", "source"}; the web gathers the rows of one key.
+            "series": json.loads(row["series"] or "null") or None,
             # Whether it waits for the languages of its tracks
             # (unsure_languages): it is to pick, never sorted until then.
             "language_pending": bool(row["language_pending"]),

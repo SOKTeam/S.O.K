@@ -10,6 +10,7 @@
 # ===----------------------------------------------------------------------=== #
 import json
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -295,3 +296,49 @@ def test_the_disks_of_the_folders(client, downloads, tmp_path):
     # The two movies of the downloads: their names as their content.
     sizes = [len("Dune.2021.1080p.mkv"), len("The.Matrix.1999.mkv")]
     assert answer["movie_size"] == sum(sizes) // 2
+
+
+def test_a_book_row_keeps_the_series_read_at_the_scan(client, tmp_path, downloads):
+    for name in [
+        "Frank Herbert - [Dune 02] - Le Messie de Dune.epub",
+        "One Piece - T101.cbz",
+    ]:
+        (downloads / name).write_text(name)
+
+    scan(client)
+    found = {
+        Path(json.loads(row["files"])[0]).name: json.loads(row["series"] or "null")
+        for row in rows(tmp_path).values()
+    }
+
+    assert found["Frank Herbert - [Dune 02] - Le Messie de Dune.epub"] == {
+        "key": "book-dune",
+        "name": "Dune",
+        "number": 2,
+        "source": "name",
+    }
+    assert found["One Piece - T101.cbz"]["key"] == "comic-onepiece"
+    # Read, no series: "{}"; not a book: NULL.
+    assert found["Frank Herbert - Dune.epub"] == {}
+    assert found["Dune.2021.1080p.mkv"] is None
+
+
+def test_a_row_from_before_the_series_gets_it_at_the_next_scan(
+    client, tmp_path, downloads
+):
+    (downloads / "One Piece - T101.cbz").write_text("x")
+    scan(client)
+    db = Database(tmp_path / "sok.db")
+    with db.transaction() as conn:
+        conn.execute("UPDATE rows SET series = NULL")
+    db.close()
+
+    scan(client)
+
+    series = [json.loads(r["series"] or "null") for r in rows(tmp_path).values()]
+    assert {
+        "key": "comic-onepiece",
+        "name": "One Piece",
+        "number": 101,
+        "source": "name",
+    } in series

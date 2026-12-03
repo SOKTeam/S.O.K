@@ -40,7 +40,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from sok.core.batch import STATUS_AMBIGUOUS, group_game_files
+from sok.core.batch import STATUS_AMBIGUOUS, book_series, group_game_files
 from sok.core.interfaces import ContentType
 from sok.core.utils import natural_key
 from sok.file_operations.detection import (
@@ -109,6 +109,15 @@ class RowDraft:
     @property
     def media_type(self) -> str:
         return MEDIA_TYPE_OF[self.kind]
+
+
+def series_of_draft(draft: RowDraft) -> Optional[str]:
+    """The series a book row is a volume of, as JSON (book_series): read
+    once at the scan, kept in rows.series. "{}" for a book of no series,
+    NULL for any other kind."""
+    if draft.kind != ContentType.BOOK or not draft.files:
+        return None
+    return json.dumps(book_series(Path(draft.files[0])) or {})
 
 
 def _now() -> str:
@@ -302,7 +311,8 @@ class Scans:
         keys = [d.key for d in drafts]
         with self._db.transaction() as conn:
             existing = {
-                row["key"]: row for row in conn.execute("SELECT key, files FROM rows")
+                row["key"]: row
+                for row in conn.execute("SELECT key, files, series FROM rows")
             }
             for draft in drafts:
                 files = json.dumps(draft.files)
@@ -311,10 +321,17 @@ class Scans:
                         "UPDATE rows SET files = ?, title = ? WHERE key = ?",
                         (files, draft.title, draft.key),
                     )
+                    if existing[draft.key]["series"] is None:
+                        # A row from before the series were stored.
+                        conn.execute(
+                            "UPDATE rows SET series = ? WHERE key = ?",
+                            (series_of_draft(draft), draft.key),
+                        )
                 else:
                     conn.execute(
-                        "INSERT INTO rows (key, media_type, kind, title, files, status)"
-                        " VALUES (?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO rows"
+                        " (key, media_type, kind, title, files, status, series)"
+                        " VALUES (?, ?, ?, ?, ?, ?, ?)",
                         (
                             draft.key,
                             draft.media_type,
@@ -322,6 +339,7 @@ class Scans:
                             draft.title,
                             files,
                             PENDING,
+                            series_of_draft(draft),
                         ),
                     )
             gone = [key for key in existing if key not in set(keys)]
@@ -509,8 +527,9 @@ class Scans:
                 )
             else:
                 conn.execute(
-                    "INSERT INTO rows (key, media_type, kind, title, files, status)"
-                    " VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO rows"
+                    " (key, media_type, kind, title, files, status, series)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
                     (
                         draft.key,
                         draft.media_type,
@@ -518,6 +537,7 @@ class Scans:
                         draft.title,
                         json.dumps(draft.files),
                         PENDING,
+                        series_of_draft(draft),
                     ),
                 )
             conn.execute("DELETE FROM to_check WHERE path = ?", (path,))

@@ -29,6 +29,7 @@
     seasonsOf,
     trackOf,
     formatOf,
+    groupSeries,
     isComic,
     platformOf,
     loadRows,
@@ -38,7 +39,9 @@
     statusOf,
     existingFolder,
     titleOf,
+    volumeCode,
     type FolderMatch,
+    type ListItem,
     type Row,
     type TrackChoice,
   } from "../lib/rows";
@@ -56,6 +59,9 @@
   let error = $state("");
   // The row open on the scene, and what the scene shows.
   let openId = $state<number | null>(null);
+  // The key of the open series of books (groupSeries): its volumes show
+  // under its row; its scene shows while no volume is open.
+  let openSeries = $state<string | null>(null);
   // Under 1000px, whether the scene is over the list.
   let sceneOpen = $state(false);
   let view = $state<"scene" | "pick" | "tracks">("scene");
@@ -125,6 +131,7 @@
       filter = "all";
       endPicking();
       openId = null;
+      openSeries = null;
     });
   });
 
@@ -133,6 +140,17 @@
   );
   const ready = $derived(rows?.filter((row) => statusOf(row) === "ok") ?? []);
   const open = $derived(rows?.find((row) => row.id === openId) ?? null);
+  const books = $derived(mediaType === "books");
+  // The books: the volumes of a series share a row (as the desktop app).
+  const items = $derived<ListItem[]>(
+    books ? groupSeries(shown) : shown.map((row) => ({ kind: "row", row })),
+  );
+  const seriesOpen = $derived(
+    items.find(
+      (item): item is Extract<ListItem, { kind: "series" }> =>
+        item.kind === "series" && item.key === openSeries,
+    ) ?? null,
+  );
   const selection = $derived(ready.filter((row) => chosen.includes(row.id)));
   const destinations = $derived(settings.data?.folders[mediaType] ?? []);
   const mode = $derived(settings.data?.settings.file_mode as string | undefined);
@@ -148,7 +166,6 @@
   const episodic = $derived(mediaType === "tv");
   // Music: a grid of covers, an album or a track per tile, counted in tracks.
   const music = $derived(mediaType === "music");
-  const books = $derived(mediaType === "books");
   const games = $derived(mediaType === "games");
   // The consoles the games are recognized on, for the empty screen.
   const CONSOLES = [
@@ -203,6 +220,7 @@
 
   const lit = $derived.by(() => {
     if (selection.length) return matchOf(selection[0])?.poster ?? null;
+    if (!open && seriesOpen) return matchOf(seriesOpen.rows[0])?.poster ?? null;
     return open ? (matchOf(open)?.poster ?? null) : null;
   });
 
@@ -288,10 +306,101 @@
     }
     openId = row.id;
     anchor = row.id;
+    // A volume keeps its series open; any other row closes it.
+    const key = row.series?.key ?? null;
+    openSeries = items.some((item) => item.kind === "series" && item.key === key) ? key : null;
     searchMessage = "";
     query = row.query ?? titleOf(row);
     view = row.status === "ok" ? "scene" : "pick";
     sceneOpen = true;
+  }
+
+  /** A series of books: its scene, and its volumes under its row; a click
+   * on the open one again folds or unfolds them. */
+  function openSeriesRow(key: string) {
+    if (picking) return;
+    if (key === openSeries && openId === null && !screen.narrow) {
+      folded = !folded;
+    } else {
+      folded = false;
+    }
+    openSeries = key;
+    openId = null;
+    anchor = null;
+    view = "scene";
+    sceneOpen = true;
+  }
+
+  /** The least sure volume of a series: its status is the series's. */
+  function leastSure(volumes: Row[]): Row {
+    const rank = (row: Row) =>
+      row.folder_pending || row.language_pending
+        ? 1
+        : (({ ok: readyNotches(row), ambiguous: 2, missing: 0 } as Record<string, number>)[
+            row.status
+          ] ?? -1);
+    return volumes.reduce((least, row) => (rank(row) < rank(least) ? row : least));
+  }
+
+  /** "Series · 3 volumes · 1 volume to pick". */
+  function seriesNote(volumes: Row[]): string {
+    const waiting = volumes.filter((row) => statusOf(row) !== "ok").length;
+    return [
+      tn("batch_series_volumes", volumes.length, "Series · {n} volume", "Series · {n} volumes"),
+      waiting
+        ? tn("batch_volumes_to_pick", waiting, "{n} volume to pick", "{n} volumes to pick")
+        : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  /** The title of a volume; "" when it has none of its own (a comic named
+   * by its series and number). */
+  function volumeTitle(row: Row): string {
+    const match = matchOf(row);
+    if (!match) return "";
+    return match.from_file && match.title === row.series?.name ? "" : (match.title ?? "");
+  }
+
+  function seriesBy(volumes: Row[]): string {
+    return volumes.map((row) => matchOf(row)?.by).find(Boolean) ?? "";
+  }
+
+  /** What the scene of a series says: where it was read, the services, the
+   * format, its files and their size. */
+  function seriesFacts(volumes: Row[]): Fact[] {
+    const read = [...new Set(volumes.map((row) => seriesSourceText(row.series?.source ?? "")))];
+    const files = volumes.flatMap((row) => row.files);
+    const formats = [...new Set(files.map(formatOf).filter(Boolean))].sort();
+    const total = volumes.reduce((sum, row) => sum + (row.size ?? 0), 0);
+    const list: Fact[] = [
+      { label: t("batch_series_read_in", "Series read in"), value: read.join(", ") },
+    ];
+    const via = [
+      ...new Set(
+        volumes
+          .filter((row) => statusOf(row) === "ok")
+          .map((row) =>
+            matchOf(row)?.from_file ? t("batch_found_none", "no database") : service(),
+          )
+          .filter(Boolean),
+      ),
+    ];
+    if (via.length) {
+      list.push({ label: t("web_fact_found_via", "Recognized via"), value: via.join(", ") });
+    }
+    list.push({
+      label: t("web_fact_format", "Format"),
+      value: [
+        formats.join(", "),
+        tn("web_n_files", files.length, "{n} file", "{n} files"),
+        size(total),
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    });
+    return list;
   }
 
   /** "That's not it": the results and the search, for the open row. */
@@ -754,6 +863,73 @@
   </div>
 {/snippet}
 
+{#snippet seriesRow(key: string, name: string, volumes: Row[])}
+  {@const first = matchOf(volumes[0])}
+  {@const isOpen = key === openSeries && !picking}
+  {@const format = [...new Set(volumes.map((row) => formatOf(row.files[0])).filter(Boolean))][0]}
+  <div
+    role="button"
+    aria-current={isOpen && openId === null ? "true" : undefined}
+    aria-expanded={isOpen && !folded}
+    class={[
+      "relative grid h-[66px] cursor-pointer grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-x-3.5 rounded-xl px-3.5 transition-colors",
+      isOpen && openId === null
+        ? "bg-raised shadow-[inset_0_1px_0_var(--color-hi)]"
+        : "hover:bg-raised/60",
+    ]}
+    onclick={() => openSeriesRow(key)}
+    onkeydown={(event) => event.key === "Enter" && openSeriesRow(key)}
+    tabindex="0"
+  >
+    <Thumb book poster={first?.poster ?? null} selectable={false} label={name} />
+    <div class="min-w-0">
+      <div class="truncate text-[16px] font-semibold tracking-[-0.01em]">
+        {name}{#if seriesBy(volumes)}<span class="ml-2 text-[14px] font-normal text-muted">
+            {seriesBy(volumes)}
+          </span>{/if}{#if format}<span class="tag ml-2">{format}</span>{/if}
+      </div>
+      <div class="mt-[3px] truncate text-[13px] text-muted">{seriesNote(volumes)}</div>
+    </div>
+    {@render status(leastSure(volumes))}
+  </div>
+  {#if isOpen && !folded}
+    <!-- The volumes of the open series, under its row: a click opens one. -->
+    <div class="mt-0.5 mb-2 ml-16 grid">
+      {#each volumes as row (row.id)}
+        {@const title = volumeTitle(row)}
+        <button
+          type="button"
+          class={[
+            "grid cursor-pointer grid-cols-[62px_minmax(0,1fr)_auto] items-baseline gap-3 rounded-[7px] border-t border-line px-1.5 py-[7px] text-left",
+            row.id === openId ? "bg-raised" : "hover:bg-raised/60",
+          ]}
+          aria-current={row.id === openId ? "true" : undefined}
+          onclick={() => openRow(row)}
+        >
+          <span class="font-mono text-[12.5px] text-faint">{volumeCode(row)}</span>
+          <span class="min-w-0">
+            <span class={["block truncate text-[14px]", !title && "text-faint"]}>
+              {title || t("batch_untitled", "untitled")}
+            </span>
+            <span class="mt-0.5 block truncate font-mono text-[11.5px] text-faint">
+              {t("web_was", "was {name}", { name: row.files[0]?.name ?? "" })}
+            </span>
+          </span>
+          {#if statusOf(row) === "ok"}
+            <span class="text-[12.5px] text-faint">
+              {seriesSourceText(row.series?.source ?? "")}
+            </span>
+          {:else if row.status === "missing"}
+            <span class="text-[12.5px] text-caution">{t("web_status_not_found", "not found")}</span>
+          {:else}
+            <span class="text-[12.5px] text-accent-text">{t("web_status_to_pick", "to pick")}</span>
+          {/if}
+        </button>
+      {/each}
+    </div>
+  {/if}
+{/snippet}
+
 {#snippet status(row: Row)}
   {#if row.folder_pending}
     <span class="text-[12.5px] text-accent-text">
@@ -982,112 +1158,119 @@
         </div>
       {:else}
         <div class="-mx-2.5 grid content-start gap-0.5">
-          {#each shown as row (row.id)}
-            {@const isChosen = chosen.includes(row.id)}
-            {@const match = matchOf(row)}
-            <div
-              role="button"
-              aria-current={row.id === openId && !picking ? "true" : undefined}
-              aria-expanded={episodic ? row.id === openId && !picking && !folded : undefined}
-              class={[
-                "relative grid h-[66px] cursor-pointer grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-x-3.5 rounded-xl px-3.5 transition-colors",
-                isChosen
-                  ? "bg-accent-soft"
-                  : row.id === openId && !picking
-                    ? "bg-raised shadow-[inset_0_1px_0_var(--color-hi)]"
-                    : "hover:bg-raised/60",
-              ]}
-              onclick={(event) => click(row, event)}
-              onkeydown={(event) => event.key === "Enter" && openRow(row)}
-              use:longpress={() => statusOf(row) === "ok" && mark(row)}
-              tabindex="0"
-            >
-              <Thumb
-                book={books}
-                poster={match?.poster ?? null}
-                chosen={isChosen}
-                marks={picking}
-                selectable={statusOf(row) === "ok"}
-                label={t("web_choose_row", "Choose {title}", { title: titleOf(row) })}
-                onmark={() => mark(row)}
-              />
-              <div class="min-w-0">
-                <div
-                  class={[
-                    "truncate text-[16px] font-semibold tracking-[-0.01em]",
-                    row.status === "missing" && "text-caution",
-                  ]}
-                >
-                  {row.status === "missing"
-                    ? t("web_unknown_title", "Unknown title")
-                    : titleOf(row)}
-                  {#if books}
-                    {#if match?.by}<span class="ml-2 text-[14px] font-normal text-muted">
-                        {match.by}
-                      </span>{/if}{#if formatOf(row.files[0])}<span class="tag ml-2">
-                        {formatOf(row.files[0])}
-                      </span>{/if}
-                  {:else if games && platformOf(row)}<span class="tag ml-2">{platformOf(row)}</span>
-                  {:else if match?.year}<small
-                      class="ml-2 font-mono text-[12.5px] font-normal text-faint"
-                    >
-                      {match.year}
-                    </small>{/if}
-                </div>
-                {#if episodic}
-                  <div class="mt-[3px] truncate text-[13px] text-faint">{seasonLine(row)}</div>
-                {:else}
-                  <div class="mt-[3px] truncate font-mono text-[12px] text-faint">{was(row)}</div>
-                {/if}
-              </div>
-              {@render status(row)}
-            </div>
-            {#if episodic && row.id === openId && !picking && !folded}
-              <!-- The episodes of the open series, under its row. -->
-              <div class="mt-0.5 mb-2 ml-16 grid">
-                {#each allEpisodes ? row.files : row.files.slice(0, EPISODES_SHOWN) as file (file.path)}
+          {#each items as item (item.kind === "row" ? item.row.id : item.key)}
+            {#if item.kind === "series"}
+              {@render seriesRow(item.key, item.name, item.rows)}
+            {:else}
+              {@const row = item.row}
+              {@const isChosen = chosen.includes(row.id)}
+              {@const match = matchOf(row)}
+              <div
+                role="button"
+                aria-current={row.id === openId && !picking ? "true" : undefined}
+                aria-expanded={episodic ? row.id === openId && !picking && !folded : undefined}
+                class={[
+                  "relative grid h-[66px] cursor-pointer grid-cols-[36px_minmax(0,1fr)_auto] items-center gap-x-3.5 rounded-xl px-3.5 transition-colors",
+                  isChosen
+                    ? "bg-accent-soft"
+                    : row.id === openId && !picking
+                      ? "bg-raised shadow-[inset_0_1px_0_var(--color-hi)]"
+                      : "hover:bg-raised/60",
+                ]}
+                onclick={(event) => click(row, event)}
+                onkeydown={(event) => event.key === "Enter" && openRow(row)}
+                use:longpress={() => statusOf(row) === "ok" && mark(row)}
+                tabindex="0"
+              >
+                <Thumb
+                  book={books}
+                  poster={match?.poster ?? null}
+                  chosen={isChosen}
+                  marks={picking}
+                  selectable={statusOf(row) === "ok"}
+                  label={t("web_choose_row", "Choose {title}", { title: titleOf(row) })}
+                  onmark={() => mark(row)}
+                />
+                <div class="min-w-0">
                   <div
-                    class="grid grid-cols-[62px_minmax(0,1fr)] gap-3 border-t border-line py-[7px]"
+                    class={[
+                      "truncate text-[16px] font-semibold tracking-[-0.01em]",
+                      row.status === "missing" && "text-caution",
+                    ]}
                   >
-                    <span class="font-mono text-[12.5px] text-faint">
-                      {episodeCode(file) ?? "—"}
-                    </span>
-                    <div class="min-w-0">
-                      <div class="truncate text-[14px]">{episodeTitle(file) ?? "—"}</div>
-                      <div class="mt-0.5 truncate font-mono text-[11.5px] text-faint">
-                        {t("web_was", "was {name}", { name: file.name })}
+                    {row.status === "missing"
+                      ? t("web_unknown_title", "Unknown title")
+                      : titleOf(row)}
+                    {#if books}
+                      {#if match?.by}<span class="ml-2 text-[14px] font-normal text-muted">
+                          {match.by}
+                        </span>{/if}{#if formatOf(row.files[0])}<span class="tag ml-2">
+                          {formatOf(row.files[0])}
+                        </span>{/if}
+                    {:else if games && platformOf(row)}<span class="tag ml-2"
+                        >{platformOf(row)}</span
+                      >
+                    {:else if match?.year}<small
+                        class="ml-2 font-mono text-[12.5px] font-normal text-faint"
+                      >
+                        {match.year}
+                      </small>{/if}
+                  </div>
+                  {#if episodic}
+                    <div class="mt-[3px] truncate text-[13px] text-faint">{seasonLine(row)}</div>
+                  {:else}
+                    <div class="mt-[3px] truncate font-mono text-[12px] text-faint">{was(row)}</div>
+                  {/if}
+                </div>
+                {@render status(row)}
+              </div>
+              {#if episodic && row.id === openId && !picking && !folded}
+                <!-- The episodes of the open series, under its row. -->
+                <div class="mt-0.5 mb-2 ml-16 grid">
+                  {#each allEpisodes ? row.files : row.files.slice(0, EPISODES_SHOWN) as file (file.path)}
+                    <div
+                      class="grid grid-cols-[62px_minmax(0,1fr)] gap-3 border-t border-line py-[7px]"
+                    >
+                      <span class="font-mono text-[12.5px] text-faint">
+                        {episodeCode(file) ?? "—"}
+                      </span>
+                      <div class="min-w-0">
+                        <div class="truncate text-[14px]">{episodeTitle(file) ?? "—"}</div>
+                        <div class="mt-0.5 truncate font-mono text-[11.5px] text-faint">
+                          {t("web_was", "was {name}", { name: file.name })}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                {/each}
-                <div
-                  class="flex items-baseline justify-between gap-4 border-t border-line py-[7px]"
-                >
-                  {#if !allEpisodes && row.files.length > EPISODES_SHOWN}
+                  {/each}
+                  <div
+                    class="flex items-baseline justify-between gap-4 border-t border-line py-[7px]"
+                  >
+                    {#if !allEpisodes && row.files.length > EPISODES_SHOWN}
+                      <button
+                        type="button"
+                        class="cursor-pointer text-left text-[13px] text-muted hover:text-ink"
+                        onclick={() => (allEpisodes = true)}
+                      >
+                        {tn(
+                          "web_more_episodes",
+                          row.files.length - EPISODES_SHOWN,
+                          "+ {n} other episode",
+                          "+ {n} other episodes",
+                        )}
+                      </button>
+                    {:else}
+                      <span></span>
+                    {/if}
                     <button
                       type="button"
-                      class="cursor-pointer text-left text-[13px] text-muted hover:text-ink"
-                      onclick={() => (allEpisodes = true)}
+                      class="cursor-pointer text-[13px] text-faint hover:text-ink"
+                      onclick={() => (folded = true)}
                     >
-                      {tn(
-                        "web_more_episodes",
-                        row.files.length - EPISODES_SHOWN,
-                        "+ {n} other episode",
-                        "+ {n} other episodes",
-                      )}
+                      {t("web_hide_episodes", "Hide the episodes")}
                     </button>
-                  {:else}
-                    <span></span>
-                  {/if}
-                  <button
-                    type="button"
-                    class="cursor-pointer text-[13px] text-faint hover:text-ink"
-                    onclick={() => (folded = true)}
-                  >
-                    {t("web_hide_episodes", "Hide the episodes")}
-                  </button>
+                  </div>
                 </div>
-              </div>
+              {/if}
             {/if}
           {:else}
             <p class="px-3.5 py-6 text-[14px] text-muted">
@@ -1395,6 +1578,63 @@
             </div>
           {/if}
         </div>
+      {:else if !open && seriesOpen}
+        <!-- The scene of a series of books: its volumes stacked. -->
+        {@const volumes = seriesOpen.rows}
+        {@const covers = volumes
+          .slice(0, 4)
+          .map((row) => bigPosterUrl(matchOf(row)?.poster ?? null))}
+        <div class="relative h-[285px]" style:width="{190 + (covers.length - 1) * 14}px">
+          {#each covers as cover, i (i)}
+            <div
+              class="absolute top-0 h-[285px] w-[190px] rounded-[3px_8px_8px_3px] bg-raised bg-cover bg-center shadow-[0_30px_60px_var(--drop),inset_0_1px_0_rgb(255_255_255/0.25)]"
+              style:left="{i * 14}px"
+              style:top="{i * 3}px"
+              style:height="{285 - i * 6}px"
+              style:z-index={10 - i}
+              style:filter={i ? `brightness(${1 - 0.15 * i})` : undefined}
+              style:background-image={cover ? `url("${cover}")` : undefined}
+            ></div>
+          {/each}
+        </div>
+        <div
+          class="mt-[18px] h-5 w-[200px] rounded-[50%] bg-[radial-gradient(closest-side,var(--drop),transparent)]"
+        ></div>
+        <p class="mt-[22px] text-center text-[30px] leading-[1.1] font-[650] tracking-[-0.035em]">
+          {seriesOpen.name}
+        </p>
+        <p class="mt-2.5 text-center text-[14px] text-muted">
+          {[
+            seriesBy(volumes),
+            tn("batch_series_of", volumes.length, "series of {n} volume", "series of {n} volumes"),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        <div class="mt-[18px] flex flex-wrap justify-center gap-1.5">
+          {#each volumes as row (row.id)}
+            <button
+              type="button"
+              class={[
+                "cursor-pointer rounded-[7px] bg-raised px-2.5 py-[7px] font-mono text-[12px] shadow-[inset_0_1px_0_var(--color-hi)] hover:text-accent-text",
+                statusOf(row) !== "ok" && "text-accent-text",
+              ]}
+              title={volumeTitle(row) || row.files[0]?.name}
+              onclick={() => openRow(row)}
+            >
+              {volumeCode(row)}
+            </button>
+          {/each}
+        </div>
+        <div class="mt-[26px] w-full"><Facts facts={seriesFacts(volumes)} /></div>
+        {#if volumes[0].files[0]?.new_name && folderOf(volumes[0])}
+          <div class="mt-[22px] w-full">
+            <p class="text-[13px] text-muted">{t("web_will_go_here", "Will be put here")}</p>
+            <p class="mt-1.5 font-mono text-[13px] leading-[1.4] [overflow-wrap:anywhere]">
+              {#each breakable(targetOf(volumes[0])) as part, i (i)}{part}<wbr />{/each}
+            </p>
+          </div>
+        {/if}
       {:else if open}
         <!-- The scene of the open row. -->
         {@const match = matchOf(open)}

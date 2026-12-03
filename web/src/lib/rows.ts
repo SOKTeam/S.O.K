@@ -104,6 +104,62 @@ export interface Row {
   /** The tracks without a language of its videos (S.O.K Server 1.6), or
    * null when none was read. */
   track_languages?: RowTrackLanguages | null;
+  /** The series a book is a volume of, read at the scan (S.O.K Server
+   * 1.7); null for a book of no series and the other kinds. */
+  series?: BookSeries | null;
+}
+
+/** The series of a book: rows of one key share a row in the list. */
+export interface BookSeries {
+  key: string;
+  name: string;
+  number: number | null;
+  source: string;
+}
+
+/** What the list of the books shows: a row, or the volumes of a series. */
+export type ListItem =
+  { kind: "row"; row: Row } | { kind: "series"; key: string; name: string; rows: Row[] };
+
+/** Gather the volumes of a series, two or more of one key, at the place of
+ * the first one, in the order of their numbers (as the desktop app); a
+ * volume alone stays a row. */
+export function groupSeries(rows: Row[]): ListItem[] {
+  const members = new Map<string, Row[]>();
+  for (const row of rows) {
+    const key = row.series?.key;
+    if (key) members.set(key, [...(members.get(key) ?? []), row]);
+  }
+  const placed = new Set<string>();
+  const items: ListItem[] = [];
+  for (const row of rows) {
+    const key = row.series?.key;
+    const volumes = key ? (members.get(key) ?? []) : [];
+    if (!key || volumes.length < 2) {
+      items.push({ kind: "row", row });
+    } else if (!placed.has(key)) {
+      placed.add(key);
+      const order = (one: Row) => one.series?.number ?? Infinity;
+      items.push({
+        kind: "series",
+        key,
+        name: row.series?.name ?? "",
+        rows: volumes
+          .map((one, i) => [one, i] as const)
+          .sort(([a, i], [b, j]) => order(a) - order(b) || i - j)
+          .map(([one]) => one),
+      });
+    }
+  }
+  return items;
+}
+
+/** "T01", "T101", "T01.5": the code of a volume; "—" without a number. */
+export function volumeCode(row: Row): string {
+  const number = row.series?.number;
+  if (number == null) return "—";
+  const [whole, part] = String(number).split(".");
+  return `T${whole.padStart(2, "0")}${part ? `.${part}` : ""}`;
 }
 
 /** A folder of the library that already holds a series. */

@@ -4,12 +4,14 @@ import {
   existingFolder,
   episodeCode,
   episodeTitle,
+  groupSeries,
   isComic,
   platformOf,
   posterUrl,
   seasonsOf,
   statusOf,
   trackOf,
+  volumeCode,
   type FolderMatch,
   type Row,
   type RowFile,
@@ -153,5 +155,50 @@ describe("isComic", () => {
     expect(isComic(file("Dune.epub"))).toBe(false);
     expect(isComic(file("Blacksad.pdf"))).toBe(false);
     expect(isComic(undefined)).toBe(false);
+  });
+});
+
+function volume(id: number, key: string | null, number: number | null = null): Row {
+  return series({
+    id,
+    media_type: "books",
+    kind: "book",
+    series: key ? { key, name: key, number, source: "name" } : null,
+  });
+}
+
+describe("groupSeries", () => {
+  it("gathers two volumes or more at the place of the first, in order", () => {
+    const items = groupSeries([
+      volume(1, "book-dune", 2),
+      volume(2, null),
+      volume(3, "book-dune", 1),
+    ]);
+
+    expect(items.map((item) => item.kind)).toEqual(["series", "row"]);
+    const first = items[0];
+    expect(first.kind === "series" && first.rows.map((row) => row.id)).toEqual([3, 1]);
+  });
+
+  it("leaves a volume alone as a row", () => {
+    const items = groupSeries([volume(1, "book-dune", 1), volume(2, "comic-dune", 1)]);
+
+    expect(items.map((item) => item.kind)).toEqual(["row", "row"]);
+  });
+
+  it("puts a volume without a number last", () => {
+    const items = groupSeries([volume(1, "book-dune"), volume(2, "book-dune", 3)]);
+
+    const first = items[0];
+    expect(first.kind === "series" && first.rows.map((row) => row.id)).toEqual([2, 1]);
+  });
+});
+
+describe("volumeCode", () => {
+  it("writes the number of a volume as the desktop app", () => {
+    expect(volumeCode(volume(1, "k", 1))).toBe("T01");
+    expect(volumeCode(volume(1, "k", 101))).toBe("T101");
+    expect(volumeCode(volume(1, "k", 1.5))).toBe("T01.5");
+    expect(volumeCode(volume(1, "k"))).toBe("—");
   });
 });
