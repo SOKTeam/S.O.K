@@ -24,6 +24,10 @@ a status:
   most likely one is selected, and the user must confirm it.
 - Missing: the search found nothing.
 
+A comic (CBZ, CBR, CB7) that no service knows exactly is Ready on its own
+file when the file gives its series and its volume for sure (see
+BookFileOperations.comic_from_file): a result "from_file" comes first.
+
 The module has no Qt dependency, so the desktop app and S.O.K Server share
 it.
 """
@@ -531,6 +535,18 @@ class BatchMatcher:
         selected, status = evaluate(
             title, parsed.year, candidates, author, self._same_work, album
         )
+        if (
+            status != STATUS_READY
+            and self._content_type == ContentType.BOOK
+            and not query
+        ):
+            # A comic no service knows exactly is Ready on its own file when
+            # it gives its series and volume for sure; the results of the
+            # service stay after it, to pick instead.
+            local = BookFileOperations().comic_from_file(files[0])
+            if local is not None:
+                candidates = [local, *candidates[: MAX_CANDIDATES - 1]]
+                selected, status = 0, STATUS_READY
         return BatchMatch(list(files), text, parsed.year, candidates, selected, status)
 
     async def match_all(

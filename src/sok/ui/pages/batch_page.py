@@ -1004,7 +1004,18 @@ class BatchPage(QWidget):
                 f"<span style='font-family: \"Geist Mono\"; color: {c['ink']}'>"
                 f"{display_path(dest)}</span>"
             )
-            text = tr("batch_to", "To {path}.").format(path=path)
+            comics = self.comics_destination()
+            if comics is not None:
+                text = tr("batch_to_with_comics", "To {path}, the comics to {comics}.")
+                text = text.format(
+                    path=path,
+                    comics=(
+                        f"<span style='font-family: \"Geist Mono\"; color: {c['ink']}'>"
+                        f"{display_path(comics)}</span>"
+                    ),
+                )
+            else:
+                text = tr("batch_to", "To {path}.").format(path=path)
             waiting = sum(
                 len(e.files)
                 for e in self._list.entries()
@@ -1020,6 +1031,10 @@ class BatchPage(QWidget):
         else:
             text = tr("batch_no_destination", "Choose where to store them.")
         self._dest_lbl.setText(text)
+
+    def comics_destination(self) -> Optional[Path]:
+        """Where the comics of the list go when not with the rest, else None."""
+        return None
 
     def _open_destination(self) -> None:
         dest = self._dest_drop.get_path()
@@ -1274,6 +1289,7 @@ class BatchPage(QWidget):
                 shape=self.scene_shape,
                 fields=self._fields(entry, item),
                 destination=destination,
+                note=self.scene_note(entry),
             )
         )
         self._fit_scene()
@@ -1335,14 +1351,25 @@ class BatchPage(QWidget):
         if len(entry.files) > 1:
             fields.append((tr("batch_files", "Files"), str(len(entry.files))))
         if item is not None:
-            api = self._manager.current_apis.get(self.media_type, "")
+            fields.extend(self.item_fields(entry))
             fields.append(
-                (
-                    tr("batch_found_with", "Recognized via"),
-                    SERVICE_NAMES.get(api, api.upper()),
-                )
+                (tr("batch_found_with", "Recognized via"), self.found_via(entry))
             )
         return fields
+
+    def item_fields(self, entry: Entry) -> List[Tuple[str, str]]:
+        """Rows of the sheet a page adds for a matched item, before
+        "Recognized via"."""
+        return []
+
+    def found_via(self, entry: Entry) -> str:
+        """The service a matched item was recognized with."""
+        api = self._manager.current_apis.get(self.media_type, "")
+        return SERVICE_NAMES.get(api, api.upper())
+
+    def scene_note(self, entry: Entry) -> str:
+        """A muted sentence under the sheet of the scene ("" for none)."""
+        return ""
 
     # ----------------------------------------------------------- Pick panel
 
@@ -1598,6 +1625,10 @@ class BatchPage(QWidget):
         self._list.update_new_names(self._compute_new_name)
         self._update_summary()
         self._refresh_action_state()
+        if self._phase == "idle":
+            # The line under the list follows the list: the files that stay,
+            # and the comics folder of the Books page.
+            self._update_destination()
         key = self._list.current()
         if key is not None and self._right.currentWidget() is self._scene_scroll:
             self._show_scene(key)

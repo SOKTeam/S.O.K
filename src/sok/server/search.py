@@ -866,6 +866,12 @@ def _candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:
         # Of a book, when its service gives them.
         "publisher": _first(candidate.get("publisher") or candidate.get("publishers")),
         "isbn": candidate.get("isbn13") or _first(candidate.get("isbn")),
+        # A comic read from its own file (comic_from_file): no service
+        # knows it, its series and volume come from the file.
+        "from_file": bool(candidate.get("from_file")),
+        "series": candidate.get("series"),
+        "series_number": candidate.get("series_number"),
+        "series_source": candidate.get("series_source"),
     }
 
 

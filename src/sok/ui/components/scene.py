@@ -18,6 +18,7 @@ muted line, a sheet of details joined by dotted leaders, the final path
 ("Will be stored here") and the actions, as small keys.
 """
 
+import html
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -86,6 +87,8 @@ class SceneItem:
         fields: (label, value) rows of the dotted sheet.
         destination: Final path, under "Will be stored here" ("" hides it).
         warning: Sentence in the caution color when S.O.K does not know.
+        note: Muted sentence under the sheet; a part in <b></b> is in the
+            ink color. Plain text otherwise: no other markup.
     """
 
     title: str
@@ -96,6 +99,7 @@ class SceneItem:
     fields: list[tuple[str, str]] = field(default_factory=list)
     destination: str = ""
     warning: str = ""
+    note: str = ""
 
 
 SHADOW_BLUR = 80
@@ -551,6 +555,13 @@ class Scene(QWidget):
         self._sheet = _Sheet()
         details.addWidget(self._sheet)
 
+        self._note = QLabel()
+        self._note.setFont(ui_font(13))
+        self._note.setWordWrap(True)
+        self._note.setTextFormat(Qt.TextFormat.RichText)
+        self._note.setContentsMargins(0, 12, 0, 0)
+        details.addWidget(self._note)
+
         self._destination = QWidget()
         dest_layout = QVBoxLayout(self._destination)
         dest_layout.setContentsMargins(0, 18, 0, 0)
@@ -639,6 +650,7 @@ class Scene(QWidget):
         self._warning.setText(item.warning if item else "")
         self._warning.setVisible(bool(item and item.warning))
         self._sheet.set_fields(item.fields if item else [])
+        self._set_note(item.note if item else "")
         self._path.setText(item.destination if item else "")
         self._destination.setVisible(bool(item and item.destination))
         for i in range(self._actions.count()):
@@ -648,6 +660,15 @@ class Scene(QWidget):
         self._restyle()
         self.update()
         self.light_changed.emit()
+
+    def _set_note(self, note: str) -> None:
+        """The note, escaped, its <b></b> part in the ink color."""
+        ink = _palette(self)["ink"]
+        text = html.escape(note).replace(
+            "&lt;b&gt;", f'<span style="color: {ink}; font-weight: 500;">'
+        )
+        self._note.setText(text.replace("&lt;/b&gt;", "</span>"))
+        self._note.setVisible(bool(note))
 
     def poster(self) -> tuple[QPixmap, QRectF] | None:
         """The object as drawn and its rectangle in this widget (None
@@ -679,7 +700,7 @@ class Scene(QWidget):
             delay,
         )
         delay = self._sheet.reveal(delay)
-        delay = cascade([self._destination], delay)
+        delay = cascade([self._note, self._destination], delay)
         for i in range(self._actions.count()):
             widget = self._actions.itemAt(i).widget()
             if widget is not None:
@@ -716,8 +737,11 @@ class Scene(QWidget):
             (self._subtitle, "ink-muted"),
             (self._warning, "caution"),
             (self._destination_label, "ink-muted"),
+            (self._note, "ink-muted"),
         ):
             label.setStyleSheet(f"color: {c[role]}; background: transparent;")
+        if self._item is not None:
+            self._set_note(self._item.note)
         self._destination.setStyleSheet("background: transparent;")
 
     def changeEvent(self, e):  # noqa: N802 - Qt API

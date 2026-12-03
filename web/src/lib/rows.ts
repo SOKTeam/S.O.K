@@ -16,6 +16,12 @@ export interface Candidate {
   /** Of a book, when its service gives them. */
   publisher?: string | null;
   isbn?: string | null;
+  /** A comic read from its own file: no service knows it. */
+  from_file?: boolean;
+  series?: string | null;
+  series_number?: number | null;
+  /** Where its series was read: name, comicinfo, epub or folder. */
+  series_source?: string | null;
 }
 
 export interface RowFile {
@@ -228,6 +234,11 @@ export function trackOf(file: RowFile): { number: string | null; title: string }
   return found
     ? { number: found[1].padStart(2, "0"), title: found[2] }
     : { number: null, title: name };
+}
+
+/** A comic or a manga, by its extension: CBZ, CBR, CB7. */
+export function isComic(file: RowFile | undefined): boolean {
+  return /\.(cbz|cbr|cb7)$/i.test(file?.name ?? "");
 }
 
 /** The format of a file, from its extension: "EPUB", "PDF". */

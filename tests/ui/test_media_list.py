@@ -87,6 +87,20 @@ class TestStatus:
 
         assert [e.confidence for e in media.entries()] == [5, 4, 2, 0]
 
+    def test_a_comic_read_from_its_file_alone_fills_three_notches(self, qtbot):
+        local = {"id": "file:a", "title": "One Piece", "from_file": True}
+        comic = BatchMatch(
+            [Path("/a/One Piece - T103.cbz")],
+            "One Piece",
+            None,
+            [local],
+            0,
+            STATUS_READY,
+        )
+        media = list_with(qtbot, comic)
+
+        assert [e.confidence for e in media.entries()] == [3]
+
     def test_items_still_searching_become_missing_after_a_failed_search(self, qtbot):
         media = new_list(qtbot)
         media.add_files([Path("/a/Dune.mkv")])
