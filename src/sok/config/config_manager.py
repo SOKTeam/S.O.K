@@ -341,6 +341,11 @@ class AppConfig:
     # move, link (hard link) or copy
     file_mode: str = "move"
     log_operations: bool = True
+    # The check of the library: days a file stays in the S.O.K trash, and
+    # whether the app checks the library at launch when the last check is
+    # over a week old.
+    library_trash_days: int = 30
+    library_check_at_launch: bool = False
 
     preferred_api_video: str = SERVICE_TMDB
     preferred_api_music: str = SERVICE_DEEZER
