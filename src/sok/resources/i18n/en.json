@@ -1193,5 +1193,15 @@
     "web_folders_made_again_one": "{n} · made again",
     "web_folders_made_again_other": "{n} · made again",
     "web_put_in_trash": "put in the S.O.K trash",
-    "web_undo_fix": "Undo this fix"
+    "web_undo_fix": "Undo this fix",
+    "show_in_explorer": "Show in Explorer",
+    "show_in_files": "Show in Files",
+    "library_unreadable_one": "S.O.K cannot read {n} folder of {path}.",
+    "library_unreadable_other": "S.O.K cannot read {n} folders of {path}.",
+    "library_trash_days": "Days in the trash",
+    "library_n_days_one": "{n} day",
+    "library_n_days_other": "{n} days",
+    "library_trash_hint": "A fix of the library puts duplicates and folders without media in the S.O.K trash, on the same disk. Until it is emptied, the History puts them back.",
+    "library_check_at_launch": "Check the library at launch",
+    "library_check_at_launch_hint": "When the last check is over a week old. Otherwise S.O.K checks only when you ask, from the Library."
 }

@@ -1193,5 +1193,15 @@
     "web_folders_made_again_one": "{n} · ricreata",
     "web_folders_made_again_other": "{n} · ricreate",
     "web_put_in_trash": "messo nel cestino di S.O.K",
-    "web_undo_fix": "Annulla questa correzione"
+    "web_undo_fix": "Annulla questa correzione",
+    "show_in_explorer": "Mostra in Esplora file",
+    "show_in_files": "Mostra in File",
+    "library_unreadable_one": "S.O.K non può leggere {n} cartella di {path}.",
+    "library_unreadable_other": "S.O.K non può leggere {n} cartelle di {path}.",
+    "library_trash_days": "Giorni nel cestino",
+    "library_n_days_one": "{n} giorno",
+    "library_n_days_other": "{n} giorni",
+    "library_trash_hint": "Una correzione della libreria mette i duplicati e le cartelle senza contenuti nel cestino di S.O.K, sullo stesso disco. Finché non viene svuotato, la Cronologia li rimette a posto.",
+    "library_check_at_launch": "Verifica la libreria all’avvio",
+    "library_check_at_launch_hint": "Quando l’ultima verifica ha più di una settimana. Altrimenti S.O.K verifica solo quando lo chiedi, dalla Libreria."
 }

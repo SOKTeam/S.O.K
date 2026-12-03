@@ -1193,5 +1193,15 @@
     "web_folders_made_again_one": "{n} · neu angelegt",
     "web_folders_made_again_other": "{n} · neu angelegt",
     "web_put_in_trash": "in den S.O.K-Papierkorb gelegt",
-    "web_undo_fix": "Diese Korrektur rückgängig machen"
+    "web_undo_fix": "Diese Korrektur rückgängig machen",
+    "show_in_explorer": "Im Explorer anzeigen",
+    "show_in_files": "In Dateien anzeigen",
+    "library_unreadable_one": "S.O.K kann {n} Ordner von {path} nicht lesen.",
+    "library_unreadable_other": "S.O.K kann {n} Ordner von {path} nicht lesen.",
+    "library_trash_days": "Tage im Papierkorb",
+    "library_n_days_one": "{n} Tag",
+    "library_n_days_other": "{n} Tage",
+    "library_trash_hint": "Eine Korrektur der Bibliothek legt Duplikate und Ordner ohne Medien in den S.O.K-Papierkorb, auf demselben Laufwerk. Bis er geleert wird, stellt der Verlauf sie wieder her.",
+    "library_check_at_launch": "Bibliothek beim Start prüfen",
+    "library_check_at_launch_hint": "Wenn die letzte Prüfung über eine Woche alt ist. Sonst prüft S.O.K nur, wenn du es in der Bibliothek verlangst."
 }

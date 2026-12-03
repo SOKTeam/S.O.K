@@ -1193,5 +1193,15 @@
     "web_folders_made_again_one": "{n} · recreada",
     "web_folders_made_again_other": "{n} · recreadas",
     "web_put_in_trash": "puesto en la papelera de S.O.K",
-    "web_undo_fix": "Deshacer esta corrección"
+    "web_undo_fix": "Deshacer esta corrección",
+    "show_in_explorer": "Mostrar en el Explorador",
+    "show_in_files": "Mostrar en Archivos",
+    "library_unreadable_one": "S.O.K no puede leer {n} carpeta de {path}.",
+    "library_unreadable_other": "S.O.K no puede leer {n} carpetas de {path}.",
+    "library_trash_days": "Días en la papelera",
+    "library_n_days_one": "{n} día",
+    "library_n_days_other": "{n} días",
+    "library_trash_hint": "Una corrección de la biblioteca pone los duplicados y las carpetas sin contenido en la papelera de S.O.K, en el mismo disco. Hasta que se vacía, el Historial los devuelve a su sitio.",
+    "library_check_at_launch": "Revisar la biblioteca al iniciar",
+    "library_check_at_launch_hint": "Cuando la última revisión tiene más de una semana. Si no, S.O.K solo revisa cuando lo pides, desde la Biblioteca."
 }

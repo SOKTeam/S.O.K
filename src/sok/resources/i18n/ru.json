@@ -1317,5 +1317,17 @@
     "web_folders_made_again_few": "{n} · восстановлены",
     "web_folders_made_again_many": "{n} · восстановлено",
     "web_put_in_trash": "перемещён в корзину S.O.K",
-    "web_undo_fix": "Отменить это исправление"
+    "web_undo_fix": "Отменить это исправление",
+    "show_in_explorer": "Показать в Проводнике",
+    "show_in_files": "Показать в Файлах",
+    "library_unreadable_one": "S.O.K не может прочитать {n} папку в {path}.",
+    "library_unreadable_few": "S.O.K не может прочитать {n} папки в {path}.",
+    "library_unreadable_many": "S.O.K не может прочитать {n} папок в {path}.",
+    "library_trash_days": "Дней в корзине",
+    "library_n_days_one": "{n} день",
+    "library_n_days_few": "{n} дня",
+    "library_n_days_many": "{n} дней",
+    "library_trash_hint": "Исправление библиотеки перемещает дубликаты и папки без медиа в корзину S.O.K на том же диске. Пока она не очищена, История возвращает их на место.",
+    "library_check_at_launch": "Проверять библиотеку при запуске",
+    "library_check_at_launch_hint": "Если последней проверке больше недели. Иначе S.O.K проверяет только по твоему запросу, в Библиотеке."
 }
