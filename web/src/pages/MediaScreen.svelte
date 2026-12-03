@@ -29,6 +29,7 @@
     seasonsOf,
     trackOf,
     formatOf,
+    isComic,
     platformOf,
     loadRows,
     matchOf,
@@ -532,7 +533,14 @@
   }
 
   function folderOf(row: Row): string {
+    if (comicsFolder(row)) return comicsFolder(row);
     return destinations[row.destination < destinations.length ? row.destination : 0] ?? "";
+  }
+
+  /** The comics folder, for a comic of the Books tab when one is set. */
+  function comicsFolder(row: Row): string {
+    if (!books || !isComic(row.files[0])) return "";
+    return settings.data?.folders.comics?.[0] ?? "";
   }
 
   function was(row: Row): string {
@@ -563,6 +571,12 @@
         value: [format, size(open.size)].filter(Boolean).join(" · "),
       });
       if (match?.isbn) list.push({ label: "ISBN", value: match.isbn });
+      if (match?.from_file) {
+        list.push({
+          label: t("batch_series_read_in", "Series read in"),
+          value: seriesSourceText(match.series_source ?? ""),
+        });
+      }
     } else {
       if (open.quality) list.push({ label: t("web_fact_quality", "Quality"), value: open.quality });
       if (open.size) list.push({ label: t("web_fact_size", "Size"), value: size(open.size) });
@@ -572,10 +586,43 @@
       list.push(...trackFacts(open));
       list.push({ label: t("web_mode", "Mode"), value: modeWord() });
     }
-    if (service())
+    if (match?.from_file) {
+      list.push({
+        label: t("web_fact_found_via", "Recognized via"),
+        value: t("batch_found_none", "no database"),
+      });
+    } else if (service()) {
       list.push({ label: t("web_fact_found_via", "Recognized via"), value: service() });
+    }
     return list;
   });
+
+  /** A sentence cut around its <b></b> part: [before, bold, after]. */
+  function boldParts(text: string): [string, string, string] {
+    const found = text.match(/^(.*?)<b>(.*?)<\/b>(.*)$/s);
+    return found ? [found[1], found[2], found[3]] : [text, "", ""];
+  }
+
+  /** Where the series of a comic was read. */
+  function seriesSourceText(source: string): string {
+    const texts: Record<string, [string, string]> = {
+      name: ["batch_series_from_name", "file name"],
+      comicinfo: ["batch_series_from_comicinfo", "ComicInfo.xml"],
+      epub: ["batch_series_from_epub", "EPUB sheet"],
+      folder: ["batch_series_from_folder", "series folder"],
+    };
+    const [key, fallback] = texts[source] ?? texts.name;
+    return t(key, fallback);
+  }
+
+  /** The line under the title of a comic read from its file: "Astérix ·
+   * Volume 38", or "Volume 103" when its title is the series. */
+  function comicLine(row: Row): string {
+    const match = matchOf(row);
+    if (!match?.from_file || match.series_number == null) return "";
+    const volume = t("batch_volume_n", "Volume {n}", { n: match.series_number });
+    return match.series && match.series !== match.title ? `${match.series} · ${volume}` : volume;
+  }
 
   /** The tracks of the videos of a row without a language, and those a
    * rename fills in. */
@@ -636,9 +683,9 @@
 
   /** "Hard link to /media/Movies. The files also stay in /downloads…" */
   const modeNote = $derived.by(() => {
-    const folder = destinations[0];
-    if (!folder)
+    if (!destinations[0])
       return t("web_no_destination", "No destination folder yet: choose one in Settings.");
+    const folder = withComics(destinations[0]);
     switch (mode) {
       case "link":
         return t(
@@ -658,6 +705,23 @@
         });
     }
   });
+
+  /** The books folder, and the comics folder when comics go elsewhere:
+   * "/media/Books, the comics to /media/Comics". */
+  function withComics(folder: string): string {
+    const comics = books ? (settings.data?.folders.comics?.[0] ?? "") : "";
+    if (!comics || comics === folder || !rows?.some((row) => isComic(row.files[0]))) {
+      return folder;
+    }
+    return t("web_folder_with_comics", "{folder}, the comics to {comics}", { folder, comics });
+  }
+
+  /** The notches of a Ready row: 5 with the year of the file, 4 from its
+   * title only, 3 for a comic read from its file alone (as the desktop app). */
+  function readyNotches(row: Row): number {
+    if (matchOf(row)?.from_file) return 3;
+    return row.year ? 5 : 4;
+  }
 
   const FILTERS = $derived<[RowStatus | "all", string][]>([
     ["all", t("web_all", "All")],
@@ -700,7 +764,7 @@
       {t("web_status_language_to_pick", "language to pick")}
     </span>
   {:else if row.status === "ok"}
-    <Gauge notches={5} />
+    <Gauge notches={readyNotches(row)} />
   {:else if row.status === "ambiguous"}
     <span class="flex items-center gap-2.5 text-[12.5px] text-accent-text">
       {t("web_status_to_pick", "to pick")}
@@ -1421,13 +1485,27 @@
           <p class="mt-[26px] text-center text-[30px] leading-[1.1] font-[650] tracking-[-0.035em]">
             {titleOf(open)}
           </p>
-          {#if match?.year || match?.by}
+          {#if comicLine(open)}
+            <p class="mt-1.5 text-center text-[15px] text-muted">{comicLine(open)}</p>
+          {:else if match?.year || match?.by}
             <p class="mt-1.5 text-center text-[15px] text-muted">
               {[match?.year, match?.by].filter(Boolean).join(" · ")}
             </p>
           {/if}
           {#if open.language_pending}{@render languageQuestion(open)}{/if}
           <div class="mt-[26px] w-full"><Facts {facts} /></div>
+          {#if match?.from_file}
+            {@const [before, bold, after] = boldParts(
+              t(
+                "batch_comic_from_file",
+                "No database knows it. <b>The file is enough to put it away</b>; check the title first.",
+              ),
+            )}
+            <!-- A comic no service knows: the file is enough. -->
+            <p class="mt-3 w-full text-[13px] leading-normal text-muted">
+              {before}<b class="font-medium text-ink">{bold}</b>{after}
+            </p>
+          {/if}
         {/if}
         {@const existing = existingFolder(open)}
         {#if episodic && open.series_folder && (open.folder_pending || askFolder)}
@@ -1518,7 +1596,7 @@
                 {t("web_change_folder", "Change folder")}
               </button>
             {/if}
-            {#if destinations.length > 1 && !existing}
+            {#if destinations.length > 1 && !existing && !comicsFolder(open)}
               <div class="mt-2.5 flex flex-wrap gap-3.5 font-mono text-[13px] text-faint">
                 {#each destinations as folder, index (folder)}
                   {@const on =

@@ -4,6 +4,7 @@ import {
   existingFolder,
   episodeCode,
   episodeTitle,
+  isComic,
   platformOf,
   posterUrl,
   seasonsOf,
@@ -136,5 +137,21 @@ describe("existingFolder", () => {
       existingFolder(series({ series_folder: { matches: [folder(0)], chosen: null } })),
     ).toBeNull();
     expect(existingFolder(series({}))).toBeNull();
+  });
+});
+
+describe("isComic", () => {
+  const file = (name: string) => ({ path: `/in/${name}`, name, new_name: null, error: null });
+
+  it("knows a comic by its extension", () => {
+    expect(isComic(file("One Piece - T103.CBZ"))).toBe(true);
+    expect(isComic(file("Astérix - T38.cbr"))).toBe(true);
+    expect(isComic(file("Saga v01.cb7"))).toBe(true);
+  });
+
+  it("leaves the books and an empty row", () => {
+    expect(isComic(file("Dune.epub"))).toBe(false);
+    expect(isComic(file("Blacksad.pdf"))).toBe(false);
+    expect(isComic(undefined)).toBe(false);
   });
 });

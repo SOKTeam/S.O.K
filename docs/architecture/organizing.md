@@ -138,16 +138,35 @@ on a compilation or a live album (`same_track`). A track found only on compilati
 live or remix releases is never Ready (`on_other_release`): the album it came
 out on is still unknown.
 
+A comic (`is_comic`) that no service knows exactly is Ready on its own file
+when the file gives its series and its volume number for sure
+(`BookFileOperations.comic_from_file`): a volume key in the name (`T38`,
+`Vol. 5`), its `ComicInfo.xml`, or its number in a series folder. A bare number
+(`scan_0034.cbz`) is a guess and does not count; a comic without a volume
+(`Watchmen.cbz`) is searched as before. `BatchMatcher.match` then puts a result
+`from_file` first and selects it (`series`, `series_number`, `series_source`,
+the volume title, and from `ComicInfo.xml` the authors, publisher and year); the
+results of the service stay after it, to pick instead. A typed search gives
+only the results of the service. Such a row is Ready like any other: S.O.K
+Server sorts it on its own, and the History undoes it. The comic format only
+uses the series, the volume and its title, so no service is needed to name it.
+
 The five notches of a row show its status: 5 when Ready and the name gave the
-year too, 4 when Ready from the title only, 2 for Pick one, 0 for Missing
-(`Entry.confidence`).
+year too, 4 when Ready from the title only, 3 when Ready from its own file alone
+(a comic `from_file`), 2 for Pick one, 0 for Missing (`Entry.confidence`; the
+same rule in the web interface of S.O.K Server).
 
 A row to pick or missing opens the pick panel in place of the scene
 (`PickPanel`), and so does "This is not it" on the scene of a Ready row: the
 user picks another result or types another search (the row is searched again
 with that text as its title, and its results must then be picked). The scene
 shows what S.O.K knows without opening the files: quality read from the name
-(movies), format, size, the service that found it, and the final path.
+(movies), format, size, the service that found it, and the final path. A comic
+read from its file says instead where its series was read ("Series read in":
+file name, ComicInfo.xml, series folder), "Recognized via: no database", its
+series and volume under the title, and a muted sentence (`SceneItem.note`): the
+file is enough, check the title. The final path of a comic is under the comics
+folder when one is set (`BooksPage.scene_destination`).
 
 ### 5. Renaming
 
@@ -300,7 +319,9 @@ from the book found online, else the file name.
 
 A comic (`is_comic`) follows `comic_format`: `One Piece/One Piece - T101 - Les
 stars entrent en scène.cbz`. Its title is the one of the volume, from the file
-name or `ComicInfo.xml`, never the title a book service gives. A comic without
+name when the name gave the series, from its number in a series folder
+(`02 - Title.cbz`), else from `ComicInfo.xml`; never the title a book service
+gives. A comic without
 a series is its own series (`Watchmen/Watchmen.cbz`), and without a number
 `T{volume}` is left out whole. The number has two digits (`volume_text`: `01`,
 `103`, `01.5`). `organize_items_batch` moves the comics to `comics_path`, by

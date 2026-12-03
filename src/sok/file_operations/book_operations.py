@@ -38,6 +38,7 @@ from sok.file_operations.book_series import (
     FROM_COMICINFO,
     FROM_EPUB,
     FROM_FOLDER,
+    FROM_NAME,
     Number,
     epub_series,
     is_comic,
@@ -521,14 +522,59 @@ class BookFileOperations(
         values = self._values(media_item, file)
         if values["series"]:
             # The title of the volume, never the whole file name: "One
-            # Piece - T103.cbz" has none.
-            title = parse_comic_name(file.name)["title"]
+            # Piece - T103.cbz" has none, and a name that gave no series
+            # ("scan.cbz" with a ComicInfo.xml) gives no title either.
+            numbered = numbered_title(file.stem)
+            named = parse_comic_name(file.name)
+            title = (
+                numbered[1] if numbered else named["title"] if named["series"] else None
+            )
             if not title and file.suffix.lower() == ".cbz":
                 title = read_comicinfo(file).get("title")
             values["title"] = title or ""
         else:
             values["series"], values["title"] = values["title"], ""
         return values
+
+    def comic_from_file(self, file_path: Path) -> Optional[Dict[str, Any]]:
+        """A comic described by its own file, for when no service knows it.
+
+        A comic whose file gives its series and its volume number for sure
+        (its name with a volume key, its ComicInfo.xml, or its number in a
+        series folder) can be filed without a service: the comic format
+        uses only the series, the volume and its title. A bare number in
+        the name ("scan_0034.cbz") is a guess and does not count.
+
+        Args:
+            file_path: The comic file.
+
+        Returns:
+            A search result shaped like the ones of the book services, with
+            from_file set, series, series_number and series_source; None
+            for a book, or a comic without a sure series and volume.
+        """
+        if not is_comic(file_path):
+            return None
+        found = self.series_info(str(file_path))
+        if not found["series"] or found["series_number"] is None:
+            return None
+        named = parse_comic_name(file_path.name)
+        if found["series_source"] == FROM_NAME and named["guessed"]:
+            return None
+        sheet = read_comicinfo(file_path) if file_path.suffix.lower() == ".cbz" else {}
+        values = self._comic_values(None, file_path)
+        year = sheet.get("year") or named["year"]
+        return {
+            "id": f"file:{file_path.name}",
+            "from_file": True,
+            "title": values["title"] or found["series"],
+            "authors": sheet.get("authors") or [],
+            "publisher": sheet.get("publisher"),
+            "published_date": str(year) if year else "",
+            "series": found["series"],
+            "series_number": found["series_number"],
+            "series_source": found["series_source"],
+        }
 
     def batch_target(
         self, media_item: MediaItem, file_path: Path, alone: bool

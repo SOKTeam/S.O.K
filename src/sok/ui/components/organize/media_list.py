@@ -110,9 +110,12 @@ class Entry:
         """Filled notches of the gauge, from the status.
 
         5: Ready, and the name gave the year too; 4: Ready from the title
-        only; 2: several results possible; 0: nothing found yet.
+        only; 3: Ready from its own file alone (a comic no service knows);
+        2: several results possible; 0: nothing found yet.
         """
         if self.status == STATUS_READY:
+            if (self.candidate or {}).get("from_file"):
+                return 3
             return 5 if self.year else 4
         if self.status == STATUS_AMBIGUOUS:
             return 2
