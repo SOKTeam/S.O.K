@@ -21,6 +21,7 @@ export const MEDIA_PAGES: Page[] = [
 ];
 
 export const OTHER_PAGES: Page[] = [
+  { path: "/library", key: "web_library", english: "Library", icon: "library" },
   { path: "/history", key: "history", english: "History", icon: "history" },
   { path: "/settings", key: "settings", english: "Settings", icon: "settings" },
 ];

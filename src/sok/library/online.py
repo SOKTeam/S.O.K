@@ -54,7 +54,9 @@ from sok.core.exceptions import (
 )
 from sok.library.choices import CHOICES_FILE, LibraryChoices
 from sok.library.report import (
+    BOOKS,
     MISSING_EPISODES,
+    MOVIES,
     MISSING_TRACKS,
     MUSIC,
     NOT_COMPARED,
@@ -87,6 +89,7 @@ KEEP_NOT_FOUND = 7
 # The TMDB statuses of a series that still gets episodes.
 AIRING = {"returning series", "in production", "planned", "pilot"}
 MUSIC_SOURCES = ("deezer", "musicbrainz")
+BOOK_SOURCES = ("google_books", "openlibrary")
 # The episode orders of TVDB tried when TMDB numbers a season otherwise.
 TVDB_ORDERS = ("default", "absolute")
 # The candidates an UNIDENTIFIED finding offers.
@@ -168,7 +171,7 @@ class Services(Protocol):
         """
 
     async def series_info(self, tmdb_id: str) -> Dict[str, Any]:
-        """{status, tvdb_id, seasons: {"1": episode count}}."""
+        """{status, tvdb_id, poster, seasons: {"1": episode count}}."""
 
     async def tvdb_season(
         self, tvdb_id: str, season: int, order: str
@@ -181,10 +184,17 @@ class Services(Protocol):
     async def find_albums(
         self, source: str, artist: str, album: str
     ) -> List[Dict[str, Any]]:
-        """Albums of a source: [{id, title, artist, tracks (count)}]."""
+        """Albums of a source: [{id, title, artist, tracks (count), poster}]."""
 
     async def album_tracks(self, source: str, album_id: str) -> List[Dict[str, Any]]:
         """[{disc, number, title}]."""
+
+    async def movie_poster(self, title: str, year: Optional[int]) -> Optional[str]:
+        """The poster of a movie (a TMDB path), when one movie has that title
+        and year."""
+
+    async def book_cover(self, author: str, title: str) -> Optional[str]:
+        """The cover of a book (a URL), when a book has that title."""
 
 
 class ServiceLookup:
@@ -201,8 +211,10 @@ class ServiceLookup:
         return cls(dict(get_media_manager().apis), language)
 
     def has(self, media_type: str) -> bool:
-        if media_type == TV:
+        if media_type in (TV, MOVIES):
             return "tmdb" in self.apis
+        if media_type == BOOKS:
+            return any(source in self.apis for source in BOOK_SOURCES)
         return any(source in self.apis for source in MUSIC_SOURCES)
 
     def has_tvdb(self) -> bool:
@@ -227,6 +239,7 @@ class ServiceLookup:
         return {
             "status": raw.get("status") or "",
             "tvdb_id": (raw.get("external_ids") or {}).get("tvdb_id"),
+            "poster": raw.get("poster_path") or None,
             "seasons": {
                 str(season.get("season_number")): season.get("episode_count") or 0
                 for season in raw.get("seasons", [])
@@ -290,6 +303,7 @@ class ServiceLookup:
                     "title": result.get("title") or "",
                     "artist": (result.get("artist") or {}).get("name") or "",
                     "tracks": result.get("nb_tracks") or 0,
+                    "poster": result.get("cover_big") or result.get("cover") or None,
                 }
                 for result in data.get("data", [])
             ]
@@ -309,6 +323,7 @@ class ServiceLookup:
                     for credit in release.get("artist-credit", [])
                 ),
                 "tracks": release.get("track-count") or 0,
+                "poster": None,
             }
             for release in data.get("releases", [])
             if (release.get("status") or "Official") == "Official"
@@ -340,6 +355,47 @@ class ServiceLookup:
             for medium in data.get("media", [])
             for track in medium.get("tracks", [])
         ]
+
+    async def movie_poster(self, title: str, year: Optional[int]) -> Optional[str]:
+        raw = await self.apis["tmdb"].search_movie(title, self.language)
+        wanted = normalize_title(title)
+        same = [
+            result
+            for result in raw.get("results", [])
+            if wanted
+            in (
+                normalize_title(result.get("title") or ""),
+                normalize_title(result.get("original_title") or ""),
+            )
+            and (year is None or _year(result.get("release_date")) == year)
+        ]
+        return (same[0].get("poster_path") or None) if len(same) == 1 else None
+
+    async def book_cover(self, author: str, title: str) -> Optional[str]:
+        from sok.core.interfaces import ContentType
+
+        # A source that fails (Google Books has a small daily quota) hands
+        # over to the next; the error counts only when every one failed.
+        failed: Optional[Exception] = None
+        answered = False
+        for source in BOOK_SOURCES:
+            if source not in self.apis:
+                continue
+            query = f"{title} {author}".strip()
+            try:
+                raw = await self.apis[source].search(query, ContentType.BOOK)
+            except APIError as exc:
+                failed = exc
+                continue
+            answered = True
+            wanted = normalize_title(title)
+            for result in raw.get("results", []):
+                if normalize_title(result.get("title") or "") == wanted:
+                    if result.get("image_url"):
+                        return result["image_url"]
+        if failed is not None and not answered:
+            raise failed
+        return None
 
     async def _deezer(self, endpoint: str, params: Dict[str, Any]) -> Dict[str, Any]:
         """A Deezer request, with its errors told apart: Deezer answers a
@@ -398,6 +454,8 @@ class _Run:
         self.done = 0
         self.progress = progress
         self.gate = asyncio.Semaphore(PARALLEL)
+        # The poster of each series or album looked up, by its folder.
+        self.posters: Dict[str, Optional[str]] = {}
 
     @property
     def stopped(self) -> bool:
@@ -543,6 +601,7 @@ async def _missing_episodes(
         lambda: services.series_info(tmdb_id),
         lambda data: _keep_series(data.get("status") or ""),
     )
+    run.posters[item.folder or item.name] = info.get("poster")
     keep = _keep_series(info.get("status") or "")
     seasons = []
     missing = []
@@ -656,6 +715,7 @@ async def _missing_tracks(
         if not choice.get("id"):
             return None  # "None of these": not checked
         source, album = choice["source"], {"id": choice["id"]}
+        run.posters[item.folder] = choice.get("poster")
     else:
         for source in MUSIC_SOURCES:
             key = f"{source}:album:{normalize_title(item.artist)}:{normalize_title(item.album)}"
@@ -684,6 +744,8 @@ async def _missing_tracks(
             artist=item.artist,
             album=item.album,
         )
+    if not chosen:
+        run.posters[item.folder] = album.get("poster")
     tracks = await _cached(
         cache,
         f"{source}:tracks:{album['id']}",
@@ -750,6 +812,117 @@ async def _run_items(run: _Run, items, look) -> List[Finding]:
     return [finding for finding in found if finding is not None]
 
 
+def _named(name: str) -> str:
+    """A name without its file extension ("Heat (1995).mkv" → "Heat (1995)")."""
+    return re.sub(r"\.[A-Za-z0-9]{2,4}$", "", name)
+
+
+def _movie_of(finding: Finding) -> Optional[Tuple[str, int]]:
+    """The title and year of the movie of a finding, from its proposed name,
+    its title or its folder: only when a name has both."""
+    from sok.library.checks import _split_name
+
+    names = [Path(finding.target).name] if finding.target else []
+    names.append(finding.title)
+    if finding.files:
+        names.append(Path(finding.files[0].path).parent.name)
+    if finding.folder:
+        names.append(Path(finding.folder).name)
+    for name in names:
+        title, year, _ = _split_name(_named(name))
+        if title and year:
+            return title, year
+    return None
+
+
+def _book_of(finding: Finding) -> Optional[Tuple[str, str]]:
+    """The author and title of the book of a finding: "Frank Herbert - Dune
+    (1965)", or the title in its author folder."""
+    from sok.library.checks import _split_name
+
+    if not finding.files:
+        return None
+    path = Path(finding.target or finding.files[0].path)
+    stem = _named(path.name)
+    if " - " in stem:
+        author, title = stem.split(" - ", 1)
+    else:
+        author, title = path.parent.name, stem
+    title = _split_name(title)[0]
+    return (author.strip(), title.strip()) if title.strip() else None
+
+
+def _poster_of(path: str, posters: Dict[str, Optional[str]]) -> Optional[str]:
+    """The poster of the series or album folder a path is in."""
+    found, length = None, -1
+    for folder, poster in posters.items():
+        if poster and (path == folder or path.startswith(folder + os.sep)):
+            if len(folder) > length:
+                found, length = poster, len(folder)
+    return found
+
+
+async def _add_posters(
+    report: LibraryReport,
+    services: Services,
+    cache: LookupCache,
+    posters: Dict[str, Optional[str]],
+    progress: Optional[Callable[[str, int, int], None]],
+) -> None:
+    """Give each finding the poster or cover of what it is about
+    (details["poster"]): the series and albums looked up already have
+    theirs; the movies and books are looked up here. Optional: a service
+    that refuses only leaves the rest without one."""
+    movies: Dict[Tuple[str, int], Optional[str]] = {}
+    books: Dict[Tuple[str, str], Optional[str]] = {}
+    for finding in report.findings:
+        if finding.media_type == MOVIES and (movie := _movie_of(finding)):
+            movies[movie] = None
+        elif finding.media_type == BOOKS and (book := _book_of(finding)):
+            books[book] = None
+
+    async def look_movie(subject: Tuple[str, int]) -> None:
+        title, year = subject
+        movies[subject] = await _cached(
+            cache,
+            f"tmdb:poster:{normalize_title(title)}:{year}",
+            lambda: services.movie_poster(title, year),
+            lambda found: KEEP_DONE if found else KEEP_NOT_FOUND,
+        )
+
+    async def look_book(subject: Tuple[str, str]) -> None:
+        author, title = subject
+        books[subject] = await _cached(
+            cache,
+            f"book:cover:{normalize_title(author)}:{normalize_title(title)}",
+            lambda: services.book_cover(author, title),
+            lambda found: KEEP_DONE if found else KEEP_NOT_FOUND,
+        )
+
+    jobs: Tuple[Tuple[str, Dict[Any, Optional[str]], Any], ...] = (
+        (MOVIES, movies, look_movie),
+        (BOOKS, books, look_book),
+    )
+    for media_type, subjects, look in jobs:
+        if subjects and services.has(media_type):
+            run = _Run(media_type, len(subjects), progress)
+            await _run_items(run, list(subjects), look)
+
+    for finding in report.findings:
+        if finding.details.get("poster") or finding.kind == UNIDENTIFIED:
+            continue
+        poster = None
+        if finding.media_type == MOVIES and (subject := _movie_of(finding)):
+            poster = movies.get(subject)
+        elif finding.media_type == BOOKS and (subject_book := _book_of(finding)):
+            poster = books.get(subject_book)
+        elif finding.media_type in (TV, MUSIC):
+            path = finding.folder or (finding.files[0].path if finding.files else "")
+            poster = _poster_of(path, posters) if path else None
+        if poster:
+            finding.details["poster"] = poster
+
+
 async def check_online(
     report: LibraryReport,
     services: Optional[Services] = None,
@@ -793,6 +966,7 @@ async def check_online(
         (TV, [item for item in report.series if item.episodes], episodes),
         (MUSIC, [item for item in report.albums if item.titles], tracks),
     )
+    posters: Dict[str, Optional[str]] = {}
     try:
         for media_type, items, look in jobs:
             if not items:
@@ -805,6 +979,8 @@ async def check_online(
                 await _run_items(run, items, lambda item, r=run, f=look: f(item, r))
             )
             report.online[media_type] = run.state or ONLINE_DONE
+            posters.update(run.posters)
+        await _add_posters(report, services, cache, posters, progress)
     finally:
         cache.save()
     report.sort()
@@ -880,6 +1056,10 @@ async def check_item(
         cache.save()
     if run.state is not None:
         return run.state
+    for new in found:
+        poster = _poster_of(new.folder or "", run.posters) if new.folder else None
+        if poster and new.kind != UNIDENTIFIED:
+            new.details["poster"] = poster
     report.findings.remove(finding)
     report.findings.extend(found)
     report.sort()

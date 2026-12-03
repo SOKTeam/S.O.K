@@ -22,7 +22,8 @@
   import { errorText, linkFixText, linkProblemText } from "../lib/errors";
   import { parentFolder, splitName } from "../lib/format";
   import { loadHistory, type Operation } from "../lib/history";
-  import { loadTexts, t, tn } from "../lib/i18n.svelte";
+  import { i18n, loadTexts, t, tn } from "../lib/i18n.svelte";
+  import { library, loadLibrary } from "../lib/library.svelte";
   import { setLight } from "../lib/light.svelte";
   import {
     EXAMPLE_COLORS,
@@ -32,7 +33,7 @@
     previewPath,
   } from "../lib/namePreview";
   import { MEDIA_PAGES } from "../lib/pages";
-  import { replace, router } from "../lib/router.svelte";
+  import { follow as followLink, href, replace, router } from "../lib/router.svelte";
   import { logOut, session } from "../lib/session.svelte";
   import {
     loadSettings,
@@ -69,6 +70,7 @@
   onMount(() => {
     loadSettings().catch((exc) => (error = errorText(exc)));
     if (!watch.status) loadWatch().catch(() => {});
+    if (!library.summary) loadLibrary().catch(() => {});
     loadHistory()
       .then((found) => (operations = found))
       .catch(() => {});
@@ -102,6 +104,7 @@
     | "folders"
     | "behavior"
     | "auto"
+    | "library"
     | "notifications"
     | "names"
     | "sources"
@@ -113,6 +116,7 @@
     "folders",
     "behavior",
     "auto",
+    "library",
     "notifications",
     "names",
     "sources",
@@ -394,6 +398,29 @@
     minutes = null;
   }
 
+  // ------------------------------------------------------------ Library
+
+  // The days of the trash, while typed.
+  let trashDays = $state<string | null>(null);
+
+  async function saveTrashDays() {
+    const value = Number(trashDays);
+    if (
+      trashDays !== null &&
+      Number.isInteger(value) &&
+      value !== data?.settings.library_trash_days
+    ) {
+      await save({ settings: { library_trash_days: value } });
+      loadLibrary().catch(() => {});
+    }
+    // A refused value gives the field back its saved one.
+    trashDays = null;
+  }
+
+  async function saveWeekly(on: boolean) {
+    if (await save({ settings: { library_weekly: on } })) loadLibrary().catch(() => {});
+  }
+
   // ------------------------------------------------------------ Names
 
   const VARIABLES: Record<string, string> = {
@@ -463,9 +490,10 @@
 
   // ------------------------------------------------------------ The scene
 
-  type Scene = "browse" | "file" | "auto" | "notify" | "account";
+  type Scene = "browse" | "file" | "auto" | "library" | "notify" | "account";
   const SCENES: Partial<Record<Block, Scene>> = {
     auto: "auto",
+    library: "library",
     notifications: "notify",
     account: "account",
     about: "account",
@@ -807,6 +835,53 @@
               min
             </label>
           </Line>
+        </div>
+      </section>
+
+      <!-- Library -->
+      <section
+        data-block="library"
+        class="grid grid-cols-[200px_minmax(0,1fr)] gap-x-6 border-t border-line py-6 max-[699px]:grid-cols-1 max-[699px]:gap-y-3 max-[699px]:py-[18px]"
+      >
+        {@render head(
+          t("web_library", "Library"),
+          t("web_library_settings_short", "The check of the destination folders."),
+        )}
+        <div>
+          <Switch
+            label={t("web_library_weekly", "Check the library each week")}
+            checked={Boolean(data.settings.library_weekly)}
+            onchange={(checked) => saveWeekly(checked)}
+          />
+          {@render hint(
+            t(
+              "web_library_weekly_hint",
+              "At night, a week after the last check, when nothing else runs. It only reports: nothing moves before you fix.",
+            ),
+          )}
+          <Line label={t("web_library_trash_keep", "Empty the trash after")}>
+            <label
+              class="flex h-7 items-center gap-1 rounded-[7px] bg-raised px-2.5 font-mono text-[13px] text-ink shadow-[inset_0_0_0_1px_var(--color-line-strong)] focus-within:shadow-[inset_0_0_0_1px_var(--color-accent)]"
+            >
+              <input
+                type="number"
+                min="1"
+                max="365"
+                class="w-10 [appearance:textfield] bg-transparent text-right outline-none [&::-webkit-inner-spin-button]:appearance-none"
+                value={trashDays ?? data.settings.library_trash_days}
+                oninput={(event) => (trashDays = event.currentTarget.value)}
+                onchange={saveTrashDays}
+                aria-label={t("web_library_trash_days", "Days a file stays in the trash")}
+              />
+              {t("web_library_days", "days")}
+            </label>
+          </Line>
+          {@render hint(
+            t(
+              "web_library_trash_hint",
+              "A duplicate or a folder without media goes to the S.O.K trash of its destination folder, on the same disk. Until it is emptied, the History puts it back.",
+            ),
+          )}
         </div>
       </section>
 
@@ -1208,6 +1283,46 @@
             {t("web_sort_no_run", "No automatic sorting yet.")}
           </p>
         {/if}
+      </div>
+    {:else if view === "library"}
+      {@const checked = library.summary}
+      <p class="label mb-[26px] self-stretch">{t("web_library", "Library")}</p>
+      <div class="grid self-stretch">
+        <Line
+          label={t("web_library_last", "Last check")}
+          value={checked?.last
+            ? new Intl.DateTimeFormat(i18n.language, {
+                day: "numeric",
+                month: "short",
+                hour: "2-digit",
+                minute: "2-digit",
+              }).format(new Date(checked.last.date))
+            : t("web_library_never", "never")}
+        />
+        <Line
+          label={t("web_library_next", "Next check")}
+          value={checked?.next
+            ? new Intl.DateTimeFormat(i18n.language, {
+                weekday: "long",
+                hour: "2-digit",
+                minute: "2-digit",
+              }).format(new Date(checked.next))
+            : t("web_library_on_demand", "on demand")}
+        />
+        <Line
+          label={t("web_library_trash", "Trash")}
+          value={tn(
+            "web_library_trash_value",
+            Number(data.settings.library_trash_days),
+            "emptied after {n} day",
+            "emptied after {n} days",
+          )}
+        />
+      </div>
+      <div class="mt-6">
+        <a href={href("/library")} onclick={followLink} class="key key-sm">
+          {t("web_library_open", "Open the library")}
+        </a>
       </div>
     {:else if view === "notify"}
       <p class="label mb-[26px] self-stretch">{t("web_live_preview", "Live preview")} · Discord</p>

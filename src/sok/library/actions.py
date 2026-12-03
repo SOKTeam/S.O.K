@@ -421,6 +421,7 @@ def remember_choice(
             finding.details["album"],
             str(candidate.get("source")) if candidate else None,
             picked,
+            candidate.get("poster") if candidate else None,
         )
     else:
         raise ValueError(f"No choice for {finding.media_type}")

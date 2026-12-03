@@ -11,7 +11,11 @@
   import { analysis } from "../../lib/scan.svelte";
   import { logOut, session } from "../../lib/session.svelte";
 
-  const ICON: Record<string, string> = { "/history": "nav-history", "/settings": "nav-settings" };
+  const ICON: Record<string, string> = {
+    "/library": "nav-library",
+    "/history": "nav-history",
+    "/settings": "nav-settings",
+  };
 
   let open = $state(false);
 
@@ -52,8 +56,9 @@
       <span class="text-[24px] font-semibold tracking-[-0.03em]">
         {t(page.key, page.english)}{#if current}<sup
             class="ml-0.5 align-[12px] font-mono text-[10.5px] font-medium tracking-normal text-accent-text"
-            >{current}</sup
-          >{/if}
+          >
+            {current}
+          </sup>{/if}
       </span>
       <svg
         class={[
@@ -68,8 +73,10 @@
         stroke-width="1.6"
         stroke-linecap="round"
         stroke-linejoin="round"
-        aria-hidden="true"><path d="M3 5.25 7 9.25l4-4" /></svg
+        aria-hidden="true"
       >
+        <path d="M3 5.25 7 9.25l4-4" />
+      </svg>
     </button>
   </div>
 
@@ -130,9 +137,9 @@
           >
             <Icon name="nav-logout" class="size-5 text-faint" />
             {t("web_log_out", "Log out")}
-            <span class="ml-auto text-[13px] font-normal text-faint"
-              >{session.current.username}</span
-            >
+            <span class="ml-auto text-[13px] font-normal text-faint">
+              {session.current.username}
+            </span>
           </button>
         {/if}
       </div>

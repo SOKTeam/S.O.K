@@ -44,7 +44,7 @@ class Fake:
 
     async def series_info(self, tmdb_id):
         self.calls.append("series_info")
-        return {"status": "Ended", "seasons": {"1": 2}}
+        return {"status": "Ended", "poster": "/office.jpg", "seasons": {"1": 2}}
 
     async def season_episodes(self, tmdb_id, season):
         return [
@@ -57,6 +57,13 @@ class Fake:
 
     async def album_tracks(self, source, album_id):
         return []
+
+    async def movie_poster(self, title, year):
+        self.calls.append(f"movie_poster {title} {year}")
+        return "/dune.jpg" if (title, year) == ("Dune", 2021) else None
+
+    async def book_cover(self, author, title):
+        return None
 
 
 @pytest.fixture(autouse=True)
@@ -130,6 +137,9 @@ def test_a_check_keeps_its_report(client, tmp_path):
     assert found["unidentified"]["ready"] is False
     assert found["unidentified"]["left"] is False
     assert summary["report"]["online"] == {"tv": "done"}
+    # The poster of the movie, looked up once from its proposed name.
+    assert found["name_format"]["details"]["poster"] == "/dune.jpg"
+    assert "poster" not in found["unidentified"]["details"]
     assert "series" not in summary["report"]
 
 
@@ -180,6 +190,7 @@ def test_a_chosen_series_is_compared_at_once(client, fake):
 
     assert answer["lookup"] == "done"
     found = by_kind(answer)
+    assert found["missing_episodes"]["details"]["poster"] == "/office.jpg"
     assert "unidentified" not in found
     assert [m["episode"] for m in found["missing_episodes"]["details"]["missing"]] == [
         1

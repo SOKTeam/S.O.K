@@ -12,6 +12,7 @@ import type { Counts, Scan, Source, Summary, ToCheck } from "../lib/scan.svelte"
 import type { SettingsChange, SettingsData } from "../lib/settings.svelte";
 import type { WatchStatus } from "../lib/watch.svelte";
 import data from "./data.json";
+import { createLibrary, LIBRARY_SETTINGS } from "./library";
 import VERSION_FILE from "../../../src/sok/__version__.py?raw";
 
 /** The new names of the files of a row, for each of its candidates. */
@@ -83,6 +84,7 @@ let loggedIn = true;
 
 const settings = clone(data.settings) as unknown as SettingsData;
 settings.settings.language = language;
+Object.assign(settings.settings, LIBRARY_SETTINGS);
 // The version of the server the demo shows (src/sok/__version__.py).
 settings.about = {
   version: VERSION_FILE.match(/__version__ = "([^"]+)"/)?.[1] ?? "",
@@ -308,6 +310,9 @@ export function demoEvents(): Events {
 // ------------------------------------------------------------- Jobs
 
 const busy = () => scan.status === "running" || rename?.status === "running";
+
+/** The routes of /api/library. */
+const libraryAnswer = createLibrary({ publish, history, busy, local, utc });
 
 /** An analysis of the downloads folder: detect, then search, as the server. */
 async function runScan(auto: boolean, find: () => void): Promise<void> {
@@ -614,6 +619,10 @@ async function texts(wanted: string | null): Promise<object> {
 
 async function answer(method: string, path: string, query: URLSearchParams, body: Body) {
   const route = `${method} ${path}`;
+  if (path.startsWith("/api/library")) {
+    const answered = libraryAnswer(method, path, body as Record<string, unknown>);
+    if (answered !== undefined) return answered;
+  }
   switch (route) {
     case "GET /api/session":
       return {

@@ -26,6 +26,7 @@ from sok.library.report import (
     MISSING_EPISODES,
     MISSING_TRACKS,
     MISSING_VOLUMES,
+    MOVIES,
     MUSIC,
     NOT_COMPARED,
     ONLINE_DONE,
@@ -80,6 +81,7 @@ class Fake:
         self.fail = {}
         self.missing = set()
         self.tvdb = {}
+        self.posters = {}
 
     def has(self, media_type):
         return media_type not in self.missing
@@ -111,6 +113,12 @@ class Fake:
 
     async def album_tracks(self, source, album_id):
         return await self._answer("tracks", self.tracks[album_id])
+
+    async def movie_poster(self, title, year):
+        return await self._answer("movie_poster", self.posters.get((title, year)))
+
+    async def book_cover(self, author, title):
+        return await self._answer("book_cover", self.posters.get((author, title)))
 
 
 def severance_fake():
@@ -633,3 +641,57 @@ def test_a_finding_left_as_is_is_kept(tmp_path):
     assert not again.is_left("def")
     again.show_again("abc")
     assert not again.is_left("abc")
+
+
+def test_each_finding_gets_its_poster(tmp_path):
+    movies, tv, books = tmp_path / "movies", tmp_path / "tv", tmp_path / "books"
+    write(movies, "Heat (1995)/Heat (1995).mkv")
+    write(movies, "Heat (1995)/heat.1995.1080p.bluray.mkv")
+    write(books, "Frank Herbert/Frank Herbert - Dune.epub")
+    write(books, "Frank Herbert/Frank Herbert - Dune (1965).epub")
+    for n in (1, 2, 4):
+        write(tv, f"Severance (2022)/Season 1/Severance S01E0{n}.mkv")
+    report = check_library({MOVIES: [movies], TV: [tv], BOOKS: [books]}, {})
+    fake = severance_fake()
+    fake.info["95396"]["poster"] = "/severance.jpg"
+    fake.posters = {
+        ("Heat", 1995): "/heat.jpg",
+        ("Frank Herbert", "Dune"): "https://covers/dune.jpg",
+    }
+
+    run(report, fake)
+
+    posters = {(f.media_type, f.kind): f.details.get("poster") for f in report.findings}
+    assert posters[MOVIES, "duplicate"] == "/heat.jpg"
+    assert posters[TV, "missing_episodes"] == "/severance.jpg"
+    assert posters[BOOKS, "duplicate"] == "https://covers/dune.jpg"
+    # One lookup per movie and per book.
+    assert fake.calls.count("movie_poster") == 1
+    assert fake.calls.count("book_cover") == 1
+
+
+class _BookSource:
+    def __init__(self, answer):
+        self.answer = answer
+
+    async def search(self, query, content_type):
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+def test_a_failing_book_source_hands_over_to_the_next():
+    from sok.library.online import ServiceLookup
+
+    quota = APIRateLimitError("quota", "google_books")
+    found = {"results": [{"title": "Dune", "image_url": "https://covers/dune.jpg"}]}
+    lookup = ServiceLookup(
+        {"google_books": _BookSource(quota), "openlibrary": _BookSource(found)}
+    )
+    assert asyncio.run(lookup.book_cover("Frank Herbert", "Dune")) == (
+        "https://covers/dune.jpg"
+    )
+    # Every source failed: the error counts.
+    alone = ServiceLookup({"google_books": _BookSource(quota)})
+    with pytest.raises(APIRateLimitError):
+        asyncio.run(alone.book_cover("Frank Herbert", "Dune"))

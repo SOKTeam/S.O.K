@@ -83,10 +83,20 @@ class LibraryChoices:
         self._choices[series_key(name)] = {"id": tmdb_id}
 
     def choose_album(
-        self, artist: str, album: str, source: Optional[str], album_id: Optional[str]
+        self,
+        artist: str,
+        album: str,
+        source: Optional[str],
+        album_id: Optional[str],
+        poster: Optional[str] = None,
     ) -> None:
-        """Keep the edition of an album; None: it is none of the candidates."""
-        self._choices[album_key(artist, album)] = {"source": source, "id": album_id}
+        """Keep the edition of an album (and its cover); None: it is none of
+        the candidates."""
+        self._choices[album_key(artist, album)] = {
+            "source": source,
+            "id": album_id,
+            "poster": poster,
+        }
 
     def leave(self, finding_id: str, title: str = "") -> None:
         """Leave a finding as it is: the next checks no longer show it."""
