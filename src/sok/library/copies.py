@@ -34,6 +34,7 @@ from sok.library.better_version import (
     Quality,
     Verdict,
     find_existing,
+    is_audio,
     judge,
     kept_subtitles,
     subtitle_languages,
@@ -142,6 +143,11 @@ def compare_pairs(
         if old is None:
             verdicts.append(None)
             continue
+        if is_audio(source):
+            # A track has no subtitles; its header is read whatever
+            # read_file says (quick, no MKVToolNix).
+            verdicts.append(judge(source, old, history, True))
+            continue
         verdict = judge(source, old, history, read_file)
         languages = subtitle_languages(
             [Path(t) for _, t in plan_subtitles(source, str(target), extensions)],
@@ -153,9 +159,12 @@ def compare_pairs(
 
 
 def needs_file(verdicts: Copies) -> bool:
-    """Whether reading the files could tell more: a resolution unknown."""
+    """Whether reading the files could tell more: a resolution unknown (a
+    video; a track reads its own header)."""
     return any(
-        v is not None and (not v.old.resolution or not v.new.resolution)
+        v is not None
+        and not (v.old.format or v.new.format)
+        and (not v.old.resolution or not v.new.resolution)
         for v in verdicts
     )
 
@@ -170,6 +179,11 @@ def _quality_to_dict(quality: Quality) -> Dict[str, Any]:
         "codec": quality.codec,
         "source": quality.source,
         "read_from": quality.read_from,
+        "format": quality.format,
+        "lossless": quality.lossless,
+        "bitrate": quality.bitrate,
+        "bits": quality.bits,
+        "sample_rate": quality.sample_rate,
     }
 
 
@@ -180,6 +194,11 @@ def _quality_from_dict(data: Dict[str, Any]) -> Quality:
         int(data.get("codec") or 0),
         int(data.get("source") or 0),
         str(data.get("read_from") or ""),
+        format=str(data.get("format") or ""),
+        lossless=data.get("lossless"),
+        bitrate=int(data.get("bitrate") or 0),
+        bits=int(data.get("bits") or 0),
+        sample_rate=int(data.get("sample_rate") or 0),
     )
 
 

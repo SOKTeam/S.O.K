@@ -367,6 +367,9 @@ class AppConfig:
     # the path the user chose when it was not found ("" = look for it).
     use_mkvtoolnix: bool = True
     mkvtoolnix_path: str = ""
+    # Music: a track in a lossless format (FLAC) replaces the same track in
+    # a lossy one (MP3) the library has; off, both stay side by side.
+    music_better_version: bool = False
 
     preferred_api_video: str = SERVICE_TMDB
     preferred_api_music: str = SERVICE_DEEZER
