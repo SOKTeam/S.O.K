@@ -24,6 +24,7 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget
 
 from sok.core.batch import (
@@ -34,15 +35,20 @@ from sok.core.batch import (
     same_track,
 )
 from sok.config import get_config_manager
+from sok.core.history import LINK, MOVE
 from sok.core.interfaces import ContentType, MediaType
 from sok.file_operations import MusicFileOperations
+from sok.file_operations.album_tags import preview_tags
 from sok.file_operations.detection import detect_sources
 from sok.ui.components.organize import copies as copies_ui
 from sok.ui.components.organize.media_list import Entry
+from sok.ui.components.organize.tags_table import TagsTable
 from sok.ui.components.organize.track_list import TrackLine, TrackList
 from sok.ui.components.scene import Shape
+from sok.ui.controllers.worker_runner import WorkerRunner
 from sok.ui.i18n import tr, trn
 from sok.ui.pages.batch_page import BatchPage, SearchSpec, human_size
+from sok.ui.workers import DetailsWorker
 
 ALBUM = SearchSpec(ContentType.ALBUM, parse_album, same_album, False, "album")
 TRACK = SearchSpec(ContentType.TRACK, parse_track, same_track, False, "track")
@@ -85,7 +91,12 @@ class MusicPage(BatchPage):
         # Key of every item that is an album.
         self._albums: set[Path] = set()
         self._tags: Dict[Path, Dict[str, Any]] = {}
+        # The details of each album shown, by its id, for the tags its
+        # tracks get (music_write_tags): fetched once, one at a time.
+        self._album_details: Dict[str, Dict[str, Any]] = {}
+        self._details_queue: List[str] = []
         super().__init__(parent)
+        self._details_runner = WorkerRunner(self)
         # The tracks the library has, with the setting music_better_version.
         self.compares_copies = self._wants_copies()
 
@@ -94,8 +105,8 @@ class MusicPage(BatchPage):
         return bool(get_config_manager().get("music_better_version", False))
 
     def showEvent(self, event) -> None:
-        """Follow music_better_version changed in the settings: the items
-        are compared again, or no longer."""
+        """Follow the settings: with music_better_version changed, the items
+        are compared again, or no longer; the scene shows the tags anew."""
         wanted = self._wants_copies()
         if wanted != self.compares_copies:
             self.compares_copies = wanted
@@ -103,7 +114,77 @@ class MusicPage(BatchPage):
                 entry.copies, entry.copies_for, entry.replace = None, (), False
             if self._phase != "running":
                 self._refresh_previews_and_action()
+        elif self._phase != "running":
+            # The tags settings or the file mode may have changed.
+            current = self._list.current()
+            if current is not None and self._list.entry(current) is not None:
+                self._show_scene(current)
         super().showEvent(event)
+
+    def stop_workers(self) -> None:
+        super().stop_workers()
+        self._details_runner.stop()
+
+    # ------------------------------------------------------------ Tags
+
+    @staticmethod
+    def writes_tags() -> bool:
+        """Whether a sort writes the tags of the album into the tracks:
+        the setting is on and the files are not hard links."""
+        config = get_config_manager()
+        return bool(config.get("music_write_tags")) and (
+            config.get("file_mode", MOVE) != LINK
+        )
+
+    def _details_of(self, item: Any) -> Optional[Dict[str, Any]]:
+        """The details of an album, or None while they load (asked here)."""
+        album_id = str(getattr(item, "id", "") or "")
+        if not album_id:
+            return None
+        if album_id in self._album_details:
+            return self._album_details[album_id]
+        if album_id not in self._details_queue:
+            self._details_queue.append(album_id)
+            self._next_details()
+        return None
+
+    def _next_details(self) -> None:
+        if not self._details_queue or self._details_runner.is_running():
+            return
+        album_id = self._details_queue[0]
+        self._details_runner.run(
+            DetailsWorker(album_id, "album"),
+            lambda details, a=album_id: self._on_details(a, details),
+            lambda _err, a=album_id: self._on_details(a, {}),
+        )
+
+    def _on_details(self, album_id: str, details: Dict[str, Any]) -> None:
+        if album_id in self._details_queue:
+            self._details_queue.remove(album_id)
+        self._album_details[album_id] = details or {}
+        current = self._list.current()
+        entry = self._list.entry(current) if current is not None else None
+        if entry is not None and self._phase != "running":
+            self._show_scene(entry.key)
+        self._next_details()
+
+    def _tags_table(self, entry: Entry) -> Optional[QWidget]:
+        """What the sort writes into the tracks of an album."""
+        item = self._media_item(entry.candidate, entry.files)
+        if item is None:
+            return None
+        details = self._details_of(item)
+        candidate = entry.candidate or {}
+        cover = bool((details or {}).get("poster_path") or candidate.get("poster_path"))
+        previews = preview_tags(
+            [str(f) for f in sorted(entry.files)],
+            item,
+            details,
+            bool(get_config_manager().get("music_replace_tags")),
+            self._ops.extract_info_from_filename,
+            cover,
+        )
+        return TagsTable(previews) if previews else None
 
     def make_ops(self) -> MusicFileOperations:
         return MusicFileOperations()
@@ -262,6 +343,12 @@ class MusicPage(BatchPage):
         if self.compares_copies and copies_ui.verdicts(entry):
             # The before / after replaces the tracks (copies_extra).
             return
+        if self.writes_tags():
+            table = self._tags_table(entry)
+            if table is not None:
+                self._scene.set_extra(table)
+                self._fit_after_extra()
+                return
         lines = []
         for index, file in enumerate(sorted(entry.files), start=1):
             tags = self._tags_of(file)
@@ -279,3 +366,11 @@ class MusicPage(BatchPage):
                 lines, trn("batch_more_tracks", more, "+ {n} track", "+ {n} tracks")
             )
         )
+        self._fit_after_extra()
+
+    def _fit_after_extra(self) -> None:
+        """Fit the scene again with what it shows under the cover: the
+        cover gets smaller in a low window, and the keys stay in view."""
+        self._fit_scene()
+        # Once the widget is laid out.
+        QTimer.singleShot(0, self._fit_scene)

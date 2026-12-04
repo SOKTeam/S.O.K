@@ -11,20 +11,24 @@
 """Music section for settings page.
 
 Whether a track in a lossless format (FLAC) replaces the same track in a
-lossy one (MP3) the library has (music_better_version, off by default).
+lossy one (MP3) the library has (music_better_version), and whether a sort
+writes the tags of the album into the tracks (music_write_tags, with
+music_replace_tags): all off by default. The tags are never written with
+hard links: their switches are greyed then (follow_mode).
 """
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
+from sok.core.history import LINK, MOVE
 from sok.ui.components.settings.layout import Lines, SwitchLine
 from sok.ui.i18n import tr
 from sok.ui.theme import ui_font
 
 
 class MusicSection(QWidget):
-    """Replacing an MP3 with a FLAC."""
+    """Replacing an MP3 with a FLAC, and the tags of the tracks."""
 
     def __init__(self, config, parent=None):
         super().__init__(parent)
@@ -50,11 +54,59 @@ class MusicSection(QWidget):
         better_layout.addWidget(self._better_hint)
         lines.add(better)
 
+        self._tags = SwitchLine()
+        self._tags.box.toggled.connect(self._on_tags)
+        self._replace = SwitchLine()
+        self._replace.setContentsMargins(16, 0, 0, 0)
+        self._replace.box.toggled.connect(
+            lambda on: self._config.set("music_replace_tags", on)
+        )
+        self._tags_hint = QLabel()
+        self._tags_hint.setObjectName("SettingHint")
+        self._tags_hint.setFont(ui_font(13))
+        self._tags_hint.setWordWrap(True)
+        tags = QWidget()
+        tags_layout = QVBoxLayout(tags)
+        tags_layout.setContentsMargins(0, 0, 0, 0)
+        tags_layout.setSpacing(6)
+        tags_layout.addWidget(self._tags)
+        tags_layout.addWidget(self._replace)
+        tags_layout.addWidget(self._tags_hint)
+        lines.add(tags)
+        self._mode = MOVE
+
+    def _on_tags(self, on: bool) -> None:
+        self._config.set("music_write_tags", on)
+        self._follow()
+
+    def follow_mode(self, mode: str) -> None:
+        """Grey the tags with hard links: the file is the one of the torrent."""
+        self._mode = mode
+        self._follow()
+        self._retranslate_tags()
+
+    def _follow(self) -> None:
+        link = self._mode == LINK
+        self._tags.box.setEnabled(not link)
+        self._tags.setEnabled(not link)
+        on = self._tags.box.isChecked() and not link
+        self._replace.box.setEnabled(on)
+        self._replace.setEnabled(on)
+
     def load(self) -> None:
         """Load settings values into UI."""
         self._better.box.blockSignals(True)
         self._better.box.setChecked(bool(self._config.get("music_better_version")))
         self._better.box.blockSignals(False)
+        for line, key in (
+            (self._tags, "music_write_tags"),
+            (self._replace, "music_replace_tags"),
+        ):
+            line.box.blockSignals(True)
+            line.box.setChecked(bool(self._config.get(key)))
+            line.box.blockSignals(False)
+        self._mode = self._config.get("file_mode", MOVE)
+        self._follow()
 
     def retranslate(self) -> None:
         """Update translatable UI text."""
@@ -68,4 +120,31 @@ class MusicSection(QWidget):
                 "Replace. Off: both stay.",
             )
         )
+        self._tags.label.setText(
+            tr("music_write_tags", "Write the information into the tracks")
+        )
+        self._replace.label.setText(
+            tr("music_replace_tags", "Replace the information already there")
+        )
         self.load()
+        self._retranslate_tags()
+
+    def _retranslate_tags(self) -> None:
+        if self._mode == LINK:
+            self._tags_hint.setText(
+                tr(
+                    "music_write_tags_link",
+                    "Not with hard links: the track is the one of the torrent, "
+                    "it must not change. Choose Copy or Move.",
+                )
+            )
+            return
+        self._tags_hint.setText(
+            tr(
+                "music_write_tags_hint",
+                "Artist, album, title, track and disc numbers, year, genre, "
+                "cover, and the MusicBrainz identifiers. With Replace off, only "
+                "the empty fields are filled. A field the service does not know "
+                "is never erased. MP3, FLAC, M4A, OGG and Opus.",
+            )
+        )
