@@ -311,10 +311,12 @@ def _embed(path: str, audio: Any, cover: Cover) -> None:
         mp4 = MP4(path)
         if mp4.tags is None:
             mp4.add_tags()
+        mp4_tags = mp4.tags
+        if mp4_tags is None:
+            raise ValueError("No tags in the M4A")
         kind_of = (
             MP4Cover.FORMAT_PNG if cover.mime == "image/png" else MP4Cover.FORMAT_JPEG
         )
-        mp4_tags: Any = mp4.tags
         mp4_tags["covr"] = [MP4Cover(cover.data, imageformat=kind_of)]
         mp4.save()
     elif kind in ("OggVorbis", "OggOpus"):
