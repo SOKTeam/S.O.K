@@ -24,6 +24,73 @@ def books_by_author(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def comic_pdfs_store(tmp_path):
+    """The PDF files said to be comics, of each test: never the user's."""
+    from sok.file_operations import comic_pdfs
+
+    store = comic_pdfs.use_folder(tmp_path / "comic-pdfs")
+    yield store
+    comic_pdfs._store = None
+
+
+@pytest.fixture
+def make_pdf():
+    """Write a small real PDF: make_pdf(path, pages=3, text=None, image=True)."""
+    return _make_pdf
+
+
+def _make_pdf(path, pages=3, text=None, image=True):
+    """A small real PDF: each page draws a grey image and, with text, a line
+    of it."""
+    objects = []
+
+    def add(body):
+        objects.append(body)
+        return len(objects)
+
+    catalog = add(None)
+    tree = add(None)
+    font = add(b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+    img = add(
+        b"<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray"
+        b" /BitsPerComponent 8 /Length 1 >>\nstream\n\x80\nendstream"
+    )
+    kids = []
+    for _ in range(pages):
+        ops = b""
+        if image:
+            ops += b"q 500 0 0 700 0 0 cm /Im0 Do Q\n"
+        if text:
+            ops += b"BT /F1 12 Tf 20 20 Td (" + text.encode() + b") Tj ET\n"
+        content = add(b"<< /Length %d >>\nstream\n" % len(ops) + ops + b"\nendstream")
+        res = b"<< /Font << /F1 %d 0 R >>" % font
+        if image:
+            res += b" /XObject << /Im0 %d 0 R >>" % img
+        res += b" >>"
+        kids.append(add(
+            b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 500 700] /Resources " % tree
+            + res + b" /Contents %d 0 R >>" % content
+        ))
+    objects[catalog - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % tree
+    objects[tree - 1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (
+        b" ".join(b"%d 0 R" % k for k in kids), len(kids))
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    for offset in offsets:
+        out += b"%010d 00000 n \n" % offset
+    out += b"trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
+        len(objects) + 1, catalog, xref)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(bytes(out))
+    return path
+
+
+@pytest.fixture(autouse=True)
 def rename_history(tmp_path, monkeypatch):
     """A rename history of its own for each test, never the user's one."""
     store = history.HistoryStore(tmp_path / "history.json")

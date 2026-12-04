@@ -225,7 +225,7 @@ class Renamer:
             rows = conn.execute(
                 "SELECT * FROM rows WHERE media_type = ? AND status = ?"
                 " AND selected IS NOT NULL AND folder_pending = 0"
-                " AND language_pending = 0 ORDER BY id",
+                " AND language_pending = 0 AND kind_pending = 0 ORDER BY id",
                 (media_type, STATUS_READY),
             ).fetchall()
         if row_ids is not None:

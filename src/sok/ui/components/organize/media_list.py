@@ -386,6 +386,11 @@ class MediaList(QWidget):
             return self._current
         return self.series_of_item(self._current)
 
+    def regroup(self) -> None:
+        """Gather the series again, after the series of an item changed (a
+        PDF said to be a comic)."""
+        self._regroup()
+
     def _regroup(self) -> None:
         """Gather again the items of each series of two or more under a row."""
         if self._series_of is None or self._make_series_row is None:

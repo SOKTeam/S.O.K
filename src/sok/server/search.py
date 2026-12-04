@@ -36,6 +36,7 @@ from sok.core.batch import (
     BatchMatcher,
     QueryParser,
     SameWork,
+    book_series,
     candidate_year,
     parse_album,
     parse_book,
@@ -58,6 +59,14 @@ from sok.core.series import (
     series_identity,
 )
 from sok.file_operations.book_operations import BookFileOperations
+from sok.file_operations.book_series import is_comic
+from sok.file_operations.comic_pdfs import (
+    BOOK,
+    COMIC,
+    comic_pdfs,
+    images_only,
+    is_pdf,
+)
 from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
 from sok.file_operations.organize import FileListOrganizerMixin
@@ -388,9 +397,11 @@ class Searcher:
         folder: Optional[Union[int, str]] = None,
         track_language: Optional[Dict[str, Any]] = None,
         languages_forced: Optional[bool] = None,
+        pdf_kind: Optional[str] = None,
     ) -> None:
         """Pick a candidate (the row is then Ready), a destination folder,
-        the folder of a series that has several, or the language of a track.
+        the folder of a series that has several, the language of a track,
+        or what a PDF is (a comic or a book).
 
         Args:
             row_id: The row.
@@ -404,14 +415,23 @@ class Searcher:
                 its files.
             languages_forced: True sorts the row without the languages it
                 waits for (unsure_languages); False makes it wait again.
+            pdf_kind: COMIC or BOOK, for the PDF of a book row: kept for
+                the file (comic_pdfs), and the row is searched again as
+                what it now is.
 
         Raises:
             UnknownRow: No row has this id.
             InvalidChange: invalid_selection, invalid_destination,
-                invalid_folder or invalid_track_language.
+                invalid_folder, invalid_track_language or invalid_pdf_kind.
+            SearchStopped: With pdf_kind, the search again stopped (a key
+                missing or refused, a quota used); the choice is kept.
         """
         row = self._row(row_id)
         before = _sortable(row)
+        if pdf_kind is not None:
+            await self._set_pdf_kind(row, pdf_kind)
+            self._release(row_id, before)
+            return
         choices = None
         if track_language is not None:
             choices = self._track_choice(row, track_language)
@@ -440,8 +460,11 @@ class Searcher:
                 details = json.dumps(found) if found else None
         with self._db.transaction() as conn:
             if selected is not None:
+                # A result picked for a PDF of images: the user takes it as
+                # the book it is (kind_pending).
                 conn.execute(
-                    "UPDATE rows SET selected = ?, status = ?, details = ? WHERE id = ?",
+                    "UPDATE rows SET selected = ?, status = ?, details = ?,"
+                    " kind_pending = 0 WHERE id = ?",
                     (selected, STATUS_READY, details, row_id),
                 )
             if choices is not None:
@@ -458,6 +481,33 @@ class Searcher:
             self.refresh_folders([row_id])
         self.refresh_languages([row_id])
         self._release(row_id, before)
+
+    async def _set_pdf_kind(self, row: Any, kind: str) -> None:
+        """Keep what the PDF of a book row is, then search it again when it
+        changes between book and comic: its series key, its search and its
+        destination are those of what it now is."""
+        files = json.loads(row["files"])
+        if (
+            kind not in (COMIC, BOOK)
+            or row["kind"] != ContentType.BOOK.value
+            or len(files) != 1
+            or not is_pdf(files[0])
+        ):
+            raise InvalidChange("invalid_pdf_kind")
+        path = Path(files[0])
+        was_comic = is_comic(path)
+        try:
+            comic_pdfs().set(path, kind)
+        except OSError:
+            raise InvalidChange("invalid_pdf_kind") from None
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE rows SET kind_pending = 0, series = ? WHERE id = ?",
+                (json.dumps(book_series(path) or {}), row["id"]),
+            )
+        if is_comic(path) != was_comic:
+            match = await self._run(self._matcher(row["kind"]).match([path]))
+            await self._save_match(row["id"], row["kind"], match)
 
     def _release(self, row_id: int, before: bool) -> None:
         """Mark a row the user just made Ready (a match, a folder, the
@@ -714,6 +764,8 @@ class Searcher:
                     "path": path,
                     "name": Path(path).name,
                     "new_name": name,
+                    # A comic: a comic archive, or a PDF said to be one.
+                    "comic": is_comic(path),
                     # Why the last rename left the file: {"code", "message"}.
                     "error": errors.get(path),
                     # The tracks without a language, and those a rename
@@ -738,6 +790,12 @@ class Searcher:
             # The series of a book, read at the scan (book_series): {"key",
             # "name", "number", "source"}; the web gathers the rows of one key.
             "series": json.loads(row["series"] or "null") or None,
+            # The PDF of a book row: {"images_only", "choice"} (comic_pdfs),
+            # None for any other row.
+            "pdf": _pdf(row, files),
+            # Waits for the user to say comic or book (a PDF of images):
+            # to pick, never sorted until then.
+            "kind_pending": bool(row["kind_pending"]),
             # Whether it waits for the languages of its tracks
             # (unsure_languages): it is to pick, never sorted until then.
             "language_pending": bool(row["language_pending"]),
@@ -851,6 +909,7 @@ def _sortable(row: Any) -> bool:
         and row["selected"] is not None
         and not row["folder_pending"]
         and not row["language_pending"]
+        and not row["kind_pending"]
     )
 
 
@@ -875,6 +934,19 @@ def _candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:
         "series": candidate.get("series"),
         "series_number": candidate.get("series_number"),
         "series_source": candidate.get("series_source"),
+    }
+
+
+def _pdf(row: Any, files: List[str]) -> Optional[Dict[str, Any]]:
+    """What S.O.K reads of the PDF of a book row, and what the user said it
+    is: {"images_only", "choice"} (COMIC, BOOK or None)."""
+    if row["kind"] != ContentType.BOOK.value or len(files) != 1:
+        return None
+    if not is_pdf(files[0]):
+        return None
+    return {
+        "images_only": images_only(files[0]),
+        "choice": comic_pdfs().choice(files[0]),
     }
 
 

@@ -156,6 +156,11 @@ describe("isComic", () => {
     expect(isComic(file("Blacksad.pdf"))).toBe(false);
     expect(isComic(undefined)).toBe(false);
   });
+
+  it("follows the server for a PDF said to be a comic", () => {
+    expect(isComic({ ...file("Blacksad T01.pdf"), comic: true })).toBe(true);
+    expect(isComic({ ...file("One Piece - T103.cbz"), comic: false })).toBe(false);
+  });
 });
 
 function volume(id: number, key: string | null, number: number | null = null): Row {

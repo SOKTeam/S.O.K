@@ -78,7 +78,8 @@ a `pattern` key. The tags of a track still come before its name.
 `series_source`, read in this order, the first that knows winning:
 
 1. The file name (`"name"`): `Author - [Dune 02] - Title.epub` for a book;
-   for a comic (`is_comic`: `.cbz`, `.cbr`, `.cb7`), `parse_comic_name` reads
+   for a comic (`is_comic`: `.cbz`, `.cbr`, `.cb7`, or a PDF the user said is
+   a comic, see below), `parse_comic_name` reads
    the first volume key (`T101`, `Tome 2`, `Vol. 05`, `v01`, `#12`, `n° 3`),
    the series before it and the title after it. Names whose words are joined
    by dots, dashes or underscores are split first (`asterix-t38-…`). A bare
@@ -150,6 +151,26 @@ results of the service stay after it, to pick instead. A typed search gives
 only the results of the service. Such a row is Ready like any other: S.O.K
 Server sorts it on its own, and the History undoes it. The comic format only
 uses the series, the volume and its title, so no service is needed to name it.
+
+**PDF comics** (`sok.file_operations.comic_pdfs`). A PDF is a book until the
+user says otherwise: a comic in PDF looks like any other PDF from its name.
+`images_only(path)` reads up to six pages spread over the file with PyPDF2: each
+must draw an image (an image XObject, or a form that holds one) and have fewer
+than 40 letters of text; a PDF with text (an OCR layer included), locked or
+broken is not "only images". It is read once per file and version (path, size,
+date). The user answers with "It's a comic" or "It's a book", once per file:
+`ComicPdfs` keeps it in `comic-pdfs.json` of the data folder (the server's
+folder for S.O.K Server, `use_folder`), keyed by the file name and size, so it
+holds when the library moves. `is_comic` is then true for that PDF everywhere:
+series key, `comic_from_file`, comic format, comics folder, library check. After
+a move, `organize_items_batch` adds the new name (`ComicPdfs.renamed`) and keeps
+the old one for the undo. A PDF of images with no answer yet
+(`waits_for_choice`) is never Ready by itself: on the desktop its search result
+becomes Pick one and its row shows the scene, not the results
+(`BatchPage.asks_on_scene`); the scene says "Content: images only" and shows
+both keys on a second row (`Scene.add_action(second_row=True)`). Any other PDF
+shows "It's a comic", a PDF said to be a comic "It's a book". An answer
+searches the row again as what it now is. Picking a result keeps it a book.
 
 The five notches of a row show its status: 5 when Ready and the name gave the
 year too, 4 when Ready from the title only, 3 when Ready from its own file alone

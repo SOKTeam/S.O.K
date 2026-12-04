@@ -311,7 +311,8 @@
     openSeries = items.some((item) => item.kind === "series" && item.key === key) ? key : null;
     searchMessage = "";
     query = row.query ?? titleOf(row);
-    view = row.status === "ok" ? "scene" : "pick";
+    // A PDF of images asks "comic or book?" on its scene.
+    view = row.status === "ok" || row.kind_pending ? "scene" : "pick";
     sceneOpen = true;
   }
 
@@ -334,7 +335,7 @@
   /** The least sure volume of a series: its status is the series's. */
   function leastSure(volumes: Row[]): Row {
     const rank = (row: Row) =>
-      row.folder_pending || row.language_pending
+      row.folder_pending || row.language_pending || row.kind_pending
         ? 1
         : (({ ok: readyNotches(row), ambiguous: 2, missing: 0 } as Record<string, number>)[
             row.status
@@ -425,6 +426,17 @@
       view = "scene";
     } catch (exc) {
       error = errorText(exc);
+    }
+  }
+
+  /** Say what the PDF of the open row is: it is searched again as that. */
+  async function setPdfKind(kind: "comic" | "book") {
+    if (!open) return;
+    error = "";
+    try {
+      replace(await changeRow(open.id, { pdf_kind: kind }));
+    } catch (exc) {
+      error = exc instanceof ApiError && exc.status === 409 ? searchErrorText(exc) : errorText(exc);
     }
   }
 
@@ -679,6 +691,12 @@
         label: t("web_fact_format", "Format"),
         value: [format, size(open.size)].filter(Boolean).join(" · "),
       });
+      if (open.pdf?.images_only) {
+        list.push({
+          label: t("batch_content", "Content"),
+          value: t("batch_images_only", "images only"),
+        });
+      }
       if (match?.isbn) list.push({ label: "ISBN", value: match.isbn });
       if (match?.from_file) {
         list.push({
@@ -700,7 +718,7 @@
         label: t("web_fact_found_via", "Recognized via"),
         value: t("batch_found_none", "no database"),
       });
-    } else if (service()) {
+    } else if (match && service()) {
       list.push({ label: t("web_fact_found_via", "Recognized via"), value: service() });
     }
     return list;
@@ -919,7 +937,7 @@
             <span class="text-[12.5px] text-faint">
               {seriesSourceText(row.series?.source ?? "")}
             </span>
-          {:else if row.status === "missing"}
+          {:else if row.status === "missing" && !row.kind_pending}
             <span class="text-[12.5px] text-caution">{t("web_status_not_found", "not found")}</span>
           {:else}
             <span class="text-[12.5px] text-accent-text">{t("web_status_to_pick", "to pick")}</span>
@@ -938,6 +956,11 @@
   {:else if row.language_pending}
     <span class="text-[12.5px] text-accent-text">
       {t("web_status_language_to_pick", "language to pick")}
+    </span>
+  {:else if row.kind_pending}
+    <span class="flex items-center gap-2.5 text-[12.5px] text-accent-text">
+      {t("web_status_to_pick", "to pick")}
+      <Gauge notches={row.status === "ok" ? 2 : 0} />
     </span>
   {:else if row.status === "ok"}
     <Gauge notches={readyNotches(row)} />
@@ -1862,6 +1885,19 @@
           <button type="button" class="key key-sm" onclick={() => openPicker(open)}>
             {t("web_not_it", "That's not it")}
           </button>
+          {#if open.pdf}
+            <!-- A PDF: a comic or a book? Both while it waits (only images). -->
+            {#if open.kind_pending || !isComic(open.files[0])}
+              <button type="button" class="key key-sm" onclick={() => setPdfKind("comic")}>
+                {t("batch_is_comic", "It's a comic")}
+              </button>
+            {/if}
+            {#if open.kind_pending || isComic(open.files[0])}
+              <button type="button" class="key key-sm" onclick={() => setPdfKind("book")}>
+                {t("batch_is_book", "It's a book")}
+              </button>
+            {/if}
+          {/if}
         </div>
       {/if}
     {/snippet}

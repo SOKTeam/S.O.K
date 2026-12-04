@@ -26,7 +26,8 @@ Three places tell it, read in this order (the first that knows wins):
    and only for the book itself.
 
 CBR (RAR) and CB7 (7-Zip) archives are read from their name only: opening
-them needs tools S.O.K does not ship.
+them needs tools S.O.K does not ship. So is a PDF the user said is a comic
+(comic_pdfs).
 """
 
 import re
@@ -34,6 +35,8 @@ import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Union
+
+from sok.file_operations.comic_pdfs import is_comic_pdf
 
 # Comic book archives: ZIP, RAR, 7-Zip.
 COMIC_EXTENSIONS = frozenset({".cbz", ".cbr", ".cb7"})
@@ -70,15 +73,16 @@ _YEAR = re.compile(r"[(\[]((?:19|20)\d{2})[)\]]")
 
 
 def is_comic(path: Union[str, Path]) -> bool:
-    """Whether a file is a comic book archive (CBZ, CBR, CB7).
+    """Whether a file is a comic: a comic book archive (CBZ, CBR, CB7), or
+    a PDF the user said is a comic (comic_pdfs).
 
     Args:
         path: The file, or its name.
 
     Returns:
-        True for a comic or a manga by its extension.
+        True for a comic or a manga.
     """
-    return Path(path).suffix.lower() in COMIC_EXTENSIONS
+    return Path(path).suffix.lower() in COMIC_EXTENSIONS or is_comic_pdf(path)
 
 
 def _number(text: str) -> Number:
@@ -128,7 +132,8 @@ def find_volume(stem: str) -> Optional[Tuple[str, Number, str]]:
 
 def _strip_extension(filename: str) -> str:
     suffix = Path(filename).suffix
-    return filename[: -len(suffix)] if suffix.lower() in COMIC_EXTENSIONS else filename
+    comic = suffix.lower() in COMIC_EXTENSIONS or suffix.lower() == ".pdf"
+    return filename[: -len(suffix)] if comic else filename
 
 
 def parse_comic_name(filename: str) -> Dict[str, Any]:
