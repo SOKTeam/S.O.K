@@ -415,6 +415,22 @@ the tags with `mutagen` in MP3 (ID3), FLAC, M4A, OGG and Opus;
 - **When it fails** (`TagsError`: not an audio file, a file that cannot be
   written), the track stays sorted with a warning: the result of the sort has
   `tags` (the tracks written) and `tags_warnings`.
+- **On the scene** of an album (`MusicPage._tags_table`, setting on and not
+  `link`): `TagsTable` (`ui/components/organize/tags_table.py`) shows each
+  field with what the tracks have and what S.O.K writes, from
+  `preview_tags()` (read only). A field kept repeats its value, faint; one
+  written is in the ink color; the last line counts the tracks completed. The
+  details of the album are asked once per album (`DetailsWorker`, one at a
+  time); until they come, the table shows the album fields only. The before /
+  after of a better version (`music_better_version`) comes first. The scene
+  is fitted again once the table is laid out (`_fit_after_extra`).
+- **In the settings**, the Music block (`MusicSection`) has "Write the
+  information into the tracks" and, under it, "Replace the information
+  already there", which needs the first. Both are greyed with hard links
+  (`follow_mode`, from the file mode of the Behavior block), with a hint that
+  says why. **In the history**, the detail of a sort says how many tracks got
+  their information and how many could not (`tags_fields`), and, for moved
+  tracks, that Undo puts the old information back.
 
 ## From the home page
 

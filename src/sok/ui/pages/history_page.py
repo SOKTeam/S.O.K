@@ -46,7 +46,7 @@ from PySide6.QtWidgets import (
 )
 
 from sok.config import get_config_manager
-from sok.core.history import COPY, LINK, Move, Operation, get_history
+from sok.core.history import COPY, LINK, MOVE, Move, Operation, get_history
 from sok.library.inventory import TRASH_FOLDER
 from sok.ui import message_box
 from sok.ui.components.thin_scroll_bar import RAIL, thin_scroll_bar
@@ -142,6 +142,31 @@ def operation_size(operation: Operation) -> int:
         except OSError:
             pass
     return total
+
+
+def tags_fields(moves: List[Move]) -> List[Tuple[str, str]]:
+    """The tags of the music tracks a sort wrote into: "13 tracks", with
+    the tracks it could not; nothing when it wrote into none."""
+    written = sum(1 for m in moves if m.tags)
+    failed = sum(1 for m in moves if m.tags_error)
+    if not written and not failed:
+        return []
+    value = trn("history_tags_tracks", written, "{n} track", "{n} tracks")
+    if failed:
+        value += " · " + trn(
+            "history_tags_failed", failed, "{n} without", "{n} without"
+        )
+    fields = [(tr("history_field_tags", "Information written"), value)]
+    if any(m.tags and m.mode == MOVE for m in moves):
+        # A copy leaves its original as it was: only a moved track has old
+        # information to put back.
+        fields.append(
+            (
+                tr("history_field_old_tags", "Old information"),
+                tr("history_old_tags_kept", "put back by Undo"),
+            )
+        )
+    return fields
 
 
 def operation_state(operation: Operation) -> Tuple[str, str]:
@@ -713,6 +738,7 @@ class HistoryScene(QWidget):
         size = operation_size(op)
         if size:
             fields.append((tr("batch_size", "Size"), human_size(size)))
+        fields += tags_fields(moves)
         self._sheet.set_fields(fields, tips=tips)
         # A single file left over is listed rather than "and 1 other file".
         listed = 0

@@ -498,6 +498,7 @@ def settings_stylesheet(c: dict[str, str], root: str) -> str:
         #{root} QLabel#RowTitle, #{root} QLabel#SettingText {{
             color: {c["ink"]}; font-size: 14px;
         }}
+        #{root} QLabel#SettingText:disabled {{ color: {c["ink-faint"]}; }}
         #{root} QLabel#RowSubtitle, #{root} QLabel#SettingHint {{
             color: {c["ink-faint"]}; font-size: 13px;
         }}

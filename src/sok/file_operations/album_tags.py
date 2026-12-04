@@ -11,6 +11,7 @@ change.
 """
 
 import logging
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
@@ -19,6 +20,7 @@ from sok.core.history import Journal
 from sok.file_operations.music_tags import (
     Cover,
     TagsError,
+    TrackTags,
     download_cover,
     plan_tags,
     read_tags,
@@ -236,3 +238,55 @@ async def fetch_details(
         if isinstance(details, dict) and details:
             found[id(item)] = details
     return found
+
+
+@dataclass
+class TrackPreview:
+    """What a sort would write into one track: what it has (None when it
+    cannot be read) and the fields that would change."""
+
+    path: str
+    current: Optional[TrackTags]
+    changes: Dict[str, str] = field(default_factory=dict)
+    cover: bool = False
+
+
+def preview_tags(
+    files: Iterable[str],
+    item: Any,
+    details: Optional[Dict[str, Any]],
+    replace: bool,
+    name_info: Callable[[str], Dict[str, Any]],
+    cover: bool,
+) -> List[TrackPreview]:
+    """What a sort of these files would write, for the scene: read only.
+
+    Args:
+        files: The tracks of the item.
+        item: Their Album or Track.
+        details: The details of the album, if fetched.
+        replace: Whether the fields a track has change too.
+        name_info: Reads a file name, without its folder.
+        cover: Whether the album has a cover to embed.
+    """
+    previews = []
+    for path in files:
+        if not supported(path):
+            continue
+        try:
+            current = read_tags(path)
+        except TagsError:
+            previews.append(TrackPreview(path, None))
+            continue
+        wanted = wanted_fields(
+            item, details, current.values, name_info(Path(path).name)
+        )
+        previews.append(
+            TrackPreview(
+                path,
+                current,
+                plan_tags(current.values, wanted, replace),
+                cover and not current.cover,
+            )
+        )
+    return previews

@@ -136,6 +136,10 @@ class SettingsPage(QWidget):
         self.behavior_section = BehaviorSection(self._config)
         self.library_section = LibrarySection(self._config)
         self.music_section = MusicSection(self._config)
+        # The tags of the music are greyed with hard links.
+        self.behavior_section.file_mode_choice.chosen.connect(
+            self.music_section.follow_mode
+        )
         self.tools_section = ToolsSection(self._config)
         self.input_formats_section = InputFormatsSection(self._config)
         self.about_section = AboutSection(self._config)
