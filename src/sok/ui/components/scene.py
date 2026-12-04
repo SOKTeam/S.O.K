@@ -35,8 +35,10 @@ from PySide6.QtGui import (
     QTextOption,
 )
 from PySide6.QtWidgets import (
+    QFrame,
     QHBoxLayout,
     QLabel,
+    QScrollArea,
     QSizePolicy,
     QToolTip,
     QVBoxLayout,
@@ -632,11 +634,20 @@ class Scene(QWidget):
         self._more_actions.setSpacing(10)
         self._more_actions.addStretch()
         self._more_actions.addStretch()
-        keys = QVBoxLayout()
+        # (key, wraps_first) of the first row, in order; keys of the second.
+        self._first_keys: list[tuple[KeyButton, bool]] = []
+        self._second_keys: list[KeyButton] = []
+        # The keys, in a widget of their own: in a column too low for the
+        # whole scene, the page pins them under it (SceneScroll).
+        self._details = details
+        self._keys = QWidget()
+        keys = QVBoxLayout(self._keys)
+        keys.setContentsMargins(0, 0, 0, 0)
         keys.setSpacing(10)
         keys.addLayout(self._actions)
         keys.addLayout(self._more_actions)
-        details.addLayout(keys)
+        details.addWidget(self._keys)
+        self._keys_pinned = False
         layout.addStretch()
 
         self.set_item(None)
@@ -671,6 +682,35 @@ class Scene(QWidget):
         self._stage.set_scale(max(0.45, min(1.0, room / full)))
         self.light_changed.emit()
 
+    def content_height(self) -> int:
+        """Height the whole scene needs at its width, keys included even
+        while they are pinned under it."""
+        layout = self.layout()
+        if layout is None:
+            return 0
+        width = self.width()
+        if layout.hasHeightForWidth():
+            height = layout.heightForWidth(width)
+        else:
+            height = layout.sizeHint().height()
+        if self._keys_pinned:
+            height += self._keys.sizeHint().height() + self._details.spacing()
+        return height
+
+    def take_keys(self) -> QWidget:
+        """The keys, out of the scene, for the page to pin under it."""
+        if not self._keys_pinned:
+            self._details.removeWidget(self._keys)
+            self._keys_pinned = True
+        return self._keys
+
+    def keep_keys(self) -> None:
+        """The keys back under the details."""
+        if self._keys_pinned:
+            self._keys_pinned = False
+            self._details.addWidget(self._keys)
+            self._keys.show()
+
     def set_label(self, text: str, tone: str = "ink-faint") -> None:
         """Small capitals above the title ("" hides them)."""
         self._label.setText(text)
@@ -694,13 +734,55 @@ class Scene(QWidget):
     def set_destination_label(self, text: str) -> None:
         self._destination_label.setText(text)
 
-    def add_action(self, text: str = "", second_row: bool = False) -> KeyButton:
+    def add_action(
+        self, text: str = "", second_row: bool = False, wraps_first: bool = False
+    ) -> KeyButton:
         """Add a small key under the details and return it; with
-        second_row, on the row under the first one."""
+        second_row, on the row under the first one. A key of the first row
+        goes to the row under when the row is too wide (fit_keys); with
+        wraps_first, before the others."""
         button = KeyButton(text, small=True)
+        if second_row:
+            self._second_keys.append(button)
+        else:
+            self._first_keys.append((button, wraps_first))
         row = self._more_actions if second_row else self._actions
         row.insertWidget(row.count() - 1, button)
         return button
+
+    def fit_keys(self, width: int) -> None:
+        """Lay the keys of the first row out for a scene this wide: on one
+        row while they fit, else the keys marked wraps_first, then the last
+        ones, go to the row under."""
+        layout = self.layout()
+        if layout is not None:
+            margins = layout.contentsMargins()
+            width -= margins.left() + margins.right()
+        room = width
+        spacing = self._actions.spacing()
+        shown = [(k, w) for k, w in self._first_keys if not k.isHidden()]
+
+        def wide(keys) -> int:
+            if not keys:
+                return 0
+            return sum(k.sizeHint().width() for k in keys) + spacing * (len(keys) - 1)
+
+        first = [k for k, _ in shown]
+        below: list[KeyButton] = []
+        if wide(first) > room:
+            below = [k for k, w in shown if w]
+            first = [k for k in first if k not in below]
+            while len(first) > 1 and wide(first) > room:
+                below.insert(0, first.pop())
+        moved = [k for k, _ in self._first_keys if k in below]
+        hidden = [k for k, _ in self._first_keys if k.isHidden()]
+        for row, keys in (
+            (self._actions, [k for k in first] + hidden),
+            (self._more_actions, moved + self._second_keys),
+        ):
+            for key in keys:
+                row.removeWidget(key)
+                row.insertWidget(row.count() - 1, key)
 
     def set_item(self, item: SceneItem | None) -> None:
         """Show an item, or nothing."""
@@ -837,3 +919,57 @@ class Scene(QWidget):
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
         return QSize(460, 900)
+
+
+class SceneScroll(QScrollArea):
+    """The scroll area of a scene: when the column is too low for the whole
+    scene, its keys stay pinned at the bottom, out of the scroll, so they are
+    always in view."""
+
+    def __init__(self, scene: Scene, parent=None):
+        super().__init__(parent)
+        self._scene = scene
+        self.setWidgetResizable(True)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setWidget(scene)
+        self._bar = QWidget(self)
+        self._bar_layout = QVBoxLayout(self._bar)
+        # Same sides as the scene; room above and under the keys.
+        self._bar_layout.setContentsMargins(44, 14, 44, 20)
+        self._bar.hide()
+
+    @property
+    def pinned(self) -> bool:
+        """True while the keys are pinned under the scene."""
+        return not self._bar.isHidden()
+
+    def fit(self) -> None:
+        """Fit the object of the scene to the column, and pin the keys when
+        the scene is still too high for it."""
+        height = self.height()
+        self._scene.fit_keys(self.width())
+        if self.pinned:
+            self._scene.keep_keys()
+            self._bar.hide()
+            self.setViewportMargins(0, 0, 0, 0)
+        self._scene.fit_height(height)
+        if self._scene.content_height() <= height:
+            return
+        keys = self._scene.take_keys()
+        self._bar_layout.addWidget(keys)
+        keys.show()
+        self._bar.show()
+        bar = self._bar.sizeHint().height()
+        self.setViewportMargins(0, 0, 0, bar)
+        self._place_bar()
+        self._scene.fit_height(height - bar)
+
+    def _place_bar(self) -> None:
+        bar = self._bar.sizeHint().height()
+        self._bar.setGeometry(0, self.height() - bar, self.width(), bar)
+
+    def resizeEvent(self, e):  # noqa: N802 - Qt API
+        super().resizeEvent(e)
+        if self.pinned:
+            self._place_bar()

@@ -86,7 +86,7 @@ from sok.ui.components.organize.media_list import (
     one_item_per_file,
 )
 from sok.ui.components.organize.pick_panel import Choice, PickPanel
-from sok.ui.components.scene import Scene, SceneItem, Shape
+from sok.ui.components.scene import Scene, SceneItem, SceneScroll, Shape
 from sok.ui.components.search import load_poster
 from sok.ui.controllers.default_paths import default_destination
 from sok.ui.controllers.file_mode import hard_link_blocked
@@ -697,18 +697,14 @@ class BatchPage(QWidget):
             and entry.status == STATUS_OK
         )
         self._replace_btn.setVisible(shown)
-        if self._not_it_btn.isVisible() or self._not_it_below.isVisible():
-            self._not_it_btn.setVisible(not shown)
-            self._not_it_below.setVisible(shown)
-        if not shown or entry is None:
-            return
-        if entry.replace:
-            text = tr("copies_keep_old", "Keep the old one")
-        elif now in (copies_ui.BETTER, copies_ui.UNSURE):
-            text = tr("copies_replace", "Replace")
-        else:
-            text = tr("copies_replace_anyway", "Replace anyway")
-        self._replace_btn.setText(text)
+        if shown and entry is not None:
+            if entry.replace:
+                text = tr("copies_keep_old", "Keep the old one")
+            elif now in (copies_ui.BETTER, copies_ui.UNSURE):
+                text = tr("copies_replace", "Replace")
+            else:
+                text = tr("copies_replace_anyway", "Replace anyway")
+            self._replace_btn.setText(text)
 
     def copies_extra(self, entry: Entry) -> Optional[QWidget]:
         """What the scene shows between the title and the sheet for an item
@@ -1065,31 +1061,23 @@ class BatchPage(QWidget):
         self._right = QStackedWidget()
         self._right.setFixedWidth(side_width(1440))
         self._scene = Scene()
-        # For an item the library has: Replace first, "This is not it"
-        # then goes to the row under (_show_replace_key).
+        # For an item the library has: Replace first. In a narrow column
+        # "This is not it" is the first key to go to the row under.
         self._replace_btn = self._scene.add_action()
         self._replace_btn.clicked.connect(self._toggle_replace)
         self._replace_btn.setVisible(False)
-        self._not_it_btn = self._scene.add_action()
+        self._not_it_btn = self._scene.add_action(wraps_first=True)
         self._not_it_btn.clicked.connect(self._open_picker)
         self._leave_btn = self._scene.add_action()
         self._leave_btn.clicked.connect(self._leave_current)
-        self._not_it_below = self._scene.add_action(second_row=True)
-        self._not_it_below.clicked.connect(self._open_picker)
-        self._not_it_below.setVisible(False)
         self._picker = PickPanel()
         self._picker.search.connect(self._on_picker_search)
         self._picker.chosen.connect(self._on_picker_chosen)
         self._picker.cancelled.connect(self._close_picker)
         # Scrolls when the window is too low for the poster and the details.
-        self._scene_scroll = QScrollArea()
+        # Its keys stay in view, pinned at the bottom.
+        self._scene_scroll = SceneScroll(self._scene)
         thin_scroll_bar(self._scene_scroll)
-        self._scene_scroll.setWidgetResizable(True)
-        self._scene_scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scene_scroll.setHorizontalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-        )
-        self._scene_scroll.setWidget(self._scene)
         self._summary = RenameSummary()
         self._summary.open_clicked.connect(self._open_destination)
         self._summary.undo_clicked.connect(self._undo_last)
@@ -1207,7 +1195,6 @@ class BatchPage(QWidget):
             tr("batch_will_go_here", "Will be stored here")
         )
         self._not_it_btn.setText(tr("batch_not_it", "This is not it"))
-        self._not_it_below.setText(tr("batch_not_it", "This is not it"))
         self._leave_btn.setText(tr("batch_leave_file", "Leave this file"))
         self._picker.set_texts(
             self._text("pick"),
@@ -1721,8 +1708,9 @@ class BatchPage(QWidget):
         return lights
 
     def _fit_scene(self) -> None:
-        """The poster of the scene gets smaller in a low window."""
-        self._scene.fit_height(self._scene_scroll.viewport().height())
+        """The poster of the scene gets smaller in a low window, and the
+        keys stay pinned in view when that is not enough."""
+        self._scene_scroll.fit()
 
     def _fields(self, entry: Entry, item: Any) -> List[Tuple[str, str]]:
         """Rows of the dotted sheet: what S.O.K knows without opening files."""
