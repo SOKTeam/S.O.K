@@ -531,6 +531,41 @@ a series is its own series (`Watchmen/Watchmen.cbz`), and without a number
 `103`, `01.5`). `organize_items_batch` moves the comics to `comics_path`, by
 default the `default_comics_path` setting; empty, they go with the books.
 
+**The series in the files.** With `book_write_series` on (off by default;
+never in `link` mode, the file is the one of the torrent), a sort writes the
+series of a book or a comic into the file it moves or copies, so that Komga,
+Kavita or a reader file it in order, on the desktop
+(`BatchOrganizeWorker._sheets`) and on the server (`Renamer`).
+`sok/file_operations/book_sheets.py` does it:
+
+- **What.** A CBZ gets `ComicInfo.xml`: `Series`, `Number` (never `Volume`:
+  Komga reads the order from `Number`), `Title` of the volume, `Writer` and
+  `Year`; not the summary nor the publisher. An EPUB gets its series and its
+  number only, in its package document, both as EPUB 3
+  (`belongs-to-collection` with `group-position`, id `sok-series`) and as
+  calibre (`calibre:series`, `calibre:series_index`; an EPUB 2 gets these
+  only); its title and author stay those of its publisher. A CBR, a CB7 or a
+  PDF cannot be written into: it is sorted as before.
+- **From where.** `wanted_sheet()` reads, before the files move, what named
+  the file: `series_info` and the comic values (`_comic_values`); a book
+  without a series has nothing to write.
+- **Fill or replace.** The rules of the music tags (`plan_tags()`): only the
+  empty fields, or with `book_replace_series` all of them. A field S.O.K does
+  not write is never touched: the rest of `ComicInfo.xml` (its summary, its
+  `Volume`) and of the package stays as it is, byte for byte.
+- **How.** A CBZ without a sheet gets one added at the end of the archive
+  (instant). Changing a sheet, or the package of an EPUB, writes the archive
+  again entry by entry (`_rewrite`, through a temporary file in the same
+  folder): 0.17 s for a CBZ of 100 MB on an SSD. The `mimetype` of an EPUB
+  stays first and stored.
+- **The history** keeps the fields written (`Move.tags`), the sheet the file
+  had (`Move.tags_before`: `{"entry", "sheet"}`, the sheet in base64, `None`
+  when there was none) or why it could not be written (`Move.tags_error`).
+  Undoing a moved file puts its old sheet back (`restore_sheet()`) and takes
+  out a sheet S.O.K added; a copy written into is deleted while its original
+  is there. A file that cannot be written (`SheetError`) stays sorted with a
+  warning, in the `tags_warnings` of the result of the sort.
+
 The "Behavior" settings apply to every page:
 
 | Setting                  | Effect                                                                            |

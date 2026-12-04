@@ -375,6 +375,12 @@ class AppConfig:
     # music_replace_tags (file_operations/album_tags.py).
     music_write_tags: bool = False
     music_replace_tags: bool = False
+    # Books: write the series and the number of a book or a comic into the
+    # file sorted, ComicInfo.xml of a CBZ or the package of an EPUB (never
+    # with hard links): the empty fields, or all of them with
+    # book_replace_series (file_operations/book_sheets.py).
+    book_write_series: bool = False
+    book_replace_series: bool = False
 
     preferred_api_video: str = SERVICE_TMDB
     preferred_api_music: str = SERVICE_DEEZER

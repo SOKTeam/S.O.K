@@ -218,8 +218,9 @@ def describe(
                 # The information written (its fields), and why not, if so.
                 "metadata": move.metadata,
                 "metadata_error": move.metadata_error,
-                # The tags written into a music track (its fields), and why
-                # not, if so; undoing puts the old ones back.
+                # The tags written into a music track, or the series into a
+                # book or a comic (its fields), and why not, if so; undoing
+                # puts the old ones back.
                 "tags": move.tags,
                 "tags_error": move.tags_error,
                 "undone": move.undone,

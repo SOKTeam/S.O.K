@@ -79,7 +79,9 @@ class Move:
     metadata_error: Optional[str] = None
     # The tags written into a music track (music_tags.py): the fields,
     # ["title", "cover"]; what they were before (None: absent), which
-    # undoing puts back; and why they could not be written, if so.
+    # undoing puts back; and why they could not be written, if so. For a
+    # book or a comic (book_sheets.py): the fields of its sheet, and before
+    # {"entry", "sheet"}, the sheet it had.
     tags: Optional[List[str]] = None
     tags_before: Optional[Dict[str, Optional[str]]] = None
     tags_error: Optional[str] = None
@@ -414,13 +416,18 @@ def _put_back(move: Move) -> Optional[str]:
 
 
 def _restore_tags(path: str, before: Dict[str, Optional[str]]) -> None:
-    """Put back the tags a sort wrote into a music track; the track stays
-    back even when they cannot be."""
+    """Put back the tags a sort wrote into a music track, or the sheet of a
+    book or a comic (book_sheets.py); the file stays back even when they
+    cannot be."""
+    from sok.file_operations.book_sheets import SheetError, restore_sheet, writable
     from sok.file_operations.music_tags import TagsError, restore_tags
 
     try:
-        restore_tags(path, before)
-    except TagsError as exc:
+        if writable(path):
+            restore_sheet(path, before)
+        else:
+            restore_tags(path, before)
+    except (TagsError, SheetError) as exc:
         logger.warning("%s", exc)
 
 

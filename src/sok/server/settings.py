@@ -92,6 +92,12 @@ SERVER_SETTINGS: Dict[str, Any] = {
     # all of them with music_replace_tags.
     "music_write_tags": False,
     "music_replace_tags": False,
+    # Write the series and the number of a book or a comic into the file,
+    # ComicInfo.xml of a CBZ or the package of an EPUB, in copy or move mode
+    # only (file_operations/book_sheets.py): the empty fields, or all of
+    # them with book_replace_series.
+    "book_write_series": False,
+    "book_replace_series": False,
 }
 UNSURE_LANGUAGES = ("sort", "wait_audio", "wait_all")
 AUTO_SORT_MINUTES = (1, 1440)
@@ -322,6 +328,13 @@ class Settings:
             self._config.get("file_mode", MOVE) != LINK
         )
 
+    def writes_series(self) -> bool:
+        """Whether the renames write the series into the books and comics:
+        the setting is on and the file mode is not a hard link."""
+        return bool(self.value("book_write_series")) and (
+            self._config.get("file_mode", MOVE) != LINK
+        )
+
     # ------------------------------------------------------ Notifications
 
     def notify_values(self) -> Dict[str, str]:
@@ -386,6 +399,8 @@ class Settings:
                         "music_better_version",
                         "music_write_tags",
                         "music_replace_tags",
+                        "book_write_series",
+                        "book_replace_series",
                     )
                     and isinstance(value, bool)
                 )
