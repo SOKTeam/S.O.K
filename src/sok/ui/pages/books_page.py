@@ -26,6 +26,7 @@ from sok.core.batch import (
     parse_book,
     same_book,
 )
+from sok.core.history import LINK, MOVE
 from sok.core.interfaces import ContentType, MediaType
 from sok.file_operations import BookFileOperations
 from sok.file_operations.book_series import (
@@ -37,6 +38,7 @@ from sok.file_operations.book_series import (
     same_name,
 )
 from sok.file_operations.book_operations import volume_text
+from sok.file_operations.book_sheets import sheet_summary, writable
 from sok.file_operations.comic_pdfs import (
     BOOK,
     COMIC,
@@ -48,6 +50,7 @@ from sok.file_operations.comic_pdfs import (
 from sok.ui.i18n import tr, trn
 from sok.ui.components.scene import SceneItem, Shape
 from sok.ui.components.file_row import RowData
+from sok.ui.components.organize.tags_table import sheet_table
 from sok.ui.components.organize.book_widgets import (
     VolumeChips,
     VolumeLine,
@@ -290,9 +293,57 @@ class BooksPage(BatchPage):
 
     def _show_scene(self, key: Path) -> None:
         super()._show_scene(key)
-        self._show_kind_keys(
-            None if self._list.is_series(key) else self._list.entry(key)
+        entry = None if self._list.is_series(key) else self._list.entry(key)
+        self._show_kind_keys(entry)
+        if entry is None:
+            return
+        table = self._sheet_table(entry)
+        self._scene.set_extra(table)
+        if table is not None:
+            self._fit_after_extra()
+
+    # ------------------------------------------------- Series in the file
+
+    @staticmethod
+    def writes_series() -> bool:
+        """Whether a sort writes the series into the files: the setting is
+        on and the files are not hard links."""
+        config = get_config_manager()
+        return bool(config.get("book_write_series")) and (
+            config.get("file_mode", MOVE) != LINK
         )
+
+    def _sheet_table(self, entry: Entry) -> Optional[QWidget]:
+        """What the sort writes into the sheet of a CBZ or an EPUB."""
+        if not self.writes_series() or entry.candidate is None or not entry.files:
+            return None
+        item = self._media_item(entry.candidate, entry.files)
+        if item is None:
+            return None
+        summary = sheet_summary(
+            self._ops,
+            item,
+            sorted(entry.files)[0],
+            bool(get_config_manager().get("book_replace_series")),
+        )
+        return sheet_table(summary) if summary is not None else None
+
+    def _sheet_field(self, entry: Entry) -> List[Tuple[str, str]]:
+        """A CBR, a CB7 or a PDF says S.O.K cannot write into it."""
+        if not self.writes_series() or not entry.files:
+            return []
+        file = sorted(entry.files)[0]
+        if writable(file):
+            return []
+        return [
+            (
+                tr("sheet_in_file", "In the file"),
+                tr(
+                    "sheet_cannot_write",
+                    "nothing written: S.O.K cannot write into a {format}",
+                ).format(format=file.suffix[1:].upper()),
+            )
+        ]
 
     def _on_batch_search_done(self, results: List[BatchMatch]) -> None:
         """A PDF of images the user did not call a comic or a book yet is
@@ -304,7 +355,7 @@ class BooksPage(BatchPage):
 
     def _fields(self, entry: Entry, item: Any) -> List[Tuple[str, str]]:
         """A PDF of images says so, after its format and its size."""
-        fields = super()._fields(entry, item)
+        fields = super()._fields(entry, item) + self._sheet_field(entry)
         pdf = self._pdf_of(entry)
         if pdf is not None and images_only(pdf):
             content = (

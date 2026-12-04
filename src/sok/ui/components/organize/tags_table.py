@@ -8,12 +8,15 @@
 # See LICENSE for license information
 #
 # ===----------------------------------------------------------------------=== #
-"""The tags of an album on the scene of the Music page.
+"""What a sort writes into the files, on the scene of a page.
 
-Three columns: the field, what the tracks have, what S.O.K writes. A field
-S.O.K writes is in the ink color; one it keeps repeats the same value,
-faint, so that what is new shows at a glance. The last line counts the
-tracks completed. See file_operations/album_tags.py (preview_tags).
+The tags of an album on the Music page (tracks_table), the sheet of a book
+or a comic on the Books page (sheet_table). Three columns: the field, what
+the files have, what S.O.K writes. A field S.O.K writes is in the ink color;
+one it keeps repeats the same value, faint, so that what is new shows at a
+glance. The last line sums it up: the tracks completed, what happens to the
+sheet. See file_operations/album_tags.py (preview_tags) and book_sheets.py
+(sheet_summary).
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ from PySide6.QtGui import QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from sok.file_operations.album_tags import TrackPreview
+from sok.file_operations.book_sheets import ADDED, COMPLETE, SheetSummary
 from sok.file_operations.tags_summary import Cell, completed, tag_summary
 from sok.ui.components.base import parse_color
 from sok.ui.i18n import tr
@@ -77,6 +81,27 @@ def field_label(field: str) -> str:
     }[field]
 
 
+def book_field_label(field: str) -> str:
+    return {
+        "series": tr("sheet_field_series", "Series"),
+        "number": tr("sheet_field_number", "Number"),
+        "title": tr("sheet_field_title", "Volume title"),
+        "writer": tr("sheet_field_writer", "Author"),
+        "year": tr("tags_field_year", "Year"),
+    }[field]
+
+
+def sheet_state_text(summary: SheetSummary) -> str:
+    """What a sort does to the sheet of a file: "ComicInfo.xml added"."""
+    if summary.state == COMPLETE:
+        return tr("sheet_complete", "already complete")
+    if summary.kind == "epub":
+        return tr("sheet_epub_completed", "book sheet completed")
+    if summary.state == ADDED:
+        return tr("sheet_cbz_added", "ComicInfo.xml added")
+    return tr("sheet_cbz_completed", "ComicInfo.xml completed")
+
+
 def tag_rows(previews: Sequence[TrackPreview]) -> List[Row]:
     """The lines of the table for the tracks of an album, in words."""
     return [
@@ -94,17 +119,57 @@ def _palette(widget: QWidget) -> dict[str, str]:
     return getattr(widget.window(), "c", None) or Theme.DARK
 
 
-class TagsTable(QWidget):
+def tracks_table(previews: Sequence[TrackPreview]) -> "TagsTable":
     """The tags of an album: what the tracks have, what S.O.K writes."""
+    done = completed(previews)
+    return TagsTable(
+        tag_rows(previews),
+        tr("tags_in_tracks", "In the tracks"),
+        (
+            tr("tags_completed", "Tracks completed"),
+            _count(done, len(previews)),
+            bool(done),
+        ),
+    )
+
+
+def sheet_table(summary: SheetSummary) -> "TagsTable":
+    """The sheet of a book or a comic: what it has, what S.O.K writes."""
+    rows = [
+        (
+            book_field_label(row.field),
+            cell_text(row.was),
+            cell_text(row.written),
+            row.changed,
+        )
+        for row in summary.rows
+    ]
+    return TagsTable(
+        rows,
+        tr("sheet_in_file", "In the file"),
+        (
+            tr("sheet_in_file", "In the file"),
+            sheet_state_text(summary),
+            summary.state != COMPLETE,
+        ),
+    )
+
+
+# The last line: its label, its value, and whether something is written.
+Foot = Tuple[str, str, bool]
+
+
+class TagsTable(QWidget):
+    """What the files have and what S.O.K writes, field by field."""
 
     LINE = 22
     LABEL = 128
 
-    def __init__(self, previews: Sequence[TrackPreview]):
+    def __init__(self, rows: List[Row], head: str, foot: Foot):
         super().__init__()
-        self._rows = tag_rows(previews)
-        self._total = len(previews)
-        self._done = completed(previews)
+        self._rows = list(rows)
+        self._head = head
+        self._foot = foot
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setFixedHeight(self.LINE * (len(self._rows) + 2) + 6)
 
@@ -138,7 +203,7 @@ class TagsTable(QWidget):
             self.LABEL,
             0,
             column,
-            tr("tags_in_tracks", "In the tracks"),
+            self._head,
             head,
             "ink-faint",
         )
@@ -168,18 +233,12 @@ class TagsTable(QWidget):
         p.setPen(QPen(parse_color(c["line"]), 1))
         p.drawLine(0, int(y), width, int(y))
         y += 6
-        text(
-            0,
-            y,
-            width,
-            tr("tags_completed", "Tracks completed"),
-            label_font,
-            "ink-muted",
-        )
+        label, value, written = self._foot
+        text(0, y, width, label, label_font, "ink-muted")
         p.setFont(value_font)
-        p.setPen(parse_color(c["ink"] if self._done else c["ink-faint"]))
+        p.setPen(parse_color(c["ink"] if written else c["ink-faint"]))
         p.drawText(
             QRectF(0, y, width, self.LINE),
             Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
-            _count(self._done, self._total),
+            value,
         )

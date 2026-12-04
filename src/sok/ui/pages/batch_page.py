@@ -1617,6 +1617,13 @@ class BatchPage(QWidget):
             self._right.setCurrentWidget(self._scene_scroll)
             self._show_scene(entry.key)
 
+    def _fit_after_extra(self) -> None:
+        """Fit the scene again with what it shows under the cover: the
+        cover gets smaller in a low window, and the keys stay in view."""
+        self._fit_scene()
+        # Once the widget is laid out.
+        QTimer.singleShot(0, self._fit_scene)
+
     def _show_scene(self, key: Path) -> None:
         self._scene_key = key
         if self._list.is_series(key):

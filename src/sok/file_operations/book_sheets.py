@@ -32,7 +32,7 @@ import re
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from html import escape
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
@@ -40,6 +40,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple, Union
 from sok.core.history import Journal
 from sok.file_operations.book_series import epub_series, is_comic
 from sok.file_operations.music_tags import plan_tags
+from sok.file_operations.tags_summary import Cell, TagRow
 
 logger = logging.getLogger(__name__)
 
@@ -212,6 +213,63 @@ def wanted_sheet(ops: Any, item: Any, path: Union[str, Path]) -> Dict[str, str]:
     out["writer"] = str(getattr(item, "author", None) or "")
     out["year"] = values.get("year", "")
     return {k: v for k, v in out.items() if v}
+
+
+# The fields of the table of a scene, in order.
+FIELDS = ("series", "number", "title", "writer", "year")
+# What a sort does to the sheet of a file, for the last line of the table.
+ADDED, COMPLETED, COMPLETE = "added", "completed", "complete"
+
+
+@dataclass(frozen=True)
+class SheetSummary:
+    """What a sort writes into the sheet of a file, as the scene shows it:
+    one row per field (tags_summary.TagRow), and what happens to the sheet
+    (ADDED, COMPLETED or COMPLETE: nothing to write)."""
+
+    rows: List[TagRow]
+    state: str
+    kind: str
+
+
+def sheet_summary(
+    ops: Any, item: Any, path: Union[str, Path], replace: bool
+) -> Optional[SheetSummary]:
+    """What a sort would write into a book or a comic (read only); None for
+    a file S.O.K cannot write into (a CBR, a CB7, a PDF, a broken file)."""
+    if not writable(path):
+        return None
+    try:
+        current = read_sheet(path)
+        wanted = wanted_sheet(ops, item, path)
+    except (SheetError, OSError, ValueError):
+        return None
+    changes = plan_tags(current.values, wanted, replace)
+    epub = Path(path).suffix.lower() == EPUB
+    rows: List[TagRow] = []
+    for key in FIELDS[:2] if epub else FIELDS:
+        had = current.values.get(key, "")
+        was = Cell("value", had) if had else Cell("none")
+        if key in changes:
+            rows.append(TagRow(key, was, Cell("value", changes[key]), True))
+        else:
+            rows.append(TagRow(key, was, was, False))
+    if not changes:
+        state = COMPLETE
+    elif current.raw is None:
+        state = ADDED
+    else:
+        state = COMPLETED
+    return SheetSummary(rows, state, EPUB[1:] if epub else CBZ[1:])
+
+
+def describe_sheet(summary: SheetSummary) -> Dict[str, Any]:
+    """The table as JSON, for the web: {"rows", "state", "kind"}."""
+    return {
+        "rows": [asdict(row) for row in summary.rows],
+        "state": summary.state,
+        "kind": summary.kind,
+    }
 
 
 # ------------------------------------------------------------------- Write
