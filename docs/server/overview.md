@@ -473,7 +473,7 @@ interface at each change and sends the `/api` requests to the server.
 
 | Field             | Contents                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days`, `auto_replace`, `music_better_version`, `music_write_tags` and `music_replace_tags` (`SETTINGS` in `settings.py`) |
+| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days`, `auto_replace`, `music_better_version`, `music_write_tags`, `music_replace_tags`, `book_write_series` and `book_replace_series` (`SETTINGS` in `settings.py`) |
 | `languages`       | The languages of the interface                                                                                                                                                                                                                                                                                                                                                 |
 | `services`        | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`; and `comics`, the comic services (AniList)                                                                                                                                                                                                                |
 | `keys`            | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                                                                                                                                   |
@@ -494,8 +494,9 @@ interface at each change and sends the `/api` requests to the server.
   `convert_to_mkv`, `fill_track_languages` and `write_metadata`, off by
   default, `unsure_languages`, `sort` by default, `library_weekly`, on by
   default, `library_trash_days`, 30 by default, from 1 to 365, and
-  `auto_replace`, `music_better_version`, `music_write_tags` and
-  `music_replace_tags`, off by default) in the `options`
+  `auto_replace`, `music_better_version`, `music_write_tags`,
+  `music_replace_tags`, `book_write_series` and `book_replace_series`, off by
+  default) in the `options`
   table. The web settings no longer show `skip_duplicates`: a movie or an
   episode is compared first.
 - **Changing them.** `PATCH /api/settings` takes any of `settings`, `keys`,
@@ -1026,6 +1027,17 @@ details of each album (`_album_details`); `AlbumTagger` writes into each track
 of each batch. The result and the summary of the rename give `tags` (the
 tracks written) and `tags_warnings`; the history gives `tags` (the fields
 written) and `tags_error` on each file. Undo puts the old tags back.
+
+### Series of the books
+
+With `book_write_series` on (`Settings.writes_series()`: never in `link`
+mode), a rename of books writes the series into the CBZ and EPUB files, as
+the desktop app does ([Books and comics](/architecture/organizing/#names-and-safety-settings)).
+Before the files move, `SheetWriter.prepare()` reads what each file should say;
+after each batch, `SheetWriter.write()` writes it. The files written count in
+`tags` and the failures in `tags_warnings`, like the tracks; the history gives
+`tags` (the fields written) and `tags_error` on each file. Undo puts the old
+sheet back.
 
 ## Automatic sorting
 

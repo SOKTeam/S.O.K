@@ -51,6 +51,7 @@ from sok.config.config_manager import ConfigManager
 from sok.core.batch import STATUS_READY
 from sok.core.history import COPY, LINK, MOVE, Journal, content_kind, record
 from sok.file_operations.album_tags import AlbumTagger, fetch_details
+from sok.file_operations.book_sheets import SheetWriter
 from sok.file_operations.artwork import save_artwork
 from sok.file_operations.base_operations import can_hard_link
 from sok.file_operations.file_metadata import (
@@ -504,6 +505,16 @@ class Renamer:
         if tagger is not None:
             # Their names follow the title and number they get.
             tagger.name_tracks(m for found in mappings_by_dest.values() for m in found)
+        # The series of the books and comics, read before the files move.
+        sheets = (
+            SheetWriter(ops, bool(self._settings.value("book_replace_series")))
+            if media_type == "books"
+            and self._settings is not None
+            and self._settings.writes_series()
+            else None
+        )
+        if sheets is not None:
+            sheets.prepare(m for found in mappings_by_dest.values() for m in found)
         try:
             with record(content_kind(first), store=self._history) as journal:
                 for destination, mappings in mappings_by_dest.items():
@@ -535,6 +546,8 @@ class Renamer:
                                 {str(f): item for f, item in batch},
                                 journal,
                             )
+                        if sheets is not None:
+                            sheets.write(report.get("moved", []), journal)
                         reports.append(report)
                         done_before += len(batch)
                     moved = [m for r in reports[start:] for m in r.get("moved", [])]
@@ -556,7 +569,9 @@ class Renamer:
             "metadata_warnings": info.warnings if info is not None else [],
             # The tracks whose tags were written, and those it failed.
             "tags": sum(1 for move in journal.moves if move.tags),
-            "tags_warnings": tagger.warnings if tagger is not None else [],
+            # And the books and comics whose series was.
+            "tags_warnings": (tagger.warnings if tagger is not None else [])
+            + (sheets.warnings if sheets is not None else []),
             "operation": journal.operation_id,
         }
 

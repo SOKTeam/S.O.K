@@ -23,7 +23,10 @@ from sok.core.exceptions import APINotFoundError, UnsupportedMediaTypeError
 from sok.core.history import LINK, MOVE, content_kind, record
 from sok.file_operations.album_tags import AlbumTagger, fetch_details
 from sok.file_operations.artwork import save_artwork
+from sok.file_operations.book_operations import BookFileOperations
+from sok.file_operations.book_sheets import SheetWriter
 from sok.file_operations.music_operations import MusicFileOperations
+from sok.media.books.book import Book
 from sok.media.music.album import Album
 from sok.media.music.track import Track
 from sok.ui.workers.base import BaseWorker
@@ -200,6 +203,22 @@ class BatchOrganizeWorker(BaseWorker):
             MusicFileOperations().extract_info_from_filename,
         )
 
+    def _sheets(self) -> Optional[SheetWriter]:
+        """What writes the series into the books and comics of the sort,
+        read before the files move; None when it is not written (the
+        setting is off, or hard links)."""
+        if not self._config.get("book_write_series"):
+            return None
+        if self._config.get("file_mode", MOVE) == LINK:
+            return None
+        if not any(isinstance(item, Book) for _, item in self._mappings):
+            return None
+        sheets = SheetWriter(
+            BookFileOperations(), bool(self._config.get("book_replace_series"))
+        )
+        sheets.prepare(self._mappings)
+        return sheets
+
     def execute(self):
         """Execute the batch rename."""
         if not self._mappings:
@@ -213,6 +232,7 @@ class BatchOrganizeWorker(BaseWorker):
         if tagger is not None:
             # Their names follow the title and number they get.
             tagger.name_tracks(self._mappings)
+        sheets = self._sheets()
         with record(content_kind(self._mappings[0][1])) as journal:
             try:
                 more: Dict[str, Any] = (
@@ -248,6 +268,9 @@ class BatchOrganizeWorker(BaseWorker):
                     {str(source): item for source, item in self._mappings},
                     journal,
                 )
+            if sheets is not None and report.get("moved"):
+                self.progress.emit(100, "Writing the series...")
+                sheets.write(report["moved"], journal)
             if self._config.get("download_posters") and report.get("moved"):
                 self.progress.emit(100, "Downloading posters...")
                 save_artwork(self._mappings, report["moved"], str(self._dest))
@@ -262,9 +285,11 @@ class BatchOrganizeWorker(BaseWorker):
                 "skipped": report.get("skipped", []),
                 "operation": journal.operation_id,
                 "stopped": stopped,
-                # The music tracks whose tags were written, and those not.
+                # The music tracks whose tags were written, and those not;
+                # and the books and comics whose series was.
                 "tags": sum(1 for move in journal.moves if move.tags),
-                "tags_warnings": tagger.warnings if tagger is not None else [],
+                "tags_warnings": (tagger.warnings if tagger is not None else [])
+                + (sheets.warnings if sheets is not None else []),
             }
         )
 
