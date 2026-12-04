@@ -1171,6 +1171,8 @@
     "web_library_settings_short": "La vérification des dossiers de destination.",
     "web_library_weekly": "Vérifier la bibliothèque chaque semaine",
     "web_library_weekly_hint": "La nuit, une semaine après la dernière vérification, quand rien d'autre ne tourne. Elle ne fait que signaler : rien ne bouge avant que tu corriges.",
+    "web_auto_replace": "Remplacer une meilleure version sans demander",
+    "web_auto_replace_hint": "Quand un film ou un épisode arrive dans une meilleure qualité, et que c'est sûr, il remplace celui de ta médiathèque ; l'ancien part à la corbeille de S.O.K. Dans le doute, il attend « Remplacer ».",
     "web_library_trash_keep": "Vider la corbeille après",
     "web_library_trash_days": "Jours qu'un fichier reste dans la corbeille",
     "web_library_days": "jours",

@@ -1171,6 +1171,8 @@
     "web_library_settings_short": "La revisión de las carpetas de destino.",
     "web_library_weekly": "Revisar la biblioteca cada semana",
     "web_library_weekly_hint": "De noche, una semana después de la última revisión, cuando no corre nada más. Solo informa: nada se mueve antes de que corrijas.",
+    "web_auto_replace": "Reemplazar una versión mejor sin preguntar",
+    "web_auto_replace_hint": "Cuando una película o un episodio llega con mejor calidad, y es seguro, reemplaza al de tu biblioteca; el antiguo va a la papelera de S.O.K. Si hay duda, espera a «Reemplazar».",
     "web_library_trash_keep": "Vaciar la papelera tras",
     "web_library_trash_days": "Días que un archivo queda en la papelera",
     "web_library_days": "días",

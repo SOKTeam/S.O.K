@@ -1171,6 +1171,8 @@
     "web_library_settings_short": "Die Prüfung der Zielordner.",
     "web_library_weekly": "Die Bibliothek jede Woche prüfen",
     "web_library_weekly_hint": "Nachts, eine Woche nach der letzten Prüfung, wenn sonst nichts läuft. Sie meldet nur: Nichts bewegt sich, bevor du korrigierst.",
+    "web_auto_replace": "Bessere Version ohne Nachfrage ersetzen",
+    "web_auto_replace_hint": "Kommt ein Film oder eine Folge in besserer Qualität an und ist das sicher, ersetzt sie die in deiner Mediathek; die alte kommt in den S.O.K-Papierkorb. Im Zweifel wartet sie auf „Ersetzen“.",
     "web_library_trash_keep": "Papierkorb leeren nach",
     "web_library_trash_days": "Tage, die eine Datei im Papierkorb bleibt",
     "web_library_days": "Tagen",
