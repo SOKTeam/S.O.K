@@ -22,7 +22,7 @@
   } from "../lib/history";
   import { sectionsOf, type Section } from "../lib/historyGroups";
   import { i18n, t, tn } from "../lib/i18n.svelte";
-  import { languageNames } from "../lib/format";
+  import { languageNames, shortPath } from "../lib/format";
   import { setLight } from "../lib/light.svelte";
   import { decoded, follow, hold, href, router } from "../lib/router.svelte";
   import { bigPosterUrl, posterUrl } from "../lib/rows";
@@ -340,7 +340,7 @@
   function libraryFacts(op: Operation): Fact[] {
     const list: Fact[] = [
       { label: t("web_fixed_by", "Fixed by"), value: t("web_by_you", "you") },
-      { label: t("web_in", "In"), value: libraryFolder(op) },
+      { label: t("web_in", "In"), value: shortPath(libraryFolder(op)), title: libraryFolder(op) },
     ];
     const folders = op.removed_folders?.length ?? 0;
     if (folders) {
@@ -371,8 +371,8 @@
               label: t("web_put_away_by", "Put away by"),
               value: open.auto ? t("web_by_auto", "the automatic sorting") : t("web_by_you", "you"),
             },
-            { label: t("web_from", "From"), value: fromOf(open) },
-            { label: t("web_to", "To"), value: toOf(open) },
+            { label: t("web_from", "From"), value: shortPath(fromOf(open)), title: fromOf(open) },
+            { label: t("web_to", "To"), value: shortPath(toOf(open)), title: toOf(open) },
             { label: t("web_transfer", "Transfer"), value: transferOf(open) },
             ...languageFacts(open),
             ...metadataFacts(open),
