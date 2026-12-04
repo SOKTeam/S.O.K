@@ -25,19 +25,10 @@ from PySide6.QtGui import QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from sok.file_operations.album_tags import TrackPreview
-from sok.file_operations.music_tags import join_number, split_number
+from sok.file_operations.tags_summary import Cell, completed, tag_summary
 from sok.ui.components.base import parse_color
 from sok.ui.i18n import tr
 from sok.ui.theme import Theme, ui_font
-
-# The MusicBrainz ids, shown as one line.
-MUSICBRAINZ = (
-    "musicbrainz_albumid",
-    "musicbrainz_albumartistid",
-    "musicbrainz_artistid",
-    "musicbrainz_releasegroupid",
-    "musicbrainz_trackid",
-)
 
 # (label, what the tracks have, what S.O.K writes, written).
 Row = Tuple[str, str, str, bool]
@@ -47,106 +38,56 @@ def _count(k: int, n: int) -> str:
     return tr("tags_count", "{k} of {n}").format(k=k, n=n)
 
 
-def _summary(values: Sequence[str]) -> str:
-    """One value for all the tracks, "—" for none, else "k of n"."""
-    filled = [v for v in values if v]
-    if not filled:
-        return "—"
-    if len(filled) == len(values) and len(set(filled)) == 1:
-        return filled[0]
-    return _count(len(filled), len(values))
+def cell_text(cell: Cell, field: str = "") -> str:
+    """A cell of the table in words."""
+    if cell.kind == "value":
+        return cell.value
+    if cell.kind == "count":
+        return _count(cell.k, cell.n)
+    if cell.kind == "numbers":
+        text = cell.low
+        if cell.high != cell.low:
+            text = tr("tags_range", "{a} to {b}").format(a=cell.low, b=cell.high)
+        if cell.no_total:
+            text = tr("tags_no_total", "{range}, no total").format(range=text)
+        return text
+    if cell.kind == "all":
+        return tr("tags_all", "all")
+    if cell.kind == "fixed":
+        return tr("tags_fixed", "{n} fixed").format(n=cell.n)
+    if cell.kind == "album_cover":
+        return tr("tags_cover_album", "the album's")
+    if cell.kind == "ids":
+        return tr("tags_ids", "identifiers")
+    return tr("tags_none", "none") if field == "cover" else "—"
 
 
-def _numbers(values: Sequence[str]) -> str:
-    """ "1 to 13, no total", "1/13 to 13/13", "1/1"."""
-    numbers = [split_number(v) for v in values]
-    have = [n for n in numbers if n[0]]
-    if not have:
-        return "—"
-    if len(have) < len(values):
-        return _count(len(have), len(values))
-    low = min(have, key=lambda n: int(n[0]))
-    high = max(have, key=lambda n: int(n[0]))
-    if low == high:
-        text = join_number(*low)
-    else:
-        text = tr("tags_range", "{a} to {b}").format(
-            a=join_number(*low), b=join_number(*high)
-        )
-    if any(not total for _, total in have):
-        text = tr("tags_no_total", "{range}, no total").format(range=text)
-    return text
+def field_label(field: str) -> str:
+    return {
+        "artist": tr("tags_field_artist", "Artist"),
+        "albumartist": tr("tags_field_albumartist", "Album artist"),
+        "album": tr("tags_field_album", "Album"),
+        "title": tr("tags_field_title", "Title"),
+        "tracknumber": tr("tags_field_track", "Track"),
+        "discnumber": tr("tags_field_disc", "Disc"),
+        "date": tr("tags_field_year", "Year"),
+        "genre": tr("tags_field_genre", "Genre"),
+        "cover": tr("tags_field_cover", "Cover"),
+        "musicbrainz": "MusicBrainz",
+    }[field]
 
 
 def tag_rows(previews: Sequence[TrackPreview]) -> List[Row]:
-    """The lines of the table for the tracks of an album."""
-    n = len(previews)
-    if not n:
-        return []
-
-    def current(key: str) -> List[str]:
-        return [(p.current.values.get(key, "") if p.current else "") for p in previews]
-
-    def after(key: str) -> List[str]:
-        return [p.changes.get(key, cur) for p, cur in zip(previews, current(key))]
-
-    rows: List[Row] = []
-    for key, label in (
-        ("artist", tr("tags_field_artist", "Artist")),
-        ("albumartist", tr("tags_field_albumartist", "Album artist")),
-        ("album", tr("tags_field_album", "Album")),
-        ("title", tr("tags_field_title", "Title")),
-        ("tracknumber", tr("tags_field_track", "Track")),
-        ("discnumber", tr("tags_field_disc", "Disc")),
-        ("date", tr("tags_field_year", "Year")),
-        ("genre", tr("tags_field_genre", "Genre")),
-    ):
-        show = _numbers if key in ("tracknumber", "discnumber") else _summary
-        changed = [p for p in previews if key in p.changes]
-        was = show(current(key))
-        if not changed:
-            rows.append((label, was, was, False))
-            continue
-        written = show(after(key))
-        # Titles that change, each its own: how many were corrected.
-        fixed = [p for p in changed if p.current and p.current.values.get(key)]
-        if key == "title" and fixed and len(set(after(key))) > 1:
-            written = tr("tags_fixed", "{n} fixed").format(n=len(fixed))
-        rows.append((label, was, written, True))
-
-    covers = sum(1 for p in previews if p.current and p.current.cover)
-    was = tr("tags_none", "none") if not covers else _count(covers, n)
-    if covers == n:
-        was = tr("tags_all", "all")
-    added = [p for p in previews if p.cover]
-    rows.append(
+    """The lines of the table for the tracks of an album, in words."""
+    return [
         (
-            tr("tags_field_cover", "Cover"),
-            was,
-            tr("tags_cover_album", "the album's") if added else was,
-            bool(added),
+            field_label(row.field),
+            cell_text(row.was, row.field),
+            cell_text(row.written, row.field),
+            row.changed,
         )
-    )
-
-    with_ids = sum(
-        1 for p in previews if p.current and p.current.values.get("musicbrainz_albumid")
-    )
-    was = _count(with_ids, n) if with_ids else "—"
-    ids = any(key in p.changes for p in previews for key in MUSICBRAINZ)
-    rows.append(
-        (
-            "MusicBrainz",
-            was,
-            tr("tags_ids", "identifiers") if ids else was,
-            ids,
-        )
-    )
-    return rows
-
-
-def completed(previews: Sequence[TrackPreview]) -> int:
-    """The tracks a sort would write into."""
-    return sum(1 for p in previews if p.changes or p.cover)
+        for row in tag_summary(previews)
+    ]
 
 
 def _palette(widget: QWidget) -> dict[str, str]:
