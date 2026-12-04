@@ -1,5 +1,6 @@
 // The rows of a tab: GET /api/rows, PATCH /api/rows/{id}, POST …/search.
 
+import type { Tags } from "./tags";
 import { api } from "./api";
 import type { Copies } from "./copies";
 import type { RowStatus } from "./scan.svelte";
@@ -234,6 +235,12 @@ export function matchOf(row: Row): Candidate | null {
 /** The title shown for a row: its match, else what was read from the file. */
 export function titleOf(row: Row): string {
   return matchOf(row)?.title ?? row.title ?? row.query ?? row.files[0]?.name ?? "";
+}
+
+/** What a rename would write into the tracks of a music row; null when the
+ * tags are not written (setting off, hard links) or before a match. */
+export async function loadTags(id: number): Promise<Tags | null> {
+  return (await api<{ tags: Tags | null }>(`/api/rows/${id}/tags`)).tags;
 }
 
 export async function loadRows(mediaType: string): Promise<Row[]> {

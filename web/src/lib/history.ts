@@ -15,6 +15,9 @@ export interface HistoryFile {
   /** The information written into it (its fields), and why not, if so. */
   metadata?: string[] | null;
   metadata_error?: string | null;
+  /** The tags written into a music track (its fields), and why not, if so. */
+  tags?: string[] | null;
+  tags_error?: string | null;
   undone: boolean;
   /** The day the S.O.K trash was emptied of it: it cannot be put back. */
   purged?: string | null;

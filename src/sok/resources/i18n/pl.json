@@ -1557,5 +1557,6 @@
     "history_tags_failed_one": "{n} bez informacji",
     "history_tags_failed_few": "{n} bez informacji",
     "history_tags_failed_many": "{n} bez informacji",
-    "web_music_better_version_hint": "Album w FLAC zastępuje te same utwory w MP3 w twojej bibliotece; stare trafiają do kosza S.O.K. Wyłączone: zostają oba."
+    "web_music_short": "Albumy: ich format i informacje.",
+  "web_music_better_version_hint": "Album w FLAC zastępuje te same utwory w MP3 w twojej bibliotece; stare trafiają do kosza S.O.K. Wyłączone: zostają oba."
 }

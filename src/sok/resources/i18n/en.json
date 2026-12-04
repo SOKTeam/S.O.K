@@ -1402,5 +1402,6 @@
     "history_tags_tracks_other": "{n} tracks",
     "history_tags_failed_one": "{n} without",
     "history_tags_failed_other": "{n} without",
-    "web_music_better_version_hint": "An album in FLAC replaces the same tracks in MP3 in your library; the old ones go to the S.O.K trash. Off: both stay."
+    "web_music_short": "The albums: their format and their information.",
+  "web_music_better_version_hint": "An album in FLAC replaces the same tracks in MP3 in your library; the old ones go to the S.O.K trash. Off: both stay."
 }

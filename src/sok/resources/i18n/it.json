@@ -1402,5 +1402,6 @@
     "history_tags_tracks_other": "{n} brani",
     "history_tags_failed_one": "{n} senza",
     "history_tags_failed_other": "{n} senza",
-    "web_music_better_version_hint": "Un album in FLAC sostituisce le stesse tracce in MP3 della tua libreria; le vecchie vanno nel cestino di S.O.K. Disattivato: restano entrambe."
+    "web_music_short": "Gli album: il loro formato e le loro informazioni.",
+  "web_music_better_version_hint": "Un album in FLAC sostituisce le stesse tracce in MP3 della tua libreria; le vecchie vanno nel cestino di S.O.K. Disattivato: restano entrambe."
 }

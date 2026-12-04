@@ -418,7 +418,10 @@ the tags with `mutagen` in MP3 (ID3), FLAC, M4A, OGG and Opus;
 - **On the scene** of an album (`MusicPage._tags_table`, setting on and not
   `link`): `TagsTable` (`ui/components/organize/tags_table.py`) shows each
   field with what the tracks have and what S.O.K writes, from
-  `preview_tags()` (read only). A field kept repeats its value, faint; one
+  `preview_tags()` (read only), summed up by `tag_summary()`
+  (`file_operations/tags_summary.py`): one row per field, each value a `Cell`
+  (none, one value, k of n, a range of numbers, n fixed…) that the desktop and
+  the web put into words. A field kept repeats its value, faint; one
   written is in the ink color; the last line counts the tracks completed. The
   details of the album are asked once per album (`DetailsWorker`, one at a
   time); until they come, the table shows the album fields only. The before /
@@ -431,6 +434,13 @@ the tags with `mutagen` in MP3 (ID3), FLAC, M4A, OGG and Opus;
   says why. **In the history**, the detail of a sort says how many tracks got
   their information and how many could not (`tags_fields`), and, for moved
   tracks, that Undo puts the old information back.
+- **S.O.K Server** gives the same table with `GET /api/rows/{id}/tags`
+  (`Searcher.tags`, `{"tags": null}` when the tags are not written); the
+  details of an album are asked once while the server runs (up to 200 albums
+  kept). The web shows it on the scene of the album (`TagsTable.svelte`,
+  `lib/tags.ts`) instead of its tracks, has a Music block in its settings
+  (Replace an MP3 with a FLAC, the two switches of the tags, greyed with hard
+  links), and its history counts the tracks written.
 
 ## From the home page
 
