@@ -13,7 +13,7 @@ change.
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
 
 from sok.core.batch import normalize_title
 from sok.core.history import Journal
@@ -138,6 +138,38 @@ def wanted_fields(
     return fields
 
 
+def final_tags(
+    files: Iterable[str],
+    item: Any,
+    details: Optional[Dict[str, Any]],
+    replace: bool,
+    name_info: Callable[[str], Dict[str, Any]],
+) -> Dict[str, Dict[str, str]]:
+    """The title and number each track of an album has once its tags are
+    written, by path: what it has, or what the sort writes (plan_tags). Its
+    name follows them, so that the name and the tags say the same thing. A
+    track that cannot be read is left out: it keeps the name it would get.
+    """
+    found: Dict[str, Dict[str, str]] = {}
+    if not isinstance(item, Album):
+        return found
+    for path in files:
+        if not supported(path):
+            continue
+        try:
+            current = read_tags(path)
+        except TagsError:
+            continue
+        wanted = wanted_fields(
+            item, details, current.values, name_info(Path(path).name)
+        )
+        after = {**current.values, **plan_tags(current.values, wanted, replace)}
+        fields = {key: after[key] for key in ("title", "tracknumber") if after.get(key)}
+        if fields:
+            found[path] = fields
+    return found
+
+
 class AlbumTagger:
     """Writes the tags of the tracks of one sort, the covers downloaded once.
 
@@ -171,6 +203,26 @@ class AlbumTagger:
         if url not in self._covers:
             self._covers[url] = self._cover_of(url)
         return self._covers[url]
+
+    def name_tracks(self, mappings: Iterable[Tuple[Any, Any]]) -> None:
+        """Before the files move: each album learns the title and number its
+        tracks get (final_tags), for their names to follow."""
+        files: Dict[int, List[str]] = {}
+        items: Dict[int, Any] = {}
+        for file, item in mappings:
+            if isinstance(item, Album):
+                files.setdefault(id(item), []).append(str(file))
+                items[id(item)] = item
+        for key, item in items.items():
+            item.final_tags.update(
+                final_tags(
+                    files[key],
+                    item,
+                    self._details.get(key),
+                    self._replace,
+                    self._name_info,
+                )
+            )
 
     def write(
         self,

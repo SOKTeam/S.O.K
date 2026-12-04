@@ -21,6 +21,7 @@ from sok.file_operations import album_tags, organize
 from sok.file_operations.album_tags import (
     AlbumTagger,
     fetch_details,
+    final_tags,
     match_track,
     wanted_fields,
 )
@@ -412,3 +413,69 @@ def test_the_default_cover_download_can_be_replaced(monkeypatch):
     tagger = AlbumTagger({}, False, lambda name: {})
 
     assert tagger._cover(album, {"poster_path": "http://x/cover.jpg"}) is JPEG
+
+
+# ------------------------------------------------------------------ the names
+
+
+def sort_named(tmp_path, replace, title="give life back to music"):
+    """Sort a track whose tags say title, its name following its tags."""
+    source = track(tmp_path / "in", "flac", "01 - Give Life Back to Music")
+    write_tags(str(source), {"title": title, "tracknumber": "1"}, None)
+    album = Album("Random Access Memories", "Daft Punk", 2013)
+    tagger = AlbumTagger(
+        {id(album): DETAILS},
+        replace,
+        MusicFileOperations().extract_info_from_filename,
+        cover_of=lambda url: None,
+    )
+    tagger.name_tracks([(source, album)])
+    with record("album"):
+        report = MusicFileOperations().organize_items_batch(
+            [(source, album)], str(tmp_path / "out")
+        )
+    return Path(report["moved"][0]["to"])
+
+
+def test_a_name_follows_the_title_its_tags_get(tmp_path, rename_history, mode):
+    target = sort_named(tmp_path, replace=True)
+
+    assert target.name == "01 - Give Life Back to Music.flac"
+
+
+def test_a_name_keeps_the_title_its_tags_keep(tmp_path, rename_history, mode):
+    target = sort_named(tmp_path, replace=False)
+
+    assert target.name == "01 - give life back to music.flac"
+
+
+def test_a_track_without_a_title_is_named_after_the_service(tmp_path):
+    # No title in its tags; its name gives its number only.
+    source = track(tmp_path, "flac", "01 - Track 1")
+    album = Album("Random Access Memories", "Daft Punk", 2013)
+
+    titles = final_tags(
+        [str(source)],
+        album,
+        DETAILS,
+        False,
+        MusicFileOperations().extract_info_from_filename,
+    )
+
+    assert titles[str(source)] == {
+        "title": "Give Life Back to Music",
+        "tracknumber": "1/2",
+    }
+    album.final_tags = titles
+    _, name = MusicFileOperations().batch_target(album, source, False)
+    assert name == "01 - Give Life Back to Music.flac"
+
+
+def test_without_final_tags_the_name_comes_from_the_tags(tmp_path):
+    source = track(tmp_path, "flac", "01 - Give Life Back to Music")
+    write_tags(str(source), {"title": "give life back to music"}, None)
+    album = Album("Random Access Memories", "Daft Punk", 2013)
+
+    _, name = MusicFileOperations().batch_target(album, source, False)
+
+    assert name == "01 - give life back to music.flac"
