@@ -100,6 +100,8 @@ const SERVICE_NAMES: Record<string, string> = {
   igdb: "IGDB",
   rawg: "RAWG",
   fanart: "Fanart.tv",
+  anilist: "AniList",
+  comicvine: "Comic Vine",
 };
 
 export function serviceName(id: string | undefined): string {

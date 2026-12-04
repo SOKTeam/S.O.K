@@ -14,7 +14,7 @@ Provides a unified interface to search and retrieve media metadata from
 multiple API sources (TMDB, Spotify, IGDB, etc.) based on media type.
 """
 
-from typing import Dict, List, Any
+from typing import Any, Dict, List, Optional
 import logging
 import asyncio
 from .interfaces import MediaAPI, MediaType, ContentType
@@ -31,6 +31,8 @@ from sok.core.constants import (
     SERVICE_OPENLIBRARY,
     SERVICE_RAWG,
     SERVICE_FANART,
+    SERVICE_ANILIST,
+    SERVICE_COMICVINE,
 )
 from .exceptions import (
     APINotFoundError,
@@ -58,6 +60,8 @@ from sok.apis.music.spotify_api import SpotifyApi
 from sok.apis.music.musicbrainz_api import MusicBrainzApi
 from sok.apis.books.google_books_api import GoogleBooksApi
 from sok.apis.books.open_library_api import OpenLibraryApi
+from sok.apis.books.anilist_api import AniListApi
+from sok.apis.books.comicvine_api import ComicVineApi
 from sok.apis.games.rawg_api import RAWGApi
 from sok.apis.games.igdb_api import IGDBApi
 from sok.apis.images.fanart_api import FanartApi
@@ -113,6 +117,9 @@ class UniversalMediaManager:
         """
         self.apis: Dict[str, MediaAPI] = {}
         self.current_apis: Dict[MediaType, str] = {}
+        # The services of the comics, apart from the one of the books:
+        # AniList always, Comic Vine with a key (see search_comics).
+        self.comic_apis: Dict[str, Any] = {}
         if load_defaults:
             self._load_defaults()
 
@@ -248,6 +255,10 @@ class UniversalMediaManager:
                         )
                 else:
                     logger.info("No API registered for type '%s'", reg_type)
+            self.comic_apis[SERVICE_ANILIST] = AniListApi()
+            comicvine_key = get_api_key(config, SERVICE_COMICVINE)
+            if comicvine_key:
+                self.comic_apis[SERVICE_COMICVINE] = ComicVineApi(comicvine_key)
         except ImportError as exc:
             logger.debug("API loading skipped (import error): %s", exc)
 
@@ -339,9 +350,68 @@ class UniversalMediaManager:
             APIResponseError: If API returns invalid response.
             APIError: For any other API-related errors.
         """
+        if content_type == ContentType.COMIC:
+            return await self.search_comics(query, **kwargs)
         media_type = self._get_media_type_from_content_type(content_type)
         api = self.get_current_api(media_type)
         api_name = self.current_apis.get(media_type, "unknown")
+        return await self._search_with(api, api_name, query, content_type, **kwargs)
+
+    async def search_comics(
+        self, query: str, manga: Optional[bool] = None, **_kwargs: Any
+    ) -> Dict[str, Any]:
+        """Search a comic series with the comic services, one after the
+        other: AniList (manga) first when the file says it is a manga,
+        else Comic Vine (comics) first when it has a key. The results of
+        both follow each other.
+
+        Args:
+            query: The name of the series.
+            manga: True when ComicInfo.xml says the file is a manga.
+
+        Raises:
+            APIError: As search; a used quota of one service stops the search.
+        """
+        order = [SERVICE_COMICVINE, SERVICE_ANILIST]
+        if manga:
+            order.reverse()
+        results: List[Dict[str, Any]] = []
+        for name in order:
+            api = self.comic_apis.get(name)
+            if api is None:
+                continue
+            found = await self._search_with(api, name, query, ContentType.COMIC)
+            results.extend(found.get("results", []))
+        return {"results": results}
+
+    async def comic_issue(
+        self, candidate: Dict[str, Any], number: Any
+    ) -> Optional[Dict[str, Any]]:
+        """The issue of a Comic Vine series with this number ({"name",
+        "image_url", "cover_date"}), or None: a series of another service,
+        no key, no such issue, or a failed request (the cover is only a
+        nicety: the match stays)."""
+        api = self.comic_apis.get(SERVICE_COMICVINE)
+        volume_id = candidate.get("volume_id")
+        if api is None or candidate.get("service") != SERVICE_COMICVINE:
+            return None
+        if volume_id is None or number is None:
+            return None
+        try:
+            return await api.volume_issue(volume_id, number)
+        except (APIError, asyncio.TimeoutError, ConnectionError, OSError) as exc:
+            logger.warning("Comic Vine issue %s of %s: %s", number, volume_id, exc)
+            return None
+
+    async def _search_with(
+        self,
+        api: MediaAPI,
+        api_name: str,
+        query: str,
+        content_type: ContentType,
+        **kwargs: Any,
+    ) -> Dict[str, Any]:
+        """Search one API; its failures as APIError of that API."""
         try:
             raw = await api.search(query, content_type, **kwargs)
             results = raw.get("results", []) if isinstance(raw, dict) else []

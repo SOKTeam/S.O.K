@@ -160,7 +160,8 @@ def test_a_comic_no_service_knows_is_ready_on_its_file(tmp_path):
 def test_the_results_of_the_service_stay_after_the_file(tmp_path):
     file = write(tmp_path / "Astérix - T38 - La Fille de Vercingétorix.cbr")
     other = {"id": "x", "title": "Astérix chez les Pictes", "authors": ["Ferri"]}
-    manager = FakeManager({"La Fille de Vercingétorix": [other]})
+    # A comic is searched by its series.
+    manager = FakeManager({"Astérix": [other]})
 
     match = asyncio.run(matcher(manager).match([file]))
 
@@ -170,13 +171,15 @@ def test_the_results_of_the_service_stay_after_the_file(tmp_path):
 
 def test_a_comic_the_service_knows_keeps_its_result(tmp_path):
     file = write(tmp_path / "Astérix - T38 - La Fille de Vercingétorix.cbr")
-    known = {"id": "ol1", "title": "La Fille de Vercingétorix", "authors": ["Ferri"]}
-    manager = FakeManager({"La Fille de Vercingétorix": [known]})
+    known = {"id": "cv1", "title": "Astérix", "authors": ["Ferri"]}
+    manager = FakeManager({"Astérix": [known]})
 
     match = asyncio.run(matcher(manager).match([file]))
 
     assert (match.status, match.selected) == (STATUS_READY, 0)
-    assert match.candidates == [known]
+    # The number of the volume, read from the file, goes with the series.
+    assert match.candidates == [{**known, "series_number": 38}]
+    assert manager.calls == ["Astérix"]
 
 
 def test_a_typed_search_gives_only_the_results_of_the_service(tmp_path):
@@ -187,15 +190,25 @@ def test_a_typed_search_gives_only_the_results_of_the_service(tmp_path):
     assert (match.status, match.candidates) == (STATUS_MISSING, [])
 
 
-def test_a_comic_without_a_volume_is_searched_as_before(tmp_path):
+def test_a_comic_without_a_volume_is_searched_by_its_title(tmp_path):
     file = write(tmp_path / "Watchmen.cbz")
     results = {"Watchmen": [{"id": "a", "title": "Watchmen", "authors": ["Moore"]}]}
+    # Two series of one title (two editions) are one comic series.
     results["Watchmen"].append({"id": "b", "title": "Watchmen", "authors": ["Other"]})
 
     match = asyncio.run(matcher(FakeManager(results)).match([file]))
 
-    assert match.status == STATUS_AMBIGUOUS
+    assert (match.status, match.selected) == (STATUS_READY, 0)
     assert not any(c.get("from_file") for c in match.candidates)
+
+
+def test_a_comic_matching_nothing_is_to_pick(tmp_path):
+    file = write(tmp_path / "Watchmen.cbz")
+    results = {"Watchmen": [{"id": "a", "title": "Watchmen: Rorschach"}]}
+
+    match = asyncio.run(matcher(FakeManager(results)).match([file]))
+
+    assert match.status == STATUS_AMBIGUOUS
 
 
 def test_the_server_tells_a_result_read_from_the_file(tmp_path):

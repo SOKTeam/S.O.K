@@ -139,7 +139,31 @@ on a compilation or a live album (`same_track`). A track found only on compilati
 live or remix releases is never Ready (`on_other_release`): the album it came
 out on is still unknown.
 
-A comic (`is_comic`) that no service knows exactly is Ready on its own file
+**Comic services.** A comic (`is_comic`) is not searched with the book service
+but by its series (`parse_comic`: "One Piece - T101.cbz" → One Piece, else the
+title of a comic without a series) with `UniversalMediaManager.search_comics`:
+AniList (`AniListApi`, GraphQL, no key: manga series with their English, romaji
+and native titles and synonyms) and Comic Vine (`ComicVineApi`, only with a
+`comicvine_api_key`: comic series, "volumes" in its words). AniList comes first
+when `ComicInfo.xml` says `Manga: Yes`, else Comic Vine; the results of both
+follow each other (`ComicAdapter` keeps `titles`, `publisher`, `comic_kind`,
+`service`, `volume_count`, `volume_id`). A batch asks once per series
+(`BatchMatcher._search_comic` shares the answer between its volumes): AniList
+allows 90 requests a minute, Comic Vine 200 an hour per resource. A wrong key or
+a used quota stops the search like for any service; Comic Vine answers HTTP 420
+or `status_code` 107 at its limit and refuses generic clients, so S.O.K sends
+its own `User-Agent`. The series is compared on all the titles of a result
+(`title_matches` reads `titles`), and the results with the same title count as
+one series (`same_comic`). The selected result takes as its title the one the
+file names it by (`_title_as_named`: "L'Attaque des Titans" stays French), gets
+the `series_number` of the file and, from Comic Vine, the cover of that issue
+(`comic_issue`: the issues of a series are read once, `issues?filter=volume:`).
+The names come from the file: the comic format only takes the case and accents
+of the service when the name is the same (`same_name`: "one piece" →
+One Piece), never a translation. AniList's terms ask for no credit; Comic
+Vine's ask for one, with a link: the About section of both apps gives it.
+
+A comic that no service knows exactly is Ready on its own file
 when the file gives its series and its volume number for sure
 (`BookFileOperations.comic_from_file`): a volume key in the name (`T38`,
 `Vol. 5`), its `ComicInfo.xml`, or its number in a series folder. A bare number

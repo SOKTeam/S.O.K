@@ -22,6 +22,10 @@ export interface Candidate {
   series_number?: number | null;
   /** Where its series was read: name, comicinfo, epub or folder. */
   series_source?: string | null;
+  /** A comic series: the service that found it (S.O.K Server 1.7). */
+  service?: "anilist" | "comicvine" | null;
+  /** Its kind, when a comic service or ComicInfo.xml says so. */
+  comic_kind?: "manga" | "comics" | null;
 }
 
 export interface RowFile {
@@ -127,6 +131,9 @@ export interface BookSeries {
   name: string;
   number: number | null;
   source: string;
+  /** Matched with a comic service: the title of the volume, read from its
+   * file ("" for none), as the service knows only the series. */
+  volume_title?: string;
 }
 
 /** What the list of the books shows: a row, or the volumes of a series. */

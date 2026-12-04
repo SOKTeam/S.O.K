@@ -24,9 +24,12 @@ a status:
   most likely one is selected, and the user must confirm it.
 - Missing: the search found nothing.
 
-A comic (CBZ, CBR, CB7) that no service knows exactly is Ready on its own
-file when the file gives its series and its volume for sure (see
-BookFileOperations.comic_from_file): a result "from_file" comes first.
+A comic (CBZ, CBR, CB7, or a PDF said to be one) is searched by its series
+with the comic services (AniList for the manga, Comic Vine for the comics:
+UniversalMediaManager.search_comics), once per series in a batch. A comic
+that no service knows exactly is Ready on its own file when the file gives
+its series and its volume for sure (see BookFileOperations.comic_from_file):
+a result "from_file" comes first.
 
 The module has no Qt dependency, so the desktop app and S.O.K Server share
 it.
@@ -43,7 +46,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 from sok.core.exceptions import APIAuthenticationError, APIError, APIRateLimitError
 from sok.core.interfaces import ContentType
 from sok.file_operations.book_operations import BookFileOperations
-from sok.file_operations.book_series import is_comic
+from sok.file_operations.book_series import is_comic, read_comicinfo
 from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
 from sok.file_operations.video_operations import VideoFileOperations
@@ -164,11 +167,30 @@ def candidate_year(candidate: Dict[str, Any]) -> Optional[int]:
     return None
 
 
+def _titles(candidate: Dict[str, Any]) -> List[str]:
+    """Every title of a result: its title keys, then its other titles (a
+    manga of AniList: English, romaji, native titles and synonyms)."""
+    titles = [str(candidate.get(key) or "") for key in TITLE_KEYS]
+    others = candidate.get("titles")
+    if isinstance(others, list):
+        titles.extend(str(t) for t in others if t)
+    return [t for t in titles if t]
+
+
 def title_matches(query: str, candidate: Dict[str, Any]) -> bool:
-    """True if the candidate has the query as title or original title."""
+    """True if the candidate has the query as one of its titles."""
     wanted = normalize_title(query)
     return bool(wanted) and any(
-        normalize_title(str(candidate.get(key) or "")) == wanted for key in TITLE_KEYS
+        normalize_title(title) == wanted for title in _titles(candidate)
+    )
+
+
+def same_comic(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+    """Two results with the same title are one comic series: the editions
+    of Comic Vine, or a series both AniList and Comic Vine know. A comic is
+    named from its file, so any of them names it the same way."""
+    return normalize_title(str(a.get("title") or "")) == normalize_title(
+        str(b.get("title") or "")
     )
 
 
@@ -437,11 +459,30 @@ def parse_book(files: Sequence[Path]) -> ParsedName:
     the results are later editions.
     """
     ops = BookFileOperations()
+    if is_comic(files[0]):
+        return parse_comic(files)
     info = ops.extract_info_from_filename(files[0].name)
     title = ops.clean_title(info.get("title") or files[0].stem)
     author = info.get("author")
     query = f"{title} {author}" if author else title
     return ParsedName(query, None, title, author)
+
+
+def parse_comic(files: Sequence[Path]) -> ParsedName:
+    """Read a comic: its series is searched and compared ("One Piece -
+    T101.cbz" → One Piece), else its title for a comic without a series
+    ("Watchmen.cbz"). search_kwargs gives manga=True when its
+    ComicInfo.xml says it is a manga (AniList is then searched first)."""
+    ops = BookFileOperations()
+    found = ops.series_info(str(files[0]))
+    series = found["series"]
+    if not series:
+        info = ops.extract_info_from_filename(files[0].name)
+        series = info.get("series") or info.get("title") or files[0].stem
+    kwargs: Dict[str, Any] = {}
+    if files[0].suffix.lower() == ".cbz" and read_comicinfo(files[0]).get("manga"):
+        kwargs["manga"] = True
+    return ParsedName(series, None, series, None, search_kwargs=kwargs)
 
 
 def parse_game(files: Sequence[Path]) -> ParsedName:
@@ -496,6 +537,19 @@ def group_game_files(files: List[Path]) -> List[List[Path]]:
     ]
 
 
+def _title_as_named(name: str, candidates: List[Dict[str, Any]]) -> None:
+    """A comic result takes as its title the one of its titles the file
+    names it by ("L'Attaque des Titans" rather than "Attack on Titan"):
+    its name keeps the language of the file, with the case and accents of
+    the service ("one piece" gives One Piece)."""
+    wanted = normalize_title(name)
+    for candidate in candidates:
+        for title in _titles(candidate):
+            if normalize_title(title) == wanted:
+                candidate["title"] = title
+                break
+
+
 class BatchMatcher:
     """Search the online database for every item of a batch.
 
@@ -520,6 +574,10 @@ class BatchMatcher:
         self._parse = parse
         self._language = language
         self._same_work = same_work
+        # The comic searches of this batch, by series: the volumes of one
+        # series ask the services once (rate limits of AniList and Comic
+        # Vine).
+        self._comic_searches: Dict[Tuple[str, bool], "asyncio.Future[Any]"] = {}
 
     async def match(
         self, files: Sequence[Path], query: Optional[str] = None
@@ -539,28 +597,43 @@ class BatchMatcher:
             APIAuthenticationError: The key of the service is missing or wrong.
             APIRateLimitError: The quota of the service is used.
         """
-        parsed = self._parse(files)
+        comic = self._content_type == ContentType.BOOK and is_comic(files[0])
+        parsed = parse_comic(files) if comic else self._parse(files)
         text = (query or parsed.query).strip()
         title = text if query else (parsed.title or parsed.query)
         author = None if query else parsed.author
         album = None if query else parsed.album
         candidates: List[Dict[str, Any]] = []
         kwargs: Dict[str, Any] = {} if query else dict(parsed.search_kwargs)
-        if self._language:
+        if self._language and not comic:
             kwargs["language"] = self._language
         try:
-            result = await self._manager.search(text, self._content_type, **kwargs)
+            if comic:
+                result = await self._search_comic(text, bool(kwargs.get("manga")))
+            else:
+                result = await self._manager.search(text, self._content_type, **kwargs)
             raw = result.get("results", []) if isinstance(result, dict) else result
-            candidates = list(raw or [])[:MAX_CANDIDATES]
+            candidates = [dict(c) for c in list(raw or [])[:MAX_CANDIDATES]]
         except (APIAuthenticationError, APIRateLimitError):
             # Every other item would fail the same way: stop the batch and
             # let the user know (missing key, quota used).
             raise
         except APIError as exc:
             logger.warning("Search failed for %s: %s", files[0].name, exc)
+        if comic:
+            _title_as_named(title, candidates)
         selected, status = evaluate(
-            title, parsed.year, candidates, author, self._same_work, album
+            title,
+            parsed.year,
+            candidates,
+            author,
+            same_comic if comic else self._same_work,
+            album,
         )
+        if comic and status == STATUS_READY and selected is not None:
+            candidates[selected] = await self._with_issue(
+                candidates[selected], files[0]
+            )
         if (
             status != STATUS_READY
             and self._content_type == ContentType.BOOK
@@ -574,6 +647,35 @@ class BatchMatcher:
                 candidates = [local, *candidates[: MAX_CANDIDATES - 1]]
                 selected, status = 0, STATUS_READY
         return BatchMatch(list(files), text, parsed.year, candidates, selected, status)
+
+    async def _search_comic(self, series: str, manga: bool) -> Any:
+        """Search a comic series once per batch: the volumes of a series
+        share the answer (or the error) of the first search."""
+        key = (normalize_title(series), manga)
+        future = self._comic_searches.get(key)
+        if future is None:
+            future = asyncio.ensure_future(
+                self._manager.search(series, ContentType.COMIC, manga=manga)
+            )
+            self._comic_searches[key] = future
+        return await asyncio.shield(future)
+
+    async def _with_issue(
+        self, candidate: Dict[str, Any], file: Path
+    ) -> Dict[str, Any]:
+        """A Comic Vine series with the cover and the date of the issue the
+        file is (its volume number), when Comic Vine knows it."""
+        issue_of = getattr(self._manager, "comic_issue", None)
+        number = BookFileOperations().series_info(str(file))["series_number"]
+        if number is None:
+            return candidate
+        candidate = {**candidate, "series_number": number}
+        issue = await issue_of(candidate, number) if issue_of is not None else None
+        if not issue:
+            return candidate
+        if issue.get("image_url"):
+            candidate["poster_path"] = issue["image_url"]
+        return candidate
 
     async def match_all(
         self,

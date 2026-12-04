@@ -192,6 +192,8 @@ SERVICE_NAMES = {
     "spotify": "Spotify",
     "musicbrainz": "MusicBrainz",
     "lastfm": "Last.fm",
+    "anilist": "AniList",
+    "comicvine": "Comic Vine",
 }
 
 TMDB_SIZES = {"thumb": "w92", "scene": "w500"}

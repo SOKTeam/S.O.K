@@ -21,6 +21,7 @@ from sok.core.adapters.media_adapters.movie import MovieAdapter
 from sok.core.adapters.media_adapters.tv import TvAdapter
 from sok.core.adapters.media_adapters.music import MusicAdapter
 from sok.core.adapters.media_adapters.book import BookAdapter
+from sok.core.adapters.media_adapters.comic import ComicAdapter
 from sok.core.adapters.media_adapters.game import GameAdapter
 
 _ADAPTERS: Dict[ContentType, Adapter] = {
@@ -34,7 +35,7 @@ _ADAPTERS: Dict[ContentType, Adapter] = {
     ContentType.BOOK: BookAdapter(),
     ContentType.AUDIOBOOK: BookAdapter(),
     ContentType.EBOOK: BookAdapter(),
-    ContentType.COMIC: BookAdapter(),
+    ContentType.COMIC: ComicAdapter(),
     ContentType.GAME: GameAdapter(),
     ContentType.DLC: GameAdapter(),
 }

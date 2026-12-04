@@ -324,6 +324,9 @@ class AppConfig:
 
     api_key_fanart: str = ""
 
+    # Comic Vine, the comics (AniList, the manga, needs no key).
+    comicvine_api_key: str = ""
+
     client_id_discord: str = ""
 
     default_video_path: str = ""
@@ -407,6 +410,7 @@ class ConfigManager:
         "igdb_client_secret",
         "google_books_api_key",
         "api_key_fanart",
+        "comicvine_api_key",
     ]
 
     def __init__(self, config_path: Optional[Path] = None):
@@ -478,6 +482,7 @@ class ConfigManager:
             "spotify_client_id": "SPOTIFY_CLIENT_ID",
             "spotify_client_secret": "SPOTIFY_CLIENT_SECRET",
             "google_books_api_key": "GOOGLE_BOOKS_API_KEY",
+            "comicvine_api_key": "COMICVINE_API_KEY",
             "igdb_client_id": "IGDB_CLIENT_ID",
             "igdb_client_secret": "IGDB_CLIENT_SECRET",
             "client_id_discord": "CLIENT_ID_DISCORD",

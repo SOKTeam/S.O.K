@@ -31,6 +31,7 @@ them needs tools S.O.K does not ship. So is a PDF the user said is a comic
 """
 
 import re
+import unicodedata
 import zipfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -104,6 +105,18 @@ def _prepare(stem: str) -> str:
         # dots, dashes or underscores.
         stem = re.sub(r"[._\-]+", " ", stem).strip()
     return stem
+
+
+def same_name(a: str, b: str) -> bool:
+    """Whether two names are the same but for case, accents, punctuation
+    and spaces: "one piece" and "One Piece", "asterix" and "Astérix"."""
+
+    def plain(text: str) -> str:
+        text = unicodedata.normalize("NFKD", text or "")
+        text = "".join(c for c in text if not unicodedata.combining(c))
+        return re.sub(r"[^0-9a-z]+", "", text.casefold().replace("&", "and"))
+
+    return bool(plain(a)) and plain(a) == plain(b)
 
 
 def find_volume(stem: str) -> Optional[Tuple[str, Number, str]]:

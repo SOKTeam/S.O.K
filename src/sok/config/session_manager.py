@@ -32,6 +32,7 @@ from sok.core.constants import (
     SERVICE_SPOTIFY,
     SERVICE_IGDB,
     SERVICE_RAWG,
+    SERVICE_COMICVINE,
     SERVICE_FANART,
     API_KEY_CONFIG,
     API_KEY_ENV,
@@ -122,6 +123,10 @@ def get_api_key(config: ConfigManager, service_id: str) -> str:
         SERVICE_IGDB: (API_KEY_CONFIG[SERVICE_IGDB], API_KEY_ENV[SERVICE_IGDB]),
         SERVICE_RAWG: (API_KEY_CONFIG[SERVICE_RAWG], API_KEY_ENV[SERVICE_RAWG]),
         SERVICE_FANART: (API_KEY_CONFIG[SERVICE_FANART], API_KEY_ENV[SERVICE_FANART]),
+        SERVICE_COMICVINE: (
+            API_KEY_CONFIG[SERVICE_COMICVINE],
+            API_KEY_ENV[SERVICE_COMICVINE],
+        ),
     }
     if service_id in fallback:
         config_key, env_var = fallback[service_id]
