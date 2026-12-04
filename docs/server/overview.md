@@ -471,7 +471,7 @@ interface at each change and sends the `/api` requests to the server.
 
 | Field             | Contents                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days`, `auto_replace` and `music_better_version` (`SETTINGS` in `settings.py`) |
+| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days`, `auto_replace`, `music_better_version`, `music_write_tags` and `music_replace_tags` (`SETTINGS` in `settings.py`) |
 | `languages`       | The languages of the interface                                                                                                                                                                                                                                                                                                                                                 |
 | `services`        | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`; and `comics`, the comic services (AniList)                                                                                                                                                                                                                |
 | `keys`            | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                                                                                                                                   |
@@ -492,7 +492,8 @@ interface at each change and sends the `/api` requests to the server.
   `convert_to_mkv`, `fill_track_languages` and `write_metadata`, off by
   default, `unsure_languages`, `sort` by default, `library_weekly`, on by
   default, `library_trash_days`, 30 by default, from 1 to 365, and
-  `auto_replace` and `music_better_version`, off by default) in the `options`
+  `auto_replace`, `music_better_version`, `music_write_tags` and
+  `music_replace_tags`, off by default) in the `options`
   table. The web settings no longer show `skip_duplicates`: a movie or an
   episode is compared first.
 - **Changing them.** `PATCH /api/settings` takes any of `settings`, `keys`,
@@ -1012,6 +1013,17 @@ writes it; `sok.server.metadata` says what to write.
 - **When it fails** (`MetadataError`), the video stays renamed, with its
   warning. **Undo** keeps the information; a copy written into is deleted
   while its original is there (as for the track languages).
+
+### Tags of the music
+
+With `music_write_tags` on (`Settings.writes_tags()`: never in `link` mode), a
+rename of music writes the tags of the album into its tracks, as the desktop
+app does ([Tags of the tracks](/architecture/organizing/#tags-of-the-tracks)).
+Before the files move, the `Renamer` asks `Searcher.album_details()` for the
+details of each album (`_album_details`); `AlbumTagger` writes into each track
+of each batch. The result and the summary of the rename give `tags` (the
+tracks written) and `tags_warnings`; the history gives `tags` (the fields
+written) and `tags_error` on each file. Undo puts the old tags back.
 
 ## Automatic sorting
 

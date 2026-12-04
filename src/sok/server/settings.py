@@ -86,6 +86,12 @@ SERVER_SETTINGS: Dict[str, Any] = {
     # Music: a track in a lossless format (FLAC) replaces the same track in
     # a lossy one (MP3) the library has, as a better version; off, both stay.
     "music_better_version": False,
+    # Write the artist, album, title, numbers, year, genre, cover and
+    # MusicBrainz ids of the album found into the music tracks, in copy or
+    # move mode only (file_operations/album_tags.py): the empty fields, or
+    # all of them with music_replace_tags.
+    "music_write_tags": False,
+    "music_replace_tags": False,
 }
 UNSURE_LANGUAGES = ("sort", "wait_audio", "wait_all")
 AUTO_SORT_MINUTES = (1, 1440)
@@ -309,6 +315,13 @@ class Settings:
             self._config.get("file_mode", MOVE) != LINK
         )
 
+    def writes_tags(self) -> bool:
+        """Whether the renames write the tags of the album into the music
+        tracks: the setting is on and the file mode is not a hard link."""
+        return bool(self.value("music_write_tags")) and (
+            self._config.get("file_mode", MOVE) != LINK
+        )
+
     # ------------------------------------------------------ Notifications
 
     def notify_values(self) -> Dict[str, str]:
@@ -371,6 +384,8 @@ class Settings:
                         "library_weekly",
                         "auto_replace",
                         "music_better_version",
+                        "music_write_tags",
+                        "music_replace_tags",
                     )
                     and isinstance(value, bool)
                 )

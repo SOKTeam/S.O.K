@@ -342,33 +342,50 @@ class MusicBrainzApi(BaseAPI):
         Returns:
             Dictionary containing release details with tracks.
         """
-        params = {"inc": "artists+recordings+labels+release-groups", "fmt": "json"}
+        params = {
+            "inc": "artists+recordings+labels+release-groups+genres+artist-credits",
+            "fmt": "json",
+        }
 
         response = await self._make_request(
             f"release/{mbid}", params, headers=self._get_headers()
         )
 
         artist_credit = response.get("artist-credit", [{}])
-        artist_name = artist_credit[0].get("name", "") if artist_credit else ""
+        artist_name = _credit_name(artist_credit)
+        group = response.get("release-group") or {}
 
         tracks = []
         for medium in response.get("media", []):
             for track in medium.get("tracks", []):
+                credit = track.get("artist-credit") or []
                 tracks.append(
                     {
                         "position": track.get("position"),
+                        "disc": medium.get("position") or 1,
+                        "number": track.get("position"),
                         "title": track.get("title"),
                         "duration": track.get("length", 0),
+                        "artist": _credit_name(credit) or artist_name,
+                        "artist_id": _credit_id(credit),
+                        "recording_id": (track.get("recording") or {}).get("id"),
                     }
                 )
 
         return {
             "id": response.get("id"),
+            "source": "musicbrainz",
             "title": response.get("title"),
             "artist": artist_name,
+            "artist_id": _credit_id(artist_credit),
+            "release_group_id": group.get("id"),
             "release_date": response.get("date", ""),
             "country": response.get("country", ""),
             "barcode": response.get("barcode", ""),
+            # The genres most voted first: those of the album (release
+            # group), else of this edition.
+            "genres": _genres(group.get("genres") or response.get("genres")),
+            "poster_path": _cover_url(response.get("id")),
             "tracks": tracks,
             "track_count": len(tracks),
         }
@@ -441,6 +458,32 @@ class MusicBrainzApi(BaseAPI):
 
 # Releases that are not the own album of a track.
 OTHER_RELEASES = {"compilation", "live", "remix"}
+
+
+def _credit_name(credit: List[Dict[str, Any]]) -> str:
+    """The name of an artist credit: "Daft Punk feat. Pharrell Williams"."""
+    return "".join(
+        part.get("name", "") + part.get("joinphrase", "")
+        for part in credit
+        if isinstance(part, dict)
+    )
+
+
+def _credit_id(credit: List[Dict[str, Any]]) -> Optional[str]:
+    """The MusicBrainz id of the first artist of a credit."""
+    for part in credit:
+        if isinstance(part, dict) and (part.get("artist") or {}).get("id"):
+            return part["artist"]["id"]
+    return None
+
+
+def _genres(genres: Optional[List[Dict[str, Any]]]) -> List[str]:
+    """Genre names, most voted first, as "Electronic"."""
+    ranked = sorted(
+        (g for g in genres or [] if isinstance(g, dict) and g.get("name")),
+        key=lambda g: -(g.get("count") or 0),
+    )
+    return [str(g["name"]).title() for g in ranked]
 
 
 def _cover_url(release_id: Optional[str]) -> Optional[str]:

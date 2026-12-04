@@ -372,6 +372,50 @@ Each track of an album is named from the music format, with the artist, album
 and year of the album found online, and the title and number of its tags (or of
 its file name) (`MusicFileOperations.batch_target`).
 
+### Tags of the tracks
+
+With `music_write_tags` on (off by default; never in `link` mode, the file is
+the one of the torrent), a sort writes the information of the album found
+into each track it moves or copies, on the desktop (`BatchWorker._tagger`) and
+on the server (`Renamer`). `sok/file_operations/music_tags.py` reads and writes
+the tags with `mutagen` in MP3 (ID3), FLAC, M4A, OGG and Opus;
+`sok/file_operations/album_tags.py` says what to write.
+
+- **What.** The artist and the album artist, the album, the title, the track
+  and disc numbers with their totals (`"2/13"`; FLAC, OGG and Opus keep the
+  totals in `TRACKTOTAL` and `DISCTOTAL`), the year, one genre (the first the
+  service gives, the most voted for MusicBrainz) and the cover. From
+  MusicBrainz only, its identifiers: album, album artist, artist, release
+  group (not in M4A) and recording (`musicbrainz_trackid`).
+- **The details of the album.** Before the files move, `fetch_details()` asks
+  the music service for the details of each album (`get_details(...,
+  ContentType.ALBUM)`: one more request per album; for Deezer two, its own
+  track list giving the discs). An album whose details fail gets the fields of
+  its search result only. The id of an album is the id of the service
+  (`create_media_item`).
+- **Which track.** `match_track()` takes the only track of the album with the
+  title of the file (its tags, else its name, accents and case ignored), else
+  the one with its disc and number. A file matched to no track gets the fields
+  of the album only and keeps its title and number.
+- **Fill or replace.** `plan_tags()` fills only the empty fields; with
+  `music_replace_tags` it also changes the ones the track has. A number without
+  its total gets the total; a full date of the same year is kept. A field the
+  service does not give, or that S.O.K does not know (a comment, the encoder),
+  is never touched. A track with a cover keeps it; one without gets the cover
+  of the album at the size the service serves (`embed_url()`: 1200 px from the
+  Cover Art Archive, 1000 px from Deezer, 640 px from Spotify), downloaded once
+  per album, a JPEG or a PNG of 2 MB at most. The `cover.jpg` of the album
+  folder still follows `download_posters`.
+- **The history** keeps on each move the fields written (`Move.tags`, with
+  `cover`), what they were before (`Move.tags_before`, `None` for a field the
+  track did not have) or why they could not be written (`Move.tags_error`).
+  Undoing a moved track puts its old tags back (`restore_tags()`) and removes
+  the cover S.O.K added; a copy written into is deleted while its original is
+  there.
+- **When it fails** (`TagsError`: not an audio file, a file that cannot be
+  written), the track stays sorted with a warning: the result of the sort has
+  `tags` (the tracks written) and `tags_warnings`.
+
 ## From the home page
 
 Files dropped on the home page are sorted by `MediaTypeDetector`
@@ -633,8 +677,10 @@ place, and with another file there, it stays (`OCCUPIED`). The `.backup` of a
 replaced file is put back. A video converted to MKV (`Move.converted`, S.O.K
 Server) is deleted when its original is still there, else goes back where it
 was with the `.mkv` extension (`back_path()`). A copy whose track languages
-were written (`Move.languages`, S.O.K Server) is deleted the same way, its size
-no longer being the original's; the languages of a moved file stay written. A
+were written (`Move.languages`, S.O.K Server), or a music track whose tags
+were (`Move.tags`), is deleted the same way, its size no longer being the
+original's; the languages of a moved file stay written, the old tags of a
+moved track are put back (`Move.tags_before`). A
 poster is deleted once all its files are back. The
 folders the rename created are removed when they are empty (or hold only
 `.DS_Store`, `Thumbs.db` or `desktop.ini`). The UI runs it in `UndoWorker`.
