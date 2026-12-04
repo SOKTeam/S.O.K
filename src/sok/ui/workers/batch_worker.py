@@ -135,6 +135,7 @@ class BatchOrganizeWorker(BaseWorker):
         dest_path: str,
         organize: OrganizeBatch,
         config=None,
+        replacing: Optional[Dict[str, str]] = None,
     ):
         """Initialize the worker.
 
@@ -144,11 +145,14 @@ class BatchOrganizeWorker(BaseWorker):
             organize: Method of the file operations that moves the files,
                 such as VideoFileOperations.organize_movies_batch.
             config: Optional ConfigManager.
+            replacing: Source file -> the copy of the library it replaces
+                (a better version); passed to organize only when given.
         """
         super().__init__(config)
         self._mappings = mappings
         self._dest = dest_path
         self._organize = organize
+        self._replacing = dict(replacing or {})
         self._stop = False
         self._started = 0
 
@@ -178,11 +182,15 @@ class BatchOrganizeWorker(BaseWorker):
         report: Dict[str, Any]
         with record(content_kind(self._mappings[0][1])) as journal:
             try:
+                more: Dict[str, Any] = (
+                    {"replacing": self._replacing} if self._replacing else {}
+                )
                 report = self._organize(
                     mappings=self._mappings,
                     dest_path=str(self._dest),
                     dry_run=False,
                     progress_callback=self._on_progress,
+                    **more,
                 )
             except StopRequested:
                 # The report of the run is lost with the exception: what
@@ -216,3 +224,36 @@ class BatchOrganizeWorker(BaseWorker):
                 "stopped": stopped,
             }
         )
+
+
+# (key of the item, what it was checked for, [(source file, its target)]).
+CopiesJob = Tuple[Path, Tuple[Any, ...], List[Tuple[Path, Path]]]
+
+
+class CopiesWorker(BaseWorker):
+    """Worker that compares Ready items with the copies the library already
+    has, reading the files with mkvmerge (better_version.py): the page
+    compares them from their names at once, then asks this worker for the
+    ones a name could not tell.
+
+    Signals:
+        finished (dict): {key: (what it was checked for, [Verdict or None
+            per file])}.
+    """
+
+    finished = Signal(object)
+
+    def __init__(self, jobs: Sequence[CopiesJob], config=None):
+        super().__init__(config)
+        self._jobs = list(jobs)
+
+    def execute(self):
+        # sok.library reads the library with the file operations.
+        from sok.core.history import get_history
+        from sok.ui.components.organize.copies import compare_pairs
+
+        history = get_history()
+        results: Dict[Path, Any] = {}
+        for key, checked_for, pairs in self._jobs:
+            results[key] = (checked_for, compare_pairs(pairs, history, True))
+        self.finished.emit(results)

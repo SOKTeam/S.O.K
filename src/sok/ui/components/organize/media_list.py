@@ -97,6 +97,12 @@ class Entry:
             "stays", "failed"); see RowData.phase.
         moved_to: Where its first file went, once sorted.
         reason: Why it did not move, when it failed.
+        copies: The copy the library already has of each file, compared
+            (a Verdict of better_version.py, None for a file it lacks); None
+            while not checked. See components/organize/copies.py.
+        copies_for: The destination and targets the copies were checked
+            for: a new destination or match checks them again.
+        replace: The user tapped "Replace": the copies go to the trash.
     """
 
     files: List[Path]
@@ -109,6 +115,9 @@ class Entry:
     phase: str = ""
     moved_to: str = ""
     reason: str = ""
+    copies: Optional[List[Any]] = None
+    copies_for: Tuple[Any, ...] = ()
+    replace: bool = False
 
     @property
     def key(self) -> Path:

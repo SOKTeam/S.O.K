@@ -287,12 +287,15 @@ def _size(path: Path) -> Optional[int]:
 
 
 def judge(
-    new_file: Path, old_file: Path, history: Optional[HistoryStore] = None
+    new_file: Path,
+    old_file: Path,
+    history: Optional[HistoryStore] = None,
+    read_file: bool = True,
 ) -> Verdict:
     """The verdict of a new copy (still under its release name) against the
-    copy the library has."""
-    new = read_quality(new_file, None)
-    old = read_quality(old_file, history)
+    copy the library has; read_file=False reads no file (names only)."""
+    new = read_quality(new_file, None, read_file)
+    old = read_quality(old_file, history, read_file)
     verdict, reason = compare(new, old)
     return Verdict(
         verdict,

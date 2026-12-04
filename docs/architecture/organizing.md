@@ -262,6 +262,45 @@ again). The right column becomes a `RenameSummary`: covers, a dotted sheet
 Undo the renaming. Dropping new files clears the sorted items and goes back to
 `"idle"`.
 
+### A copy the library already has
+
+The Movies and TV shows pages (`compares_copies`) compare each Ready item with
+the copy the library already has of it, with
+[`sok.library.better_version`](/architecture/library-check/#a-better-version).
+For each file, `planned_target()` gives where it goes in the destination (the
+season folder on the disk for an episode), and
+`components/organize/copies.compare_pairs()` finds the copy there and
+compares the two from their names and the History, at once. When a name does
+not tell the resolution and MKVToolNix is there, `CopiesWorker` reads the
+files in the background and the verdicts are replaced. `Entry.copies` holds a
+`Verdict` per file (`None` for a file the library lacks), `Entry.copies_for`
+the destination and targets they were checked for: a new destination or a
+new result checks again and forgets `Entry.replace`.
+
+| State (`copies.state`) | Row                                                    | Sorted                         |
+| ---------------------- | ------------------------------------------------------ | ------------------------------ |
+| none                   | as usual                                               | yes                            |
+| `better`               | "Better version · 1080p → 4K", "to replace"            | after Replace                  |
+| `unsure`               | "Already in your library · quality unknown", "to pick" | after Replace                  |
+| `left`                 | "Already in your library · in 4K", "left"              | never, unless "Replace anyway" |
+| `partial` (a pack)     | "2 new · 1 already there"                              | the episodes the library lacks |
+
+A season pack is judged per episode: Replace sorts the better, unsure and new
+episodes and leaves the ones already there as good. An item that waits counts
+in "wait for your answer", not in the Ready count of the main key
+(`sortable()`, `sort_count()`); `ready_plan()` (Sort all) takes the same
+files.
+
+The scene shows the before / after (`CompareTable`: each criterion, the
+better side in the ink color, an unknown one in the caution color, the size
+for information, where each quality was read) or the episodes of a pack
+(`EpisodeVerdicts`), the trash path of the old copy and the subtitles kept,
+and a Replace key ("Replace anyway" for an item left, "Keep the old one" to
+take it back). The sort passes `replacing` (source file → old copy) to
+`BatchOrganizeWorker` and the organize method, which sends each old copy to
+the trash (`better_version.retire`) just before the new one takes its place,
+in the same History operation.
+
 The organize method of the file operations moves each file
 where `batch_target(item, file, alone)` says:
 
@@ -401,14 +440,16 @@ The "Behavior" settings apply to every page:
 | ------------------------ | --------------------------------------------------------------------------------- |
 | `file_mode`              | `move`, `link` (hard link) or `copy`: how the files reach their new place         |
 | `create_folders`         | Creates the missing folders. When off, a file whose folder is missing is an error |
-| `skip_duplicates`        | Leaves a file in place when its new name already exists                           |
+| `skip_duplicates`        | Leaves a file in place when its new name already exists (no desktop switch)       |
 | `backup_before_rename`   | Keeps the replaced file as `<name>.backup`                                        |
 | `log_operations`         | Writes each move to the log                                                       |
 | `download_posters`       | Saves the poster or cover of each item next to its files (see below)              |
 | `subtitles_follow_video` | Moves the subtitles of a video with it (see below)                                |
 
 Files are moved by `move_file` (`sok.file_operations.base_operations`). It
-replaces an existing file of the same name, unless `skip_duplicates` is on. A
+replaces an existing file of the same name, unless `skip_duplicates` is on (by
+default; the desktop no longer shows it: a movie or episode the library has is
+compared first, see [A copy the library already has](#a-copy-the-library-already-has)). A
 move to another drive is a copy followed by a deletion. If the move fails, the
 backup it made is put back.
 

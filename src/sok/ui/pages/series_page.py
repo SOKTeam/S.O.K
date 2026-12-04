@@ -31,6 +31,7 @@ from sok.core.series import season_folders
 from sok.file_operations import VideoFileOperations
 from sok.file_operations.detection import detect_sources
 from sok.media.video.series import Series
+from sok.ui.components.organize import copies as copies_ui
 from sok.ui.components.organize.media_list import STATUS_OK, Entry
 from sok.ui.components.organize.series_widgets import (
     EpisodeGrid,
@@ -78,6 +79,7 @@ class SeriesPage(BatchPage):
     factory_type = "tv"
     parse = staticmethod(parse_series)
     group_files = staticmethod(group_by_series)
+    compares_copies = True
 
     def __init__(self, parent: Optional[QWidget] = None):
         # Details of each series by id: seasons and episode titles.
@@ -171,7 +173,9 @@ class SeriesPage(BatchPage):
     def organize_method(self) -> Callable[..., Dict[str, Any]]:
         """Organize each series on its own, then merge the reports."""
 
-        def organize(mappings, dest_path, dry_run=False, progress_callback=None):
+        def organize(
+            mappings, dest_path, dry_run=False, progress_callback=None, replacing=None
+        ):
             by_series: Dict[int, Tuple[Any, List[Path]]] = {}
             for file, item in mappings:
                 by_series.setdefault(id(item), (item, []))[1].append(file)
@@ -190,6 +194,7 @@ class SeriesPage(BatchPage):
                     item,
                     dry_run=dry_run,
                     progress_callback=progress_callback,
+                    replacing=replacing,
                 )
                 for key in ("moved", "errors", "skipped", "subtitles"):
                     merged[key].extend(report.get(key, []))
@@ -272,7 +277,44 @@ class SeriesPage(BatchPage):
             return
         item = self._media_item(entry.candidate)
         details = self._details.get(self._series_id(entry.candidate) or "")
-        self._scene.set_extra(self._grid(entry, details) if item else None)
+        if item is not None and copies_ui.verdicts(entry):
+            self._scene.set_extra(self._episode_verdicts(entry, details))
+        else:
+            self._scene.set_extra(self._grid(entry, details) if item else None)
+        self._fit_scene()
+
+    def planned_target(self, item: Any, file: Path, dest: Path) -> Path:
+        """The season folder on the disk ("Saison 01"), as the sort does."""
+        base = os.path.join(str(dest), item.get_folder_structure()[0])
+        folder = self._ops.episode_folder(item, file.name, base)
+        return Path(folder) / self._ops.generate_new_filename(item, file.name)
+
+    def copies_extra(self, entry: Entry) -> Optional[QWidget]:
+        # The episodes of the pack, set by _show_scene.
+        return None
+
+    def _episode_verdicts(
+        self, entry: Entry, details: Optional[Dict[str, Any]]
+    ) -> copies_ui.EpisodeVerdicts:
+        """Each episode of the files and what it is against the library."""
+        titles = (details or {}).get("episodes") or {}
+        lines = []
+        pairs = sorted(
+            zip(entry.files, entry.copies or []),
+            key=lambda pair: tuple(n or 0 for n in self._episode(pair[0])),
+        )
+        for file, verdict in pairs[:12]:
+            season, episode = self._episode(file)
+            code = f"E{episode:02d}" if episode is not None else ""
+            key = (
+                f"S{season:02d}E{episode:02d}"
+                if season is not None and episode is not None
+                else ""
+            )
+            title = titles.get(key) or file.stem
+            text, kind = copies_ui.episode_verdict(verdict)
+            lines.append((code, str(title), text, kind))
+        return copies_ui.EpisodeVerdicts(lines)
 
     def scene_subtitle(self, item: Any, candidate: Dict[str, Any]) -> str:
         year = candidate_year(candidate)
