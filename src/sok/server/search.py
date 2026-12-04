@@ -59,6 +59,7 @@ from sok.core.series import (
     season_folders,
     series_identity,
 )
+from sok.file_operations.album_tags import preview_tags
 from sok.file_operations.book_operations import BookFileOperations
 from sok.file_operations.book_series import is_comic, same_name
 from sok.file_operations.comic_pdfs import (
@@ -72,6 +73,7 @@ from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
 from sok.file_operations.organize import FileListOrganizerMixin
 from sok.file_operations.remux import mkvmerge_path
+from sok.file_operations.tags_summary import describe as describe_tags
 from sok.file_operations.video_operations import VideoFileOperations
 from sok.library.copies import verdict_to_dict
 from sok.media.factory import create_media_item
@@ -216,6 +218,9 @@ class Searcher:
             "books": BookFileOperations(),
             "games": GameFileOperations(),
         }
+        # The details of the albums the scenes asked for, by album id: one
+        # request per album while the server runs (tags).
+        self._albums: Dict[str, Dict[str, Any]] = {}
 
     @property
     def _language(self) -> str:
@@ -371,6 +376,42 @@ class Searcher:
         sorts (album_tags.py)."""
         manager = self._manager(MediaType.MUSIC)
         return await manager.get_details(album_id, ContentType.ALBUM)
+
+    async def tags(self, row_id: int) -> Optional[Dict[str, Any]]:
+        """What a rename would write into the tracks of a music row, for its
+        scene (tags_summary.describe); None when the tags are not written
+        (setting off, hard links) or the row has no album yet."""
+        row = self._row(row_id)
+        if row["media_type"] != "music" or not self._settings.writes_tags():
+            return None
+        item = self.media_item(row)
+        if item is None:
+            return None
+        album_id = str(getattr(item, "id", "") or "")
+        details = self._albums.get(album_id) if album_id else None
+        if album_id and details is None:
+            try:
+                details = await self.album_details(album_id)
+            except (APIError, SearchStopped, ValueError) as exc:
+                # The table shows the fields of the search result only.
+                logger.warning("Details failed for album %s: %s", album_id, exc)
+                details = None
+            if isinstance(details, dict) and details:
+                if len(self._albums) >= 200:
+                    self._albums.pop(next(iter(self._albums)))
+                self._albums[album_id] = details
+        cover = bool((details or {}).get("poster_path") or poster_of(row))
+        ops = self.batch_ops("music")
+        previews = await asyncio.to_thread(
+            preview_tags,
+            sorted(json.loads(row["files"])),
+            item,
+            details,
+            bool(self._settings.value("music_replace_tags")),
+            ops.extract_info_from_filename,
+            cover,
+        )
+        return describe_tags(previews)
 
     async def _series_details(self, candidate: Dict[str, Any]) -> Optional[Dict]:
         """The seasons and the episode titles of a series; None if they fail."""

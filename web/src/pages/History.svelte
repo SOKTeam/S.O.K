@@ -376,6 +376,7 @@
             { label: t("web_transfer", "Transfer"), value: transferOf(open) },
             ...languageFacts(open),
             ...metadataFacts(open),
+            ...tagsFacts(open),
           ]
         : [],
   );
@@ -420,6 +421,34 @@
         label: t("web_fact_metadata_not_written", "Information not written"),
         value: tn("web_videos", failed, "{n} video", "{n} videos"),
         tone: "caution",
+      });
+    }
+    return list;
+  }
+
+  /** The music tracks a rename wrote the tags into, those it could not, and,
+   * for moved tracks, that Undo puts their old tags back. */
+  function tagsFacts(op: Operation): Fact[] {
+    const written = op.files.filter((file) => file.tags?.length);
+    const failed = op.files.filter((file) => file.tags_error).length;
+    const list: Fact[] = [];
+    if (written.length) {
+      list.push({
+        label: t("history_field_tags", "Information written"),
+        value: tn("web_n_tracks", written.length, "{n} track", "{n} tracks"),
+      });
+    }
+    if (failed) {
+      list.push({
+        label: t("web_fact_metadata_not_written", "Information not written"),
+        value: tn("web_n_tracks", failed, "{n} track", "{n} tracks"),
+        tone: "caution",
+      });
+    }
+    if (written.some((file) => file.mode === "move")) {
+      list.push({
+        label: t("history_field_old_tags", "Old information"),
+        value: t("history_old_tags_kept", "put back by Undo"),
       });
     }
     return list;

@@ -8,7 +8,8 @@
 # See LICENSE for license information
 #
 # ===----------------------------------------------------------------------=== #
-"""The rows of the tabs: /api/rows, /api/rows/{id}, /api/rows/{id}/search.
+"""The rows of the tabs: /api/rows, /api/rows/{id}, /api/rows/{id}/search,
+/api/rows/{id}/tags.
 
 An error gives a code in "detail": unknown_type, unknown_row,
 invalid_selection, invalid_destination, invalid_folder,
@@ -87,6 +88,17 @@ def list_rows(type: str, request: Request) -> dict:
 def read_row(row_id: int, request: Request) -> dict:
     try:
         return searcher(request).row(row_id)
+    except UnknownRow:
+        raise _not_found()
+
+
+@router.get("/{row_id}/tags")
+async def read_tags(row_id: int, request: Request) -> dict:
+    """What a rename would write into the tracks of a music row: {"tags":
+    {"rows", "completed", "total"}}, or {"tags": null} when the tags are
+    not written (music_write_tags off, hard links) or before a match."""
+    try:
+        return {"tags": await searcher(request).tags(row_id)}
     except UnknownRow:
         raise _not_found()
 

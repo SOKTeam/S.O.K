@@ -106,6 +106,7 @@
   type Block =
     | "folders"
     | "behavior"
+    | "music"
     | "auto"
     | "library"
     | "notifications"
@@ -118,6 +119,7 @@
   const BLOCKS: Block[] = [
     "folders",
     "behavior",
+    "music",
     "auto",
     "library",
     "notifications",
@@ -346,6 +348,20 @@
             "web_write_metadata_hint",
             "A movie gets its title, year, director, genres, summary and poster; an episode its series, season, number and title. MKV and MP4 only.",
           ),
+  );
+
+  // The tags of the music tracks: copy or move only.
+  const tagsPossible = $derived(mode !== "link");
+  const tagsText = $derived(
+    mode === "link"
+      ? t(
+          "music_write_tags_link",
+          "Not with hard links: the track is the one of the torrent, it must not change. Choose Copy or Move.",
+        )
+      : t(
+          "music_write_tags_hint",
+          "Artist, album, title, track and disc numbers, year, genre, cover, and the MusicBrainz identifiers. With Replace off, only the empty fields are filled. A field the service does not know is never erased. MP3, FLAC, M4A, OGG and Opus.",
+        ),
   );
 
   // A track without a sure language: sort anyway, or the row waits.
@@ -805,6 +821,49 @@
         </div>
       </section>
 
+      <!-- Music -->
+      <section
+        data-block="music"
+        class="grid grid-cols-[200px_minmax(0,1fr)] gap-x-6 border-t border-line py-6 max-[699px]:grid-cols-1 max-[699px]:gap-y-3 max-[699px]:py-[18px]"
+      >
+        {@render head(
+          t("music", "Music"),
+          t("web_music_short", "The albums: their format and their information."),
+        )}
+        <div>
+          <!-- A FLAC replaces the same track in MP3. -->
+          <Switch
+            label={t("music_better_version", "Replace an MP3 with a FLAC")}
+            checked={Boolean(data.settings.music_better_version)}
+            onchange={(checked) => save({ settings: { music_better_version: checked } })}
+          />
+          {@render hint(
+            t(
+              "web_music_better_version_hint",
+              "An album in FLAC replaces the same tracks in MP3 in your library; the old ones go to the S.O.K trash. Off: both stay.",
+            ),
+          )}
+          <!-- Written into the tracks: never with hard links. -->
+          <Switch
+            label={t("music_write_tags", "Write the information into the tracks")}
+            checked={tagsPossible && Boolean(data.settings.music_write_tags)}
+            disabled={!tagsPossible}
+            onchange={(checked) => save({ settings: { music_write_tags: checked } })}
+          />
+          <div class="pl-4">
+            <Switch
+              label={t("music_replace_tags", "Replace the information already there")}
+              checked={tagsPossible &&
+                Boolean(data.settings.music_write_tags) &&
+                Boolean(data.settings.music_replace_tags)}
+              disabled={!tagsPossible || !data.settings.music_write_tags}
+              onchange={(checked) => save({ settings: { music_replace_tags: checked } })}
+            />
+          </div>
+          {@render hint(tagsText)}
+        </div>
+      </section>
+
       <!-- Automatic sorting -->
       <section
         data-block="auto"
@@ -872,20 +931,6 @@
               t(
                 "web_auto_replace_hint",
                 "When a movie or an episode arrives in a better quality, and that is sure, it replaces the one in your library; the old one goes to the S.O.K trash. When in doubt, it waits for Replace.",
-              ),
-            )}
-          </div>
-          <!-- The music: a FLAC replaces the same track in MP3. -->
-          <div class="mt-3">
-            <Switch
-              label={t("music_better_version", "Replace an MP3 with a FLAC")}
-              checked={Boolean(data.settings.music_better_version)}
-              onchange={(checked) => save({ settings: { music_better_version: checked } })}
-            />
-            {@render hint(
-              t(
-                "web_music_better_version_hint",
-                "An album in FLAC replaces the same tracks in MP3 in your library; the old ones go to the S.O.K trash. Off: both stay.",
               ),
             )}
           </div>

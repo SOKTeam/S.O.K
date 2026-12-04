@@ -141,3 +141,81 @@ def test_never_with_hard_links(tmp_path, monkeypatch, media_manager):
         assert done["status"] == "done"
         assert done["result"]["tags"] == 0
         assert read_tags(str(sorted_tracks(lib)[0])).values == {}
+
+
+# ------------------------------------------------------------ the scene
+
+
+@contextmanager
+def scanned(tmp_path, monkeypatch, media_manager, **settings):
+    """Discovery arrives and is scanned, not renamed."""
+    downloads, library = tmp_path / "downloads", tmp_path / "music"
+    album = downloads / "Daft Punk - Discovery (2001)"
+    album.mkdir(parents=True)
+    shutil.copy(FIXTURES / "track.mp3", album / "01 - One More Time.mp3")
+    shutil.copy(FIXTURES / "track.flac", album / "02 - Aerodynamic.flac")
+    shutil.copy(FIXTURES / "track.ogg", album / "03 - Digital Love.ogg")
+    library.mkdir()
+    asked = []
+    details = media_manager.get_details
+
+    async def get_details(item_id, content_type, **kwargs):
+        if content_type == ContentType.ALBUM:
+            asked.append(item_id)
+            return DISCOVERY
+        return await details(item_id, content_type, **kwargs)
+
+    monkeypatch.setattr(media_manager, "get_details", get_details)
+    with TestClient(create_app(tmp_path)) as client:
+        client.post(
+            "/api/setup", json={"username": "william", "password": "correct horse"}
+        )
+        client.patch(
+            "/api/settings",
+            json={
+                "settings": {"language": "en", **settings},
+                "folders": {"sources": [str(downloads)], "music": [str(library)]},
+            },
+        )
+        client.post("/api/scans")
+        wait(client, "/api/scans/current", "scan")
+        (row,) = client.get("/api/rows", params={"type": "music"}).json()["rows"]
+        yield client, row, asked
+
+
+def test_the_scene_shows_what_a_rename_writes(tmp_path, monkeypatch, media_manager):
+    with scanned(
+        tmp_path, monkeypatch, media_manager, music_write_tags=True, file_mode="move"
+    ) as (client, row, asked):
+        tags = client.get(f"/api/rows/{row['id']}/tags").json()["tags"]
+
+        rows = {r["field"]: r for r in tags["rows"]}
+        assert tags["total"] == 3 and tags["completed"] == 3
+        assert rows["title"]["was"] == {
+            "kind": "none",
+            "value": "",
+            "k": 0,
+            "n": 0,
+            "low": "",
+            "high": "",
+            "no_total": False,
+        }
+        assert rows["title"]["written"]["kind"] == "count"
+        assert rows["genre"]["written"]["value"] == "Electro"
+        assert rows["genre"]["changed"] is True
+        assert rows["cover"]["written"]["kind"] == "album_cover"
+        # Asked once per album.
+        client.get(f"/api/rows/{row['id']}/tags")
+        assert asked == ["302127"]
+
+
+def test_the_scene_has_no_tags_when_they_are_not_written(
+    tmp_path, monkeypatch, media_manager
+):
+    with scanned(
+        tmp_path, monkeypatch, media_manager, music_write_tags=True, file_mode="link"
+    ) as (client, row, asked):
+        assert client.get(f"/api/rows/{row['id']}/tags").json() == {"tags": None}
+        assert asked == []
+    with scanned(tmp_path / "off", monkeypatch, media_manager) as (client, row, _):
+        assert client.get(f"/api/rows/{row['id']}/tags").json() == {"tags": None}

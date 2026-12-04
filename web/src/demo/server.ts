@@ -8,6 +8,7 @@ import { pickLanguage } from "../lib/format";
 import type { Operation, ProcessedFile, UndoReport } from "../lib/history";
 import type { Rename } from "../lib/renames.svelte";
 import type { Row } from "../lib/rows";
+import type { Cell, TagRow, Tags } from "../lib/tags";
 import type { Counts, Scan, Source, Summary, ToCheck } from "../lib/scan.svelte";
 import type { SettingsChange, SettingsData } from "../lib/settings.svelte";
 import type { WatchStatus } from "../lib/watch.svelte";
@@ -604,6 +605,39 @@ function changeSettings(change: SettingsChange): SettingsData {
 
 // ------------------------------------------------------------- Routes
 
+/** The tags of a demo album: its tracks have none, S.O.K writes them all. */
+function demoTags(row: Row): Tags | null {
+  const on = settings.settings.music_write_tags && settings.settings.file_mode !== "link";
+  if (!on || row.media_type !== "music" || row.selected === null) return null;
+  const candidate = row.candidates[row.selected];
+  const n = row.files.length;
+  const none: Cell = { kind: "none", value: "", k: 0, n: 0, low: "", high: "", no_total: false };
+  const value = (text: string): Cell => ({ ...none, kind: text ? "value" : "none", value: text });
+  const written = (field: string, cell: Cell): TagRow => ({
+    field,
+    was: none,
+    written: cell,
+    changed: cell.kind !== "none",
+  });
+  const year = candidate?.year ? String(candidate.year) : "";
+  return {
+    rows: [
+      written("artist", value(candidate?.by ?? "")),
+      written("albumartist", value(candidate?.by ?? "")),
+      written("album", value(candidate?.title ?? "")),
+      written("title", { ...none, kind: "count", k: n, n }),
+      written("tracknumber", { ...none, kind: "numbers", low: `1/${n}`, high: `${n}/${n}` }),
+      written("discnumber", { ...none, kind: "numbers", low: "1/1", high: "1/1" }),
+      written("date", value(year)),
+      written("genre", none),
+      written("cover", { ...none, kind: "album_cover" }),
+      written("musicbrainz", none),
+    ],
+    completed: n,
+    total: n,
+  };
+}
+
 type Body = Record<string, unknown>;
 
 /** The texts of a language: the translation files of S.O.K. */
@@ -717,7 +751,12 @@ async function answer(method: string, path: string, query: URLSearchParams, body
       return clone(watch);
   }
 
-  let match = path.match(/^\/api\/rows\/(\d+)(\/search)?$/);
+  let match = path.match(/^\/api\/rows\/(\d+)\/tags$/);
+  if (match && method === "GET") {
+    return { tags: demoTags(rowOf(Number(match[1]))) };
+  }
+
+  match = path.match(/^\/api\/rows\/(\d+)(\/search)?$/);
   if (match) {
     const row = rowOf(Number(match[1]));
     if (method === "PATCH") {

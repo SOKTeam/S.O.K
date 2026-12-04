@@ -10,6 +10,7 @@
   import Gauge from "../components/media/Gauge.svelte";
   import Thumb from "../components/media/Thumb.svelte";
   import CompareTable from "../components/scene/CompareTable.svelte";
+  import TagsTable from "../components/scene/TagsTable.svelte";
   import Facts, { type Fact } from "../components/scene/Facts.svelte";
   import Fan from "../components/scene/Fan.svelte";
   import TrackLanguages from "../components/scene/TrackLanguages.svelte";
@@ -45,6 +46,7 @@
     isComic,
     platformOf,
     loadRows,
+    loadTags,
     matchOf,
     posterUrl,
     searchRow,
@@ -58,6 +60,7 @@
     type Row,
     type TrackChoice,
   } from "../lib/rows";
+  import type { Tags } from "../lib/tags";
   import { undo } from "../lib/history";
   import { renames, startRename } from "../lib/renames.svelte";
   import { analysis, refreshSummary, startScan, type RowStatus } from "../lib/scan.svelte";
@@ -179,6 +182,35 @@
   const episodic = $derived(mediaType === "tv");
   // Music: a grid of covers, an album or a track per tile, counted in tracks.
   const music = $derived(mediaType === "music");
+
+  // The tags a rename writes into the tracks of the album open: asked again
+  // when the album, its match or the settings change.
+  let tags = $state<{ key: string; tags: Tags } | null>(null);
+  const tagsKey = $derived(
+    music && open && open.selected !== null
+      ? [
+          open.id,
+          open.selected,
+          open.files.length,
+          mode,
+          settings.data?.settings.music_write_tags,
+          settings.data?.settings.music_replace_tags,
+        ].join(":")
+      : "",
+  );
+  $effect(() => {
+    const key = tagsKey;
+    const id = open?.id;
+    if (!key || id === undefined || !settings.data?.settings.music_write_tags || mode === "link") {
+      return;
+    }
+    loadTags(id)
+      .then((found) => {
+        if (key === tagsKey) tags = found ? { key, tags: found } : null;
+      })
+      .catch(() => {});
+  });
+  const openTags = $derived(tags && tags.key === tagsKey ? tags.tags : null);
   const games = $derived(mediaType === "games");
   // The consoles the games are recognized on, for the empty screen.
   const CONSOLES = [
@@ -2038,6 +2070,9 @@
             {#if packFacts.length}
               <div class="mt-[18px] w-full"><Facts facts={packFacts} /></div>
             {/if}
+          {:else if openTags}
+            <!-- What S.O.K writes into the tracks (music_write_tags). -->
+            <div class="mt-[26px] w-full"><TagsTable tags={openTags} /></div>
           {:else}
             <div class="mt-[18px] grid w-full">
               {#each open.files.slice(0, TRACKS_SHOWN) as file (file.path)}

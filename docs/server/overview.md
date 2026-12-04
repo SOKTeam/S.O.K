@@ -141,6 +141,7 @@ JSON under `/api`. FastAPI's own `/docs` page is turned off.
 | `GET /api/rows/{id}`                   | Yes   | One row                                                                                                                          |
 | `PATCH /api/rows/{id}`                 | Yes   | `{selected?, destination?, folder?}`: picks a candidate (the row is then Ready), a destination folder, or the folder of a series |
 | `POST /api/rows/{id}/search`           | Yes   | `{query?}`: searches the row again, with the text typed; `409` when a key stops it                                               |
+| `GET /api/rows/{id}/tags`              | Yes   | What a rename writes into the tracks of a music row (`{tags: {rows, completed, total}}`), `{tags: null}` when it writes nothing |
 | `POST /api/renames`                    | Yes   | `{type, rows?}`: renames the Ready rows of a tab (`202`, `{"id"}`); see [Renames](#renames)                                      |
 | `GET /api/renames/current`             | Yes   | The last rename: its progress, then its result                                                                                   |
 | `GET /api/history`                     | Yes   | The operations of the history, newest first (see [History](#history))                                                            |
