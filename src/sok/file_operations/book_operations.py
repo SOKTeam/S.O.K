@@ -46,6 +46,7 @@ from sok.file_operations.book_series import (
     numbered_title,
     parse_comic_name,
     read_comicinfo,
+    same_name,
 )
 from sok.file_operations.comic_pdfs import comic_pdfs, is_pdf
 from sok.file_operations.organize import FileListOrganizerMixin
@@ -534,6 +535,12 @@ class BookFileOperations(
             if not title and file.suffix.lower() == ".cbz":
                 title = read_comicinfo(file).get("title")
             values["title"] = title or ""
+            # The same name as the series found online: written as the
+            # service writes it ("one piece" gives One Piece, "asterix"
+            # Astérix). Another name (a translation) is never taken.
+            found = str(getattr(media_item, "title", None) or "")
+            if found and same_name(found, values["series"]):
+                values["series"] = found
         else:
             values["series"], values["title"] = values["title"], ""
         return values
@@ -569,6 +576,8 @@ class BookFileOperations(
         return {
             "id": f"file:{file_path.name}",
             "from_file": True,
+            # The kind ComicInfo.xml gives: a manga, or nothing sure.
+            **({"comic_kind": "manga"} if sheet.get("manga") else {}),
             "title": values["title"] or found["series"],
             "authors": sheet.get("authors") or [],
             "publisher": sheet.get("publisher"),

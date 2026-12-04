@@ -59,7 +59,7 @@ from sok.core.series import (
     series_identity,
 )
 from sok.file_operations.book_operations import BookFileOperations
-from sok.file_operations.book_series import is_comic
+from sok.file_operations.book_series import is_comic, same_name
 from sok.file_operations.comic_pdfs import (
     BOOK,
     COMIC,
@@ -789,7 +789,7 @@ class Searcher:
             "folder_pending": bool(row["folder_pending"]),
             # The series of a book, read at the scan (book_series): {"key",
             # "name", "number", "source"}; the web gathers the rows of one key.
-            "series": json.loads(row["series"] or "null") or None,
+            "series": _series(row, candidate, files),
             # The PDF of a book row: {"images_only", "choice"} (comic_pdfs),
             # None for any other row.
             "pdf": _pdf(row, files),
@@ -934,7 +934,37 @@ def _candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:
         "series": candidate.get("series"),
         "series_number": candidate.get("series_number"),
         "series_source": candidate.get("series_source"),
+        # A comic series: the service that found it (anilist, comicvine),
+        # and its kind when it is sure (manga, comics).
+        "service": candidate.get("service"),
+        "comic_kind": candidate.get("comic_kind"),
     }
+
+
+# The services that find comic series.
+COMIC_SERVICES = ("anilist", "comicvine")
+
+
+def _series(
+    row: Any, candidate: Optional[Dict[str, Any]], files: List[str]
+) -> Optional[Dict[str, Any]]:
+    """The series of a book row, read at the scan. Matched with a comic
+    service: its name as the service writes it when it is the same name
+    ("one piece" gives One Piece, never a translation), and the title of
+    the volume, read from the file ("volume_title"; a service knows the
+    series, not the volume)."""
+    series = json.loads(row["series"] or "null") or None
+    if not series or not candidate or not files:
+        return series
+    if candidate.get("service") not in COMIC_SERVICES:
+        return series
+    found = str(candidate.get("title") or "")
+    if same_name(found, series.get("name") or ""):
+        series["name"] = found
+    local = BookFileOperations().comic_from_file(Path(files[0])) or {}
+    title = str(local.get("title") or "")
+    series["volume_title"] = "" if same_name(title, series["name"]) else title
+    return series
 
 
 def _pdf(row: Any, files: List[str]) -> Optional[Dict[str, Any]]:

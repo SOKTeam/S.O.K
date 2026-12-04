@@ -225,6 +225,32 @@ API_SERVICES: Dict[str, APIServiceConfig] = {
         env_var="",
         icon="",
     ),
+    "anilist": APIServiceConfig(
+        id="anilist",
+        name="AniList",
+        description="Manga series, free and without a key",
+        media_type="comics",
+        auth_type=AuthType.API_KEY,
+        group=APIGroup.FREE,
+        config_key="",
+        api_key_url="",
+        base_url="https://graphql.anilist.co",
+        env_var="",
+        icon="",
+    ),
+    "comicvine": APIServiceConfig(
+        id="comicvine",
+        name="Comic Vine",
+        description="Comic series and their issues (free key)",
+        media_type="comics",
+        auth_type=AuthType.API_KEY,
+        group=APIGroup.API_KEY,
+        config_key="comicvine_api_key",
+        api_key_url="https://comicvine.gamespot.com/api/",
+        base_url="https://comicvine.gamespot.com/api/",
+        env_var="COMICVINE_API_KEY",
+        icon="",
+    ),
     "igdb": APIServiceConfig(
         id="igdb",
         name="IGDB",
@@ -278,12 +304,13 @@ GROUP_LABELS = {
     APIGroup.RESTRICTIVE: ("api_group_restrictive", "Restrictive / Limited"),
 }
 
-CATEGORY_ORDER = ["video", "music", "books", "games", "images", "other"]
+CATEGORY_ORDER = ["video", "music", "books", "comics", "games", "images", "other"]
 
 CATEGORY_LABELS = {
     "video": ("category_video", "Movies and TV shows"),
     "music": ("category_music", "Music"),
     "books": ("category_books", "Books"),
+    "comics": ("category_comics", "Comics and manga"),
     "games": ("category_games", "Games"),
     "images": ("category_images", "Posters and covers"),
     "other": ("category_other", "Other services"),

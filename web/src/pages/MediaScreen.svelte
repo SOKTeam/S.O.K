@@ -15,7 +15,7 @@
   import { ApiError } from "../lib/api";
   import { posterColor } from "../lib/color";
   import { sizeText } from "../lib/disks";
-  import { errorText, searchErrorText } from "../lib/errors";
+  import { errorText, searchErrorText, serviceName } from "../lib/errors";
   import { i18n, t, tn } from "../lib/i18n.svelte";
   import { languageNames } from "../lib/format";
   import { setLight } from "../lib/light.svelte";
@@ -40,6 +40,7 @@
     existingFolder,
     titleOf,
     volumeCode,
+    type Candidate,
     type FolderMatch,
     type ListItem,
     type Row,
@@ -343,11 +344,19 @@
     return volumes.reduce((least, row) => (rank(row) < rank(least) ? row : least));
   }
 
-  /** "Series · 3 volumes · 1 volume to pick". */
+  /** "Series · 3 volumes · 1 volume to pick"; "Manga · 3 volumes" or
+   * "Comics · 3 volumes" when every volume is sure of it. */
   function seriesNote(volumes: Row[]): string {
     const waiting = volumes.filter((row) => statusOf(row) !== "ok").length;
+    const kinds = new Set(volumes.map((row) => matchOf(row)?.comic_kind ?? null));
+    const kind = kinds.size === 1 ? [...kinds][0] : null;
+    const n = volumes.length;
     return [
-      tn("batch_series_volumes", volumes.length, "Series · {n} volume", "Series · {n} volumes"),
+      kind === "manga"
+        ? tn("batch_manga_volumes", n, "Manga · {n} volume", "Manga · {n} volumes")
+        : kind === "comics"
+          ? tn("batch_comics_volumes", n, "Comics · {n} volume", "Comics · {n} volumes")
+          : tn("batch_series_volumes", n, "Series · {n} volume", "Series · {n} volumes"),
       waiting
         ? tn("batch_volumes_to_pick", waiting, "{n} volume to pick", "{n} volumes to pick")
         : "",
@@ -361,7 +370,22 @@
   function volumeTitle(row: Row): string {
     const match = matchOf(row);
     if (!match) return "";
+    if (match.service) return row.series?.volume_title ?? "";
     return match.from_file && match.title === row.series?.name ? "" : (match.title ?? "");
+  }
+
+  /** The service a match was found with: its own (a comic service), else
+   * the one of the media type. */
+  function foundWith(match: Candidate): string {
+    if (match.from_file) return t("batch_found_none", "no database");
+    return match.service ? serviceName(match.service) : service();
+  }
+
+  /** "Manga" or "Comics" when it is sure, else "". */
+  function comicKindText(match: Candidate | null | undefined): string {
+    if (match?.comic_kind === "manga") return t("batch_kind_manga", "Manga");
+    if (match?.comic_kind === "comics") return t("batch_kind_comics", "Comics");
+    return "";
   }
 
   function seriesBy(volumes: Row[]): string {
@@ -382,9 +406,10 @@
       ...new Set(
         volumes
           .filter((row) => statusOf(row) === "ok")
-          .map((row) =>
-            matchOf(row)?.from_file ? t("batch_found_none", "no database") : service(),
-          )
+          .map((row) => {
+            const match = matchOf(row);
+            return match ? foundWith(match) : "";
+          })
           .filter(Boolean),
       ),
     ];
@@ -698,6 +723,9 @@
         });
       }
       if (match?.isbn) list.push({ label: "ISBN", value: match.isbn });
+      if (comicKindText(match)) {
+        list.push({ label: t("batch_comic_type", "Type"), value: comicKindText(match) });
+      }
       if (match?.from_file) {
         list.push({
           label: t("batch_series_read_in", "Series read in"),
@@ -713,13 +741,8 @@
       list.push(...trackFacts(open));
       list.push({ label: t("web_mode", "Mode"), value: modeWord() });
     }
-    if (match?.from_file) {
-      list.push({
-        label: t("web_fact_found_via", "Recognized via"),
-        value: t("batch_found_none", "no database"),
-      });
-    } else if (match && service()) {
-      list.push({ label: t("web_fact_found_via", "Recognized via"), value: service() });
+    if (match && foundWith(match)) {
+      list.push({ label: t("web_fact_found_via", "Recognized via"), value: foundWith(match) });
     }
     return list;
   });
@@ -743,11 +766,17 @@
   }
 
   /** The line under the title of a comic read from its file: "Astérix ·
-   * Volume 38", or "Volume 103" when its title is the series. */
+   * Volume 38", or "Volume 103" when its title is the series; of a series a
+   * comic service found: "1997 · Eiichirō Oda · Volume 2". */
   function comicLine(row: Row): string {
     const match = matchOf(row);
-    if (!match?.from_file || match.series_number == null) return "";
+    if (!match || match.series_number == null) return "";
     const volume = t("batch_volume_n", "Volume {n}", { n: match.series_number });
+    if (match.service) {
+      // A series a comic service found: its year and authors, then the volume.
+      return [match.year, match.by, volume].filter(Boolean).join(" · ");
+    }
+    if (!match.from_file) return "";
     return match.series && match.series !== match.title ? `${match.series} · ${volume}` : volume;
   }
 

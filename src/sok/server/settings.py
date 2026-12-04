@@ -415,13 +415,15 @@ class Settings:
 
     @staticmethod
     def services() -> Dict[str, List[Dict[str, str]]]:
-        """The services a preferred_api_* setting can pick, per media type."""
+        """The services a preferred_api_* setting can pick, per media type,
+        and the comic services (AniList always, Comic Vine with a key: no
+        setting picks them)."""
         return {
             media_type: [
                 {"id": s.id, "name": s.name}
                 for s in get_services_by_media_type(media_type)
             ]
-            for media_type in PREFERRED_API_SETTINGS.values()
+            for media_type in (*PREFERRED_API_SETTINGS.values(), "comics")
         }
 
     def keys(self) -> List[Dict[str, Any]]:

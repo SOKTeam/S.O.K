@@ -34,6 +34,7 @@ from sok.file_operations.book_series import (
     FROM_FOLDER,
     FROM_NAME,
     is_comic,
+    same_name,
 )
 from sok.file_operations.book_operations import volume_text
 from sok.file_operations.comic_pdfs import (
@@ -57,7 +58,12 @@ from sok.ui.components.organize.media_list import (
     STATUS_PENDING,
     Entry,
 )
-from sok.ui.pages.batch_page import BatchPage, human_size, sized_image_url
+from sok.ui.pages.batch_page import (
+    SERVICE_NAMES,
+    BatchPage,
+    human_size,
+    sized_image_url,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -86,6 +92,21 @@ def describe_book(candidate: Dict[str, Any]) -> str:
     year = str(candidate.get("published_date") or "")[:4]
     text = f"{title} — {authors}" if authors else title
     return f"{text} ({year})" if year.isdigit() else text
+
+
+# The services that find comic series.
+COMIC_SERVICES = ("anilist", "comicvine")
+
+
+def comic_kind_text(candidate: Dict[str, Any]) -> str:
+    """ "Manga" or "Comics" when a comic service or ComicInfo.xml says so,
+    else "" (S.O.K does not guess)."""
+    kind = candidate.get("comic_kind")
+    if kind == "manga":
+        return tr("batch_kind_manga", "Manga")
+    if kind == "comics":
+        return tr("batch_kind_comics", "Comics")
+    return ""
 
 
 class BooksPage(BatchPage):
@@ -139,7 +160,15 @@ class BooksPage(BatchPage):
 
     def scene_subtitle(self, item: Any, candidate: Dict[str, Any]) -> str:
         """A comic read from its file: "Astérix · Volume 38", or "Volume
-        103" when the title is the series."""
+        103" when the title is the series. A comic series a service found:
+        its own subtitle, then the volume of the file."""
+        if candidate.get("service") in COMIC_SERVICES:
+            subtitle = super().scene_subtitle(item, candidate)
+            number = candidate.get("series_number")
+            if number is None:
+                return subtitle
+            volume = tr("batch_volume_n", "Volume {n}").format(n=volume_number(number))
+            return " · ".join(x for x in (subtitle, volume) if x)
         if not candidate.get("from_file"):
             return super().scene_subtitle(item, candidate)
         volume = tr("batch_volume_n", "Volume {n}").format(
@@ -169,20 +198,28 @@ class BooksPage(BatchPage):
         return Path(comics)
 
     def item_fields(self, entry: Entry) -> List[Tuple[str, str]]:
-        """A comic read from its file: where its series was read."""
+        """A comic: its type when it is sure (manga, comics), and where its
+        series was read when it comes from its file."""
         candidate = entry.candidate or {}
-        if not candidate.get("from_file"):
-            return []
-        return [
-            (
-                tr("batch_series_read_in", "Series read in"),
-                series_source_text(candidate.get("series_source") or ""),
+        fields = []
+        kind = comic_kind_text(candidate)
+        if kind:
+            fields.append((tr("batch_comic_type", "Type"), kind))
+        if candidate.get("from_file"):
+            fields.append(
+                (
+                    tr("batch_series_read_in", "Series read in"),
+                    series_source_text(candidate.get("series_source") or ""),
+                )
             )
-        ]
+        return fields
 
     def found_via(self, entry: Entry) -> str:
-        if (entry.candidate or {}).get("from_file"):
+        candidate = entry.candidate or {}
+        if candidate.get("from_file"):
             return tr("batch_found_none", "no database")
+        if candidate.get("service") in COMIC_SERVICES:
+            return SERVICE_NAMES[candidate["service"]]
         return super().found_via(entry)
 
     def scene_note(self, entry: Entry) -> str:
@@ -324,14 +361,33 @@ class BooksPage(BatchPage):
             series = self._series_info(entry.files[0])["series"]
             title = candidate.get("title") or ""
             return "" if title == series else title
+        if candidate.get("service") in COMIC_SERVICES:
+            # A service knows the series, not the title of the volume: the
+            # title is the one of the file.
+            local = BookFileOperations().comic_from_file(entry.files[0]) or {}
+            title = local.get("title") or ""
+            return "" if same_name(title, candidate.get("title") or "") else title
         item = self._media_item(entry.candidate, entry.files)
         return item.title if item is not None else entry.query
+
+    def _series_name(self, entries: List[Entry]) -> str:
+        """The name of a series, read from its files; written as the service
+        that found it writes it when it is the same name ("one piece" gives
+        One Piece), never a translation."""
+        series = self._series_info(entries[0].files[0])["series"] or ""
+        for entry in entries:
+            found = str((entry.candidate or {}).get("title") or "")
+            if (entry.candidate or {}).get("service") in COMIC_SERVICES and same_name(
+                found, series
+            ):
+                return found
+        return series
 
     def series_row(self, entries: List[Entry]) -> RowData:
         """A series: its name, its author, how many volumes, the format;
         the gauge of its least sure volume."""
         data = self._row_data(entries[0])
-        data.title = self._series_info(entries[0].files[0])["series"] or data.title
+        data.title = self._series_name(entries)
         data.unknown = False
         data.by = next(
             (
@@ -342,9 +398,25 @@ class BooksPage(BatchPage):
             "",
         )
         n = len(entries)
-        note = trn(
-            "batch_series_volumes", n, "Series · {n} volume", "Series · {n} volumes"
-        )
+        kinds = {(e.candidate or {}).get("comic_kind") for e in entries}
+        if kinds == {"manga"}:
+            note = trn(
+                "batch_manga_volumes", n, "Manga · {n} volume", "Manga · {n} volumes"
+            )
+        elif kinds == {"comics"}:
+            note = trn(
+                "batch_comics_volumes",
+                n,
+                "Comics · {n} volume",
+                "Comics · {n} volumes",
+            )
+        else:
+            note = trn(
+                "batch_series_volumes",
+                n,
+                "Series · {n} volume",
+                "Series · {n} volumes",
+            )
         to_pick = sum(1 for e in entries if e.status not in (STATUS_OK, STATUS_PENDING))
         if to_pick:
             note += " · " + trn(
@@ -394,7 +466,7 @@ class BooksPage(BatchPage):
         the numbers were read, the services, the format, and where the
         first volume goes."""
         first = entries[0]
-        series = self._series_info(first.files[0])["series"] or first.query
+        series = self._series_name(entries) or first.query
         images = []
         for entry in entries[:4]:
             item = self._media_item(entry.candidate, entry.files)

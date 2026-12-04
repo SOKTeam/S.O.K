@@ -22,9 +22,11 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QMessageBox, QVBoxLayout, QWi
 from sok.__version__ import __version__
 from sok.ui import message_box
 from sok.ui.components.base import KeyButton
-from sok.ui.components.settings.layout import Switch, SwitchLine, Lines
+from sok.ui.components.settings.layout import Lines, Switch, SwitchLine, _palette
 from sok.ui.i18n import tr
 from sok.ui.theme import ui_font
+
+COMICVINE_URL = "https://comicvine.gamespot.com/"
 
 # (translation key, default, setting) of each switch.
 OPTIONS = [
@@ -70,6 +72,14 @@ class AboutSection(QWidget):
         version_layout.addWidget(number, 1)
         lines.add(version)
 
+        # Comic Vine asks to be credited, with a link, wherever its data is
+        # shown.
+        self._credits = QLabel()
+        self._credits.setObjectName("SettingHint")
+        self._credits.setWordWrap(True)
+        self._credits.setOpenExternalLinks(True)
+        lines.add(self._credits)
+
         for _tr_key, _default, config_key in OPTIONS:
             line = SwitchLine()
             line.box.toggled.connect(
@@ -109,9 +119,29 @@ class AboutSection(QWidget):
             toggle.setChecked(self._config.get(key, False))
             toggle.blockSignals(False)
 
+    def _show_credits(self) -> None:
+        """The credit of the comic services; the link in the color of the
+        text of the theme, not the blue of the system."""
+        color = _palette(self)["ink-muted"]
+        link = (
+            f'<a href="{COMICVINE_URL}" style="color: {color};'
+            f' text-decoration: underline;">Comic Vine</a>'
+        )
+        self._credits.setText(
+            tr("about_comics_credit", "Comics data: {comicvine} and AniList.").format(
+                comicvine=link
+            )
+        )
+
+    def changeEvent(self, e):  # noqa: N802 - Qt API
+        super().changeEvent(e)
+        if e.type() in (e.Type.StyleChange, e.Type.PaletteChange):
+            self._show_credits()
+
     def retranslate(self):
         """Update translatable UI text."""
         self._version_lbl.setText(tr("version", "Version"))
+        self._show_credits()
         self.reset_btn.setText(tr("reset_settings", "Reset settings"))
         for tr_key, default, config_key in OPTIONS:
             self._lines[config_key].label.setText(tr(tr_key, default))

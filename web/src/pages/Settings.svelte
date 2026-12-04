@@ -472,6 +472,7 @@
     ["video", "preferred_api_video", () => t("web_sources_video", "Movies and TV shows")],
     ["music", "preferred_api_music", () => t("music", "Music")],
     ["books", "preferred_api_books", () => t("books", "Books")],
+    ["comics", null, () => t("category_comics", "Comics and manga")],
     ["games", "preferred_api_games", () => t("games", "Games")],
     ["images", null, () => t("web_sources_images", "Posters and covers")],
   ] as const;
@@ -1179,10 +1180,24 @@
                     ontoggle={() => toggle(`key:${service.id}`)}
                     onerror={(exc) => (error = errorText(exc))}
                   />
+                {:else if service.id === "anilist"}
+                  <Line
+                    label={service.name}
+                    value={t("settings_src_always_on", "No key, always on")}
+                    tone="muted"
+                  />
                 {:else}
                   <Line label={service.name} value={t("web_free", "Free")} tone="muted" />
                 {/if}
               {/each}
+              {#if mediaType === "comics" && !services.some( (s) => s.keys?.keys.every((k) => k.set) )}
+                {@render hint(
+                  t(
+                    "settings_comics_without_key",
+                    "Without a Comic Vine key, comics are sorted with ComicInfo.xml and the file name.",
+                  ),
+                )}
+              {/if}
             {/if}
           {/each}
           <p class="mt-2.5 text-[13px] leading-[1.5] text-faint">
@@ -1265,6 +1280,15 @@
         <div>
           <Line label={t("version", "Version")} value={data.about.version} />
           <Line label={t("web_data", "Data")} value={data.about.data} />
+          <!-- Comic Vine asks to be credited, with a link, wherever its data is shown. -->
+          <p class="mt-2 text-[13px] leading-[1.5] text-faint">
+            {#each t("about_comics_credit", "Comics data: {comicvine} and AniList.").split("{comicvine}") as part, i (i)}{#if i}<a
+                  class="underline"
+                  href="https://comicvine.gamespot.com/"
+                  target="_blank"
+                  rel="noreferrer">Comic Vine</a
+                >{/if}{part}{/each}
+          </p>
           <div class="mt-2.5">
             <a class="key key-sm" href={DOCS_URL} target="_blank" rel="noreferrer">
               {t("web_documentation", "Documentation")} ↗

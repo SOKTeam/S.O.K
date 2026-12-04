@@ -84,6 +84,8 @@ class ApiSection(QWidget):
         self._abouts: List[QLabel] = []
         self._keys: List[KeyButton] = []
         self._first_lines: Dict[str, ChoiceLine] = {}
+        # Under the comics while Comic Vine has no key: how they are sorted.
+        self._comics_hint: QLabel | None = None
         self._build()
         self._wire_oauth()
 
@@ -122,6 +124,20 @@ class ApiSection(QWidget):
                 self._fill_details(row, service)
                 self._rows[service.id] = row
                 layout.addWidget(row)
+            if category == "comics":
+                hint = QLabel()
+                hint.setObjectName("SettingHint")
+                hint.setWordWrap(True)
+                hint.setContentsMargins(0, 2, 0, 8)
+                hint.setProperty("tr_key", "settings_comics_without_key")
+                hint.setProperty(
+                    "tr_default",
+                    "Without a Comic Vine key, comics are sorted with"
+                    " ComicInfo.xml and the file name.",
+                )
+                self._abouts.append(hint)
+                self._comics_hint = hint
+                layout.addWidget(hint)
 
     def _get_service_config(self, service_id: str):
         """Get service configuration from registry.
@@ -218,6 +234,8 @@ class ApiSection(QWidget):
             if key:
                 return tr("key_configured", "Key configured"), "ok"
             return tr("not_connected", "Not connected"), "info"
+        if service.id == "anilist":
+            return tr("settings_src_always_on", "No key, always on"), "ok"
         if not service.config_key:
             return tr("settings_src_free", "Free"), "ok"
         if self._config.get_user_value(service.config_key, ""):
@@ -428,6 +446,10 @@ class ApiSection(QWidget):
         """Show the service searched first, and the state and key of each."""
         for category, line in self._first_lines.items():
             line.choice.set_value(self._config.get(PREFERRED_KEYS[category], ""))
+        if self._comics_hint is not None:
+            self._comics_hint.setVisible(
+                not self._config.get(API_KEY_CONFIG["comicvine"], "")
+            )
         for service in get_all_services():
             row = self._rows.get(service.id)
             if row is None:

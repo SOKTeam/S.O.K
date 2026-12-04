@@ -14,10 +14,12 @@ Books APIs package.
 Contains API implementations for book metadata services:
 - Google Books
 - Open Library
-- Goodreads (deprecated)
+- AniList (manga) and Comic Vine (comics)
 """
 
+from sok.apis.books.anilist_api import AniListApi
+from sok.apis.books.comicvine_api import ComicVineApi
 from sok.apis.books.google_books_api import GoogleBooksApi
 from sok.apis.books.open_library_api import OpenLibraryApi
 
-__all__ = ["GoogleBooksApi", "OpenLibraryApi"]
+__all__ = ["AniListApi", "ComicVineApi", "GoogleBooksApi", "OpenLibraryApi"]

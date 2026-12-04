@@ -116,6 +116,24 @@ def _lastfm_body(body: Any) -> Optional[str]:
     return None
 
 
+def _comicvine(key: str, _secret: str) -> Tuple[Dict, Dict, Any, Any]:
+    # Comic Vine refuses generic clients: S.O.K names itself.
+    from sok.apis.books.comicvine_api import USER_AGENT
+
+    params = {"api_key": key, "format": "json", "limit": "1"}
+    return params, {"User-Agent": USER_AGENT}, None, None
+
+
+def _comicvine_body(body: Any) -> Optional[str]:
+    """Comic Vine gives a status_code: 100 for a wrong key, 107 for the rate."""
+    if isinstance(body, dict):
+        if body.get("status_code") == 100:
+            return WRONG_KEY
+        if body.get("status_code") == 107:
+            return RATE_LIMITED
+    return None
+
+
 PROBES: Dict[str, Probe] = {
     "tmdb": Probe("GET", "https://api.themoviedb.org/3/authentication", _bearer),
     "tvdb": Probe(
@@ -147,6 +165,12 @@ PROBES: Dict[str, Probe] = {
         "https://www.googleapis.com/books/v1/volumes",
         _param("key", q="dune", maxResults="1"),
         wrong_statuses=frozenset({400}),
+    ),
+    "comicvine": Probe(
+        "GET",
+        "https://comicvine.gamespot.com/api/types/",
+        _comicvine,
+        read_body=_comicvine_body,
     ),
     "igdb": Probe(
         "POST",
@@ -230,7 +254,8 @@ async def check_key(
         return KeyCheck(service, from_body, detail)
     if status in (401, 403) or status in probe.wrong_statuses:
         return KeyCheck(service, WRONG_KEY, detail)
-    if status == 429:
+    if status == 429 or (service == "comicvine" and status == 420):
+        # Comic Vine answers 420 when it slows a client down.
         return KeyCheck(service, RATE_LIMITED, detail)
     if status < 400 or (service == "fanart" and status == 404):
         return KeyCheck(service, OK)
