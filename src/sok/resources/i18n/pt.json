@@ -1171,6 +1171,8 @@
     "web_library_settings_short": "A verificação das pastas de destino.",
     "web_library_weekly": "Verificar a biblioteca todas as semanas",
     "web_library_weekly_hint": "De noite, uma semana após a última verificação, quando nada mais está a correr. Só assinala: nada se mexe antes de corrigires.",
+    "web_auto_replace": "Substituir uma versão melhor sem perguntar",
+    "web_auto_replace_hint": "Quando um filme ou um episódio chega com melhor qualidade, e isso é certo, substitui o da tua biblioteca; o antigo vai para o lixo do S.O.K. Na dúvida, espera por «Substituir».",
     "web_library_trash_keep": "Esvaziar o lixo após",
     "web_library_trash_days": "Dias que um ficheiro fica no lixo",
     "web_library_days": "dias",

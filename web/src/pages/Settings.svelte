@@ -286,7 +286,6 @@
     ["create_folders", () => t("create_missing_folders", "Create missing folders")],
     ["download_posters", () => t("download_posters", "Download posters")],
     ["backup_before_rename", () => t("backup_before_rename", "Backup before rename")],
-    ["skip_duplicates", () => t("skip_duplicates", "Skip duplicates")],
     ["subtitles_follow_video", () => t("subtitles_follow_video", "Move subtitles with videos")],
   ] as const;
 
@@ -862,6 +861,20 @@
               min
             </label>
           </Line>
+          <!-- A better version for sure: no Replace to wait for. -->
+          <div class="mt-3">
+            <Switch
+              label={t("web_auto_replace", "Replace a better version without asking")}
+              checked={Boolean(data.settings.auto_replace)}
+              onchange={(checked) => save({ settings: { auto_replace: checked } })}
+            />
+            {@render hint(
+              t(
+                "web_auto_replace_hint",
+                "When a movie or an episode arrives in a better quality, and that is sure, it replaces the one in your library; the old one goes to the S.O.K trash. When in doubt, it waits for Replace.",
+              ),
+            )}
+          </div>
         </div>
       </section>
 

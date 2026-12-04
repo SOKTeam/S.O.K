@@ -21,6 +21,7 @@ key or a used quota stops the search (SearchStopped); the rows keep what
 they had.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -70,9 +71,12 @@ from sok.file_operations.comic_pdfs import (
 from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
 from sok.file_operations.organize import FileListOrganizerMixin
+from sok.file_operations.remux import mkvmerge_path
 from sok.file_operations.video_operations import VideoFileOperations
+from sok.library.copies import verdict_to_dict
 from sok.media.factory import create_media_item
 from sok.media.video.series import Series
+from sok.server import copies
 from sok.server.db import Database
 from sok.server.settings import COMICS, Settings
 from sok.file_operations.track_languages import KINDS, LANGUAGE_CODES
@@ -192,8 +196,17 @@ def api_language(language: str) -> str:
 class Searcher:
     """Search the rows, change them, and describe them for the tabs."""
 
-    def __init__(self, db: Database, config: ConfigManager, settings: Settings) -> None:
+    def __init__(
+        self,
+        db: Database,
+        config: ConfigManager,
+        settings: Settings,
+        history: Any = None,
+    ) -> None:
         self._db = db
+        # The History of the renames: the names the library's copies had
+        # (copies.compare).
+        self._history = history
         self._tracks = TrackCache(db)
         self._config = config
         self._settings = settings
@@ -286,6 +299,7 @@ class Searcher:
         if kind == "episode":
             self.refresh_folders([row_id])
         self.refresh_languages([row_id])
+        await asyncio.to_thread(self.refresh_copies, [row_id])
         self._release(row_id, before)
 
     def _matcher(self, kind: str) -> BatchMatcher:
@@ -398,10 +412,12 @@ class Searcher:
         track_language: Optional[Dict[str, Any]] = None,
         languages_forced: Optional[bool] = None,
         pdf_kind: Optional[str] = None,
+        replace: Optional[bool] = None,
     ) -> None:
         """Pick a candidate (the row is then Ready), a destination folder,
         the folder of a series that has several, the language of a track,
-        or what a PDF is (a comic or a book).
+        what a PDF is (a comic or a book), or whether a movie or an episode
+        replaces the copy the library has.
 
         Args:
             row_id: The row.
@@ -418,11 +434,14 @@ class Searcher:
             pdf_kind: COMIC or BOOK, for the PDF of a book row: kept for
                 the file (comic_pdfs), and the row is searched again as
                 what it now is.
+            replace: True replaces the copies the library has of its files
+                (Replace, Replace anyway), False keeps them (copies.py).
 
         Raises:
             UnknownRow: No row has this id.
             InvalidChange: invalid_selection, invalid_destination,
-                invalid_folder, invalid_track_language or invalid_pdf_kind.
+                invalid_folder, invalid_track_language, invalid_pdf_kind or
+                invalid_replace.
             SearchStopped: With pdf_kind, the search again stopped (a key
                 missing or refused, a quota used); the choice is kept.
         """
@@ -430,6 +449,17 @@ class Searcher:
         before = _sortable(row)
         if pdf_kind is not None:
             await self._set_pdf_kind(row, pdf_kind)
+            self._release(row_id, before)
+            return
+        if replace is not None:
+            if copies.describe(row, False) is None:
+                raise InvalidChange("invalid_replace")
+            with self._db.transaction() as conn:
+                conn.execute(
+                    "UPDATE rows SET replace_old = ? WHERE id = ?",
+                    (int(replace), row_id),
+                )
+            self._set_copies_pending([row_id])
             self._release(row_id, before)
             return
         choices = None
@@ -480,6 +510,8 @@ class Searcher:
         if selected is not None and row["kind"] == "episode":
             self.refresh_folders([row_id])
         self.refresh_languages([row_id])
+        if selected is not None or destination is not None or folder is not None:
+            await asyncio.to_thread(self.refresh_copies, [row_id])
         self._release(row_id, before)
 
     async def _set_pdf_kind(self, row: Any, kind: str) -> None:
@@ -557,6 +589,95 @@ class Searcher:
                 " released = MAX(released, ?) WHERE id = ?",
                 updates,
             )
+
+    # ------------------------------------------- A copy the library has
+
+    def auto_replace(self) -> bool:
+        """The setting auto_replace (copies.replaces)."""
+        return bool(self._settings.value("auto_replace"))
+
+    def refresh_copies(
+        self, row_ids: Optional[Iterable[int]] = None, release: bool = False
+    ) -> None:
+        """Compare again the Ready movies and episodes with the copies the
+        library has of them (copies.py): after an analysis, a search, a
+        choice, a rename (the library changed) or a change of the settings.
+
+        The user's answer (replace_old) stays while the row is compared for
+        the same destination and targets and against the same copies.
+
+        Args:
+            row_ids: These rows only; every video row when None.
+            release: A change of the user (the settings): a row that waited
+                and no longer does is released for the automatic sorting.
+        """
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                "SELECT * FROM rows WHERE media_type IN"
+                f" ({', '.join('?' * len(VIDEO_TYPES))})",
+                VIDEO_TYPES,
+            ).fetchall()
+        if row_ids is not None:
+            wanted = set(row_ids)
+            rows = [r for r in rows if r["id"] in wanted]
+        can_read = mkvmerge_path() is not None
+        updates = []
+        for row in rows:
+            found: Optional[Dict[str, Any]] = None
+            answer = row["replace_old"]
+            item = self.media_item(row) if row["status"] == STATUS_READY else None
+            destination = self.destination(row)
+            if item is not None and destination is not None:
+                files = json.loads(row["files"])
+                names = self.new_names(row["media_type"], item, files, destination)
+                targets = [os.path.join(destination, n) for n in names]
+                pairs = [(Path(f), Path(t)) for f, t in zip(files, targets)]
+                try:
+                    verdicts = copies.compare(pairs, self._history, can_read)
+                except OSError as exc:
+                    logger.warning("Copies of row %s not checked: %s", row["id"], exc)
+                    verdicts = [None] * len(files)
+                found = {
+                    "for": copies.checked_for(destination, targets),
+                    "verdicts": [verdict_to_dict(v) for v in verdicts],
+                }
+                before = copies.stored(row)
+                if (
+                    not before
+                    or before["for"] != found["for"]
+                    or _old_paths(before) != _old_paths(found)
+                ):
+                    answer = None
+            if found is not None and not any(found["verdicts"]):
+                found, answer = None, None
+            updates.append((json.dumps(found) if found else None, answer, row["id"]))
+        with self._db.transaction() as conn:
+            conn.executemany(
+                "UPDATE rows SET copies = ?, replace_old = ? WHERE id = ?", updates
+            )
+        self._set_copies_pending([u[-1] for u in updates], release)
+
+    def _set_copies_pending(self, row_ids: List[int], release: bool = False) -> None:
+        """Say again which rows wait for an answer about their copies.
+
+        With release, a row that waited and no longer does is released for
+        the automatic sorting."""
+        if not row_ids:
+            return
+        auto = self.auto_replace()
+        marks = ",".join("?" * len(row_ids))
+        with self._db.transaction() as conn:
+            rows = conn.execute(
+                f"SELECT * FROM rows WHERE id IN ({marks})", row_ids
+            ).fetchall()
+            for row in rows:
+                waits = copies.pending(row, auto)
+                freed = release and bool(row["copies_pending"]) and not waits
+                conn.execute(
+                    "UPDATE rows SET copies_pending = ?,"
+                    " released = MAX(released, ?) WHERE id = ?",
+                    (int(waits), int(freed), row["id"]),
+                )
 
     # ------------------------------------------------- Existing series folder
 
@@ -804,6 +925,12 @@ class Searcher:
             "track_languages": row_tracks(row, files, tracks, fill, to_mkv, writable)
             if video
             else None,
+            # The copies the library has of its files (copies.describe),
+            # None when it has none; and whether the row waits for Replace.
+            "copies": copies.describe(row, self.auto_replace(), self.destination(row))
+            if video
+            else None,
+            "copies_pending": bool(row["copies_pending"]),
             # What the scene shows without opening the files.
             "size": _size(files),
             "quality": _quality(files[0]) if files else None,
@@ -910,7 +1037,13 @@ def _sortable(row: Any) -> bool:
         and not row["folder_pending"]
         and not row["language_pending"]
         and not row["kind_pending"]
+        and not row["copies_pending"]
     )
+
+
+def _old_paths(found: Dict[str, Any]) -> List[Optional[str]]:
+    """The copies of the library a row was compared with."""
+    return [v["old_path"] if v else None for v in found["verdicts"]]
 
 
 def _candidate(candidate: Dict[str, Any]) -> Dict[str, Any]:

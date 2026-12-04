@@ -1171,6 +1171,8 @@
     "web_library_settings_short": "La verifica delle cartelle di destinazione.",
     "web_library_weekly": "Verifica la libreria ogni settimana",
     "web_library_weekly_hint": "Di notte, una settimana dopo l'ultima verifica, quando non gira nient'altro. Segnala soltanto: niente si sposta prima che tu corregga.",
+    "web_auto_replace": "Sostituisci una versione migliore senza chiedere",
+    "web_auto_replace_hint": "Quando un film o un episodio arriva in una qualità migliore, ed è certo, sostituisce quello della tua libreria; il vecchio va nel cestino di S.O.K. Nel dubbio, aspetta «Sostituisci».",
     "web_library_trash_keep": "Svuota il cestino dopo",
     "web_library_trash_days": "Giorni in cui un file resta nel cestino",
     "web_library_days": "giorni",

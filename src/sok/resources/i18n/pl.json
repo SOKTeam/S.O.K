@@ -1276,6 +1276,8 @@
     "web_library_settings_short": "Sprawdzanie folderów docelowych.",
     "web_library_weekly": "Sprawdzaj bibliotekę co tydzień",
     "web_library_weekly_hint": "W nocy, tydzień po ostatnim sprawdzeniu, gdy nic innego nie działa. Tylko zgłasza: nic się nie rusza, zanim nie poprawisz.",
+    "web_auto_replace": "Zastępuj lepszą wersję bez pytania",
+    "web_auto_replace_hint": "Gdy film lub odcinek przychodzi w lepszej jakości i jest to pewne, zastępuje ten z twojej biblioteki; stary trafia do kosza S.O.K. W razie wątpliwości czeka na „Zastąp”.",
     "web_library_trash_keep": "Opróżniaj kosz po",
     "web_library_trash_days": "Dni, przez które plik zostaje w koszu",
     "web_library_days": "dniach",

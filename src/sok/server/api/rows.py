@@ -57,6 +57,9 @@ class RowChange(BaseModel):
     languages_forced: Optional[bool] = None
     # What the PDF of a book row is; the row is then searched again.
     pdf_kind: Optional[Literal["comic", "book"]] = None
+    # A movie or episode the library has: true replaces its copy (Replace,
+    # Replace anyway), false keeps it.
+    replace: Optional[bool] = None
 
 
 class RowSearch(BaseModel):
@@ -90,8 +93,9 @@ def read_row(row_id: int, request: Request) -> dict:
 
 @router.patch("/{row_id}")
 async def change_row(row_id: int, change: RowChange, request: Request) -> dict:
-    """Pick a candidate, a destination, a folder, a track language, or say
-    what a PDF is; answers the row."""
+    """Pick a candidate, a destination, a folder, a track language, say
+    what a PDF is, or whether a copy of the library is replaced; answers
+    the row."""
     try:
         media_type = searcher(request).row(row_id)["media_type"]
         destinations = len(request.app.state.settings.folders()[media_type])
@@ -104,6 +108,7 @@ async def change_row(row_id: int, change: RowChange, request: Request) -> dict:
             change.track_language.model_dump() if change.track_language else None,
             change.languages_forced,
             change.pdf_kind,
+            change.replace,
         )
     except UnknownRow:
         raise _not_found()

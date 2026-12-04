@@ -1,6 +1,7 @@
 // The rows of a tab: GET /api/rows, PATCH /api/rows/{id}, POST …/search.
 
 import { api } from "./api";
+import type { Copies } from "./copies";
 import type { RowStatus } from "./scan.svelte";
 
 export interface Candidate {
@@ -118,6 +119,12 @@ export interface Row {
   pdf?: RowPdf | null;
   /** Whether it waits for the user to say comic or book (a PDF of images). */
   kind_pending?: boolean;
+  /** A movie or an episode the library already has (S.O.K Server 1.7):
+   * the verdict of each file; null when it has none. */
+  copies?: Copies | null;
+  /** Whether it waits for Replace (a better or unsure copy) or is left
+   * (every file already there as good): never sorted until then. */
+  copies_pending?: boolean;
 }
 
 export interface RowPdf {
@@ -203,10 +210,12 @@ export interface SeriesFolder {
 }
 
 /** The status the screens show: a series waiting for the choice of its
- * folder (or a video for its languages, a PDF of images for comic or book)
- * is to pick, though its match is Ready. */
+ * folder (or a video for its languages or for Replace, a PDF of images for
+ * comic or book) is to pick, though its match is Ready. */
 export function statusOf(row: Row): RowStatus {
-  return row.folder_pending || row.language_pending || row.kind_pending ? "ambiguous" : row.status;
+  return row.folder_pending || row.language_pending || row.kind_pending || row.copies_pending
+    ? "ambiguous"
+    : row.status;
 }
 
 /** The existing folder a row goes into, or null for a new one. */
@@ -244,6 +253,9 @@ export function changeRow(
     languages_forced?: boolean;
     /** What the PDF of a book row is; the row is then searched again. */
     pdf_kind?: "comic" | "book";
+    /** A movie or an episode the library has: true replaces its copy,
+     * false keeps it. */
+    replace?: boolean;
   },
 ): Promise<Row> {
   return api<Row>(`/api/rows/${id}`, { method: "PATCH", body: change });

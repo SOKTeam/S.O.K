@@ -1171,6 +1171,8 @@
     "web_library_settings_short": "The check of the destination folders.",
     "web_library_weekly": "Check the library each week",
     "web_library_weekly_hint": "At night, a week after the last check, when nothing else runs. It only reports: nothing moves before you fix.",
+    "web_auto_replace": "Replace a better version without asking",
+    "web_auto_replace_hint": "When a movie or an episode arrives in a better quality, and that is sure, it replaces the one in your library; the old one goes to the S.O.K trash. When in doubt, it waits for Replace.",
     "web_library_trash_keep": "Empty the trash after",
     "web_library_trash_days": "Days a file stays in the trash",
     "web_library_days": "days",

@@ -257,6 +257,7 @@ class Watcher:
                 "SELECT id, files FROM rows WHERE media_type = ? AND status = 'ok'"
                 " AND selected IS NOT NULL AND folder_pending = 0"
                 " AND language_pending = 0 AND kind_pending = 0"
+                " AND copies_pending = 0"
                 + (" AND released = 1" if released else "")
                 + " ORDER BY id",
                 (media_type,),

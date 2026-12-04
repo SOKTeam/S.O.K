@@ -59,6 +59,7 @@ from sok.file_operations.file_metadata import (
 )
 from sok.file_operations.remux import MKV, convertible
 from sok.file_operations.track_languages import TrackLanguageError, fill_languages
+from sok.server import copies
 from sok.server.db import Database
 from sok.server.events import EventBus
 from sok.server.history import History
@@ -225,7 +226,8 @@ class Renamer:
             rows = conn.execute(
                 "SELECT * FROM rows WHERE media_type = ? AND status = ?"
                 " AND selected IS NOT NULL AND folder_pending = 0"
-                " AND language_pending = 0 AND kind_pending = 0 ORDER BY id",
+                " AND language_pending = 0 AND kind_pending = 0"
+                " AND copies_pending = 0 ORDER BY id",
                 (media_type, STATUS_READY),
             ).fetchall()
         if row_ids is not None:
@@ -315,6 +317,7 @@ class Renamer:
         needed: Dict[int, int] = defaultdict(int)
         folder_of: Dict[int, str] = {}
         to_mkv = self._to_mkv()
+        auto = self._searcher.auto_replace()
         for row in rows:
             destination = self._searcher.destination(row)
             assert destination is not None
@@ -324,7 +327,7 @@ class Renamer:
                 # A missing destination fails on its own when renaming.
                 continue
             folder_of.setdefault(device, destination)
-            for file in json.loads(row["files"]):
+            for file in map(str, copies.files_to_sort(row, auto)):
                 try:
                     stat = os.stat(file)
                 except OSError:
@@ -369,6 +372,9 @@ class Renamer:
             if media_type == "tv":
                 self._remember_folders(plans, result)
             self._apply(plans, result)
+            if media_type in VIDEO_TYPES:
+                # The library changed: the copies of the rows still there.
+                await asyncio.to_thread(self._searcher.refresh_copies)
         except Exception as exc:  # noqa: BLE001 - the rename must end
             logger.exception("Rename %s failed", rename_id, exc_info=exc)
             self._finish(
@@ -398,10 +404,12 @@ class Renamer:
             )
 
     def _plan(self, row: Any) -> Tuple[Any, Any, str, List[Path]]:
-        """(row, media item, destination, files) of a row to rename."""
+        """(row, media item, destination, files) of a row to rename: the
+        files a rename takes now (copies.files_to_sort; all of them for a
+        row the library has none of)."""
         destination = self._searcher.destination(row)
         assert destination is not None
-        files = [Path(f) for f in json.loads(row["files"])]
+        files = copies.files_to_sort(row, self._searcher.auto_replace())
         return row, self._searcher.media_item(row), destination, files
 
     def _rename(
@@ -433,6 +441,15 @@ class Renamer:
         options: Dict[str, Any] = {}
         if media_type in VIDEO_TYPES:
             options["to_mkv"] = self._to_mkv()
+            # The copies of the library the new files replace: to the trash,
+            # in the same operation of the history.
+            auto = self._searcher.auto_replace()
+            options["replacing"] = {
+                source: old
+                for row, item, _, files in plans
+                if item is not None
+                for source, old in copies.replacing(row, files, auto).items()
+            }
         elif media_type == "books":
             comics = self._searcher.comics_folder()
             options["comics_path"] = comics or ""
@@ -528,13 +545,17 @@ class Renamer:
             why[error["file"]] = {"code": RENAME_FAILED, "message": error["error"]}
         with self._db.transaction() as conn:
             for row, _item, _dest, files in plans:
-                left = [str(f) for f in files if str(f) not in moved]
+                # The files of a season pack already in the library, as
+                # good, stay in the row without an error.
+                taken = {str(f) for f in files}
+                left = [f for f in json.loads(row["files"]) if f not in moved]
                 if not left:
                     conn.execute("DELETE FROM rows WHERE id = ?", (row["id"],))
                     continue
                 errors = {
                     path: why.get(path, {"code": RENAME_FAILED, "message": ""})
                     for path in left
+                    if path in taken
                 }
                 conn.execute(
                     "UPDATE rows SET files = ?, errors = ? WHERE id = ?",

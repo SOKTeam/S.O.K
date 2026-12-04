@@ -130,6 +130,9 @@ def change_settings(change: SettingsChange, request: Request) -> dict:
         # The file mode or the language settings may let rows go, or hold
         # them for the languages of their tracks.
         request.app.state.searcher.refresh_languages(release=True)
+    if change.settings or change.folders:
+        # New destinations, or auto_replace: the copies of the library.
+        request.app.state.searcher.refresh_copies(release=True)
     return _read(request)
 
 

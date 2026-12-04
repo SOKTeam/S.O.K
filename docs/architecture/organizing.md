@@ -269,7 +269,7 @@ the copy the library already has of it, with
 [`sok.library.better_version`](/architecture/library-check/#a-better-version).
 For each file, `planned_target()` gives where it goes in the destination (the
 season folder on the disk for an episode), and
-`components/organize/copies.compare_pairs()` finds the copy there and
+`sok.library.copies.compare_pairs()` finds the copy there and
 compares the two from their names and the History, at once. When a name does
 not tell the resolution and MKVToolNix is there, `CopiesWorker` reads the
 files in the background and the verdicts are replaced. `Entry.copies` holds a
@@ -284,6 +284,11 @@ new result checks again and forgets `Entry.replace`.
 | `unsure`               | "Already in your library · quality unknown", "to pick" | after Replace                  |
 | `left`                 | "Already in your library · in 4K", "left"              | never, unless "Replace anyway" |
 | `partial` (a pack)     | "2 new · 1 already there"                              | the episodes the library lacks |
+
+The rules (`state`, `files_to_sort`, `replacing`, `compare_pairs`) live in
+`sok.library.copies`, without Qt: S.O.K Server uses them too (see
+[A copy the library has](../server/overview.md#a-copy-the-library-has));
+`components/organize/copies.py` applies them to an `Entry`.
 
 A season pack is judged per episode: Replace sorts the better, unsure and new
 episodes and leaves the ones already there as good. An item that waits counts

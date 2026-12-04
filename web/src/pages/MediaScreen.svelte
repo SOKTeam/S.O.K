@@ -9,11 +9,14 @@
   import { screen } from "../lib/screen.svelte";
   import Gauge from "../components/media/Gauge.svelte";
   import Thumb from "../components/media/Thumb.svelte";
+  import CompareTable from "../components/scene/CompareTable.svelte";
   import Facts, { type Fact } from "../components/scene/Facts.svelte";
   import Fan from "../components/scene/Fan.svelte";
   import TrackLanguages from "../components/scene/TrackLanguages.svelte";
   import { ApiError } from "../lib/api";
   import { posterColor } from "../lib/color";
+  import { changeText, copiesLine, copiesStatus, filesToSort, qualityParts } from "../lib/copies";
+  import type { Verdict } from "../lib/copies";
   import { sizeText } from "../lib/disks";
   import { errorText, searchErrorText, serviceName } from "../lib/errors";
   import { i18n, t, tn } from "../lib/i18n.svelte";
@@ -689,6 +692,182 @@
     return settings.data?.folders.comics?.[0] ?? "";
   }
 
+  // ------------------------------------------- A copy the library has
+
+  /** The second line of a row the library has, before "was …": [text,
+   * part in ink]; null when the library has none of its files. */
+  function copiesText(row: Row): [string, string] | null {
+    const line = copiesLine(row);
+    if (!line) return null;
+    const there = `${t("copies_row_there", "Already in your library")} · `;
+    switch (line.kind) {
+      case "better":
+        return [`${t("copies_row_better", "Better version")} · `, line.change];
+      case "unknown":
+        return [there + t("copies_row_unknown", "quality unknown"), ""];
+      case "same":
+        return [there + t("copies_row_same", "same quality"), ""];
+      case "in":
+        return [there, t("copies_row_in", "in {quality}", { quality: line.quality })];
+      case "there_better":
+        return [there, t("copies_row_better_there", "better")];
+      case "pack":
+        return [packText(row), ""];
+    }
+  }
+
+  /** "3 better · 2 new · 1 already there" of a season pack. */
+  function packText(row: Row): string {
+    const pack = row.copies?.pack ?? {};
+    const parts: string[] = [];
+    if (pack.better) parts.push(tn("copies_pack_better", pack.better, "{n} better", "{n} better"));
+    if (pack.new) parts.push(tn("copies_pack_new", pack.new, "{n} new", "{n} new"));
+    if (pack.not_better) {
+      parts.push(
+        tn("copies_pack_there", pack.not_better, "{n} already there", "{n} already there"),
+      );
+    }
+    if (pack.unsure) parts.push(tn("copies_pack_unsure", pack.unsure, "{n} unsure", "{n} unsure"));
+    return parts.join(" · ");
+  }
+
+  /** The word at the right of a row the library has, while it waits. */
+  function copiesWord(row: Row): string {
+    switch (copiesStatus(row)) {
+      case "replace":
+        return t("copies_status_replace", "to replace");
+      case "pick":
+        return t("copies_status_pick", "to pick");
+      case "left":
+        return t("copies_status_left", "left");
+      default:
+        return "";
+    }
+  }
+
+  /** What an episode of a pack is: [text, tone]. */
+  function episodeVerdict(verdict: Verdict | null): [string, "ink" | "accent" | "faint"] {
+    if (!verdict) return [t("copies_episode_new", "new"), "ink"];
+    if (verdict.verdict === "better") return [changeText(verdict), "accent"];
+    if (verdict.verdict === "unsure") return [t("copies_episode_unsure", "unsure"), "accent"];
+    const old = qualityParts(verdict.old).resolution;
+    const there = t("copies_episode_there", "already there");
+    return [old ? `${there}, ${old}` : there, "faint"];
+  }
+
+  function readFromText(where: string): string {
+    const names: Record<string, string> = {
+      name: t("copies_from_name", "file name"),
+      history: t("copies_from_history", "original name"),
+      file: t("copies_from_file", "the file"),
+    };
+    return names[where] ?? where;
+  }
+
+  /** The destination of the scene of a movie the library has: where the
+   * old copy goes once replaced, else where it is, and why the file stays. */
+  const copiesPlace = $derived.by(() => {
+    const copies = open?.copies;
+    const verdict = copies?.files[0];
+    if (!open || !copies || !verdict || open.files.length !== 1) return null;
+    const goes = copies.replace || copies.state === "better";
+    if (goes) {
+      const days = Number(settings.data?.settings.library_trash_days ?? 30);
+      return {
+        label: tn(
+          "copies_old_to_trash",
+          days,
+          "The old one goes to the trash, {n} day",
+          "The old one goes to the trash, {n} days",
+        ),
+        path: verdict.trash,
+        note: "",
+      };
+    }
+    const note =
+      copies.state === "unsure"
+        ? t(
+            "copies_note_unsure",
+            "S.O.K cannot read the quality of the old file. <b>Your call.</b>",
+          )
+        : verdict.reason === "same"
+          ? t(
+              "copies_note_same",
+              "Your library already has it, <b>in the same quality</b>. This file stays where it is.",
+            )
+          : t(
+              "copies_note_better",
+              "Your library already has it, <b>better</b>. This file stays where it is.",
+            );
+    return { label: t("copies_already_here", "Already here"), path: verdict.old_path, note };
+  });
+
+  /** The sheet of a movie the library has: the subtitles of the old copy
+   * kept for the new one, once it goes. */
+  const copiesFacts = $derived.by<Fact[]>(() => {
+    const verdict = open?.copies?.files[0];
+    if (!open?.copies || !verdict || !(open.copies.replace || open.copies.state === "better")) {
+      return [];
+    }
+    return verdict.kept_subtitles.length
+      ? [
+          {
+            label: t("copies_subtitles_kept", "Subtitles kept"),
+            value: verdict.kept_subtitles.join(", "),
+          },
+        ]
+      : [];
+  });
+
+  /** The sheet of a season pack the library has: where the old qualities
+   * were read, what Replace sends to the trash, what stays. */
+  const packFacts = $derived.by<Fact[]>(() => {
+    const copies = open?.copies;
+    if (!open || !copies || open.files.length < 2) return [];
+    const ask = copies.replace || copies.state === "better" || copies.state === "unsure";
+    const sorted = new Set(filesToSort(open, ask).map((file) => file.path));
+    const list: Fact[] = [];
+    const leaving = copies.files.filter((v): v is Verdict => v !== null);
+    const read = [...new Set(leaving.filter((v) => v.old.resolution).map((v) => v.old.read_from))];
+    if (read.length) {
+      list.push({
+        label: t("copies_old_read_in", "Old quality read in"),
+        value: read.map(readFromText).sort().join(", "),
+      });
+    }
+    const trashed = open.files
+      .map((file, i) => [file, copies.files[i]] as const)
+      .filter(([file, v]) => v && sorted.has(file.path))
+      .map(([, v]) => v as Verdict);
+    if (trashed.length) {
+      const count = tn("copies_episodes", trashed.length, "{n} episode", "{n} episodes");
+      const bytes = trashed.reduce((sum, v) => sum + (v.old_size ?? 0), 0);
+      list.push({
+        label: t("copies_to_trash", "Goes to the trash"),
+        value: bytes ? `${count} · ${size(bytes)}` : count,
+      });
+    }
+    const stays = open.files.filter((file) => !sorted.has(file.path));
+    if (stays.length) {
+      list.push({
+        label: t("copies_stays", "Stays in the downloads"),
+        value: stays.map((file) => episodeCode(file)?.slice(3) ?? file.name).join(", "),
+      });
+    }
+    return list;
+  });
+
+  /** Replace the copies of the library with the open row, or no longer. */
+  async function setReplace(value: boolean) {
+    if (!open) return;
+    error = "";
+    try {
+      replace(await changeRow(open.id, { replace: value }));
+    } catch (exc) {
+      error = errorText(exc);
+    }
+  }
+
   function was(row: Row): string {
     const first = row.files[0]?.name ?? "";
     return row.files.length > 1
@@ -991,6 +1170,16 @@
       {t("web_status_to_pick", "to pick")}
       <Gauge notches={row.status === "ok" ? 2 : 0} />
     </span>
+  {:else if row.status === "ok" && copiesStatus(row)}
+    <span
+      class={[
+        "flex items-center gap-2.5 text-[12.5px]",
+        copiesStatus(row) === "left" ? "text-faint" : "text-accent-text",
+      ]}
+    >
+      {copiesWord(row)}
+      <Gauge notches={readyNotches(row)} />
+    </span>
   {:else if row.status === "ok"}
     <Gauge notches={readyNotches(row)} />
   {:else if row.status === "ambiguous"}
@@ -1269,7 +1458,21 @@
                       </small>{/if}
                   </div>
                   {#if episodic}
-                    <div class="mt-[3px] truncate text-[13px] text-faint">{seasonLine(row)}</div>
+                    <div class="mt-[3px] truncate text-[13px] text-faint">
+                      {seasonLine(row)}{#if row.copies}<span class="text-muted"
+                          >{` · ${packText(row)}`}</span
+                        >{/if}
+                    </div>
+                  {:else if copiesText(row)}
+                    {@const [line, ink] = copiesText(row) ?? ["", ""]}
+                    <!-- "Better version · 1080p → 4K · was …" -->
+                    <div class="mt-[3px] truncate text-[12.5px] text-muted">
+                      {line}{#if ink}<span class="text-ink">{ink}</span>{/if}<span
+                        class="font-mono text-[12px] text-faint"
+                      >
+                        · {was(row)}</span
+                      >
+                    </div>
                   {:else}
                     <div class="mt-[3px] truncate font-mono text-[12px] text-faint">{was(row)}</div>
                   {/if}
@@ -1734,6 +1937,37 @@
               </span>
             {/each}
           </div>
+          {#if open.copies}
+            <!-- The episodes of a pack the library has, and what each is. -->
+            <div class="mt-[18px] grid w-full">
+              {#each open.files as file, i (file.path)}
+                {@const [text, tone] = episodeVerdict(open.copies.files[i] ?? null)}
+                <div
+                  class="grid grid-cols-[52px_minmax(0,1fr)_auto] gap-3 border-t border-line py-[7px] text-[14px]"
+                >
+                  <span class="font-mono text-[12.5px] text-faint">
+                    {episodeCode(file)?.slice(3) ?? "—"}
+                  </span>
+                  <span class="truncate">{episodeTitle(file) ?? file.name}</span>
+                  <span
+                    class={[
+                      "font-mono text-[12.5px]",
+                      tone === "accent"
+                        ? "text-accent-text"
+                        : tone === "faint"
+                          ? "text-faint"
+                          : "text-ink",
+                    ]}
+                  >
+                    {text}
+                  </span>
+                </div>
+              {/each}
+            </div>
+            {#if packFacts.length}
+              <div class="mt-[18px] w-full"><Facts facts={packFacts} /></div>
+            {/if}
+          {/if}
           {#if open.language_pending}{@render languageQuestion(open)}{/if}
           {@const tracks = trackFacts(open)}
           {#if tracks.length}
@@ -1785,7 +2019,15 @@
             </p>
           {/if}
           {#if open.language_pending}{@render languageQuestion(open)}{/if}
-          <div class="mt-[26px] w-full"><Facts {facts} /></div>
+          {#if copiesPlace && open.copies?.files[0]}
+            <!-- The before / after of a movie the library has. -->
+            <div class="mt-[26px] w-full"><CompareTable verdict={open.copies.files[0]} /></div>
+            {#if copiesFacts.length}
+              <div class="mt-[18px] w-full"><Facts facts={copiesFacts} /></div>
+            {/if}
+          {:else}
+            <div class="mt-[26px] w-full"><Facts {facts} /></div>
+          {/if}
           {#if match?.from_file}
             {@const [before, bold, after] = boldParts(
               t(
@@ -1861,6 +2103,20 @@
               {/each}
             </div>
           </div>
+        {:else if copiesPlace}
+          <!-- A movie the library has: where its old copy is, or goes. -->
+          <div class="mt-[22px] w-full">
+            {#if copiesPlace.note}
+              {@const [before, bold, after] = boldParts(copiesPlace.note)}
+              <p class="mb-3.5 text-[13px] leading-normal text-muted">
+                {before}<b class="font-medium text-ink">{bold}</b>{after}
+              </p>
+            {/if}
+            <p class="text-[13px] text-muted">{copiesPlace.label}</p>
+            <p class="mt-1.5 font-mono text-[13px] leading-[1.4] [overflow-wrap:anywhere]">
+              {#each breakable(copiesPlace.path) as part, i (i)}{part}<wbr />{/each}
+            </p>
+          </div>
         {:else if open.files[0]?.new_name && folderOf(open)}
           <div class="mt-[22px] w-full">
             <p class="text-[13px] text-muted">{t("web_will_go_here", "Will be put here")}</p>
@@ -1910,7 +2166,18 @@
             {/if}
           </div>
         {/if}
-        <div class="mt-6 flex gap-2.5">
+        <div class="mt-6 flex flex-wrap justify-center gap-2.5">
+          {#if open.copies && open.status === "ok"}
+            {@const copies = open.copies}
+            <!-- A copy the library has: Replace it, or keep it after all. -->
+            <button type="button" class="key key-sm" onclick={() => setReplace(!copies.replace)}>
+              {copies.replace
+                ? t("copies_keep_old", "Keep the old one")
+                : copies.state === "better" || copies.state === "unsure"
+                  ? t("copies_replace", "Replace")
+                  : t("copies_replace_anyway", "Replace anyway")}
+            </button>
+          {/if}
           <button type="button" class="key key-sm" onclick={() => openPicker(open)}>
             {t("web_not_it", "That's not it")}
           </button>
