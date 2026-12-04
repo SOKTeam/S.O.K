@@ -47,6 +47,7 @@ from sok.ui.components.settings.layout import (
     settings_stylesheet,
 )
 from sok.ui.components.settings.library_section import LibrarySection
+from sok.ui.components.settings.tools_section import ToolsSection
 from sok.ui.components.settings.paths_section import PathsSection
 from sok.ui.components.settings.preview import SettingsPreview
 from sok.ui.i18n import tr
@@ -133,6 +134,7 @@ class SettingsPage(QWidget):
         self.appearance_section = AppearanceSection(self._config)
         self.behavior_section = BehaviorSection(self._config)
         self.library_section = LibrarySection(self._config)
+        self.tools_section = ToolsSection(self._config)
         self.input_formats_section = InputFormatsSection(self._config)
         self.about_section = AboutSection(self._config)
 
@@ -154,6 +156,7 @@ class SettingsPage(QWidget):
             ("settings_sources", "Sources", sources),
             ("appearance", "Appearance", self.appearance_section),
             ("behavior", "Behavior", self.behavior_section),
+            ("settings_tools", "Tools", self.tools_section),
             ("web_library", "Library", self.library_section),
             ("input_formats", "Input Formats", self.input_formats_section),
             ("about", "About", self.about_section),
@@ -196,6 +199,7 @@ class SettingsPage(QWidget):
             self.api_section,
             self.appearance_section,
             self.behavior_section,
+            self.tools_section,
             self.library_section,
             self.input_formats_section,
             self.about_section,

@@ -28,9 +28,10 @@ from sok.file_operations.base_operations import (
     make_folders,
     move_file,
 )
-from sok.core.history import LINK, MOVE
+from sok.core.history import LINK, MOVE, Journal, current_journal
+from sok.file_operations.track_languages import read_tracks
 from sok.file_operations.remux import MKV, convert_to_mkv, convertible
-from sok.file_operations.subtitles import move_subtitles
+from sok.file_operations.subtitles import move_subtitles, plan_subtitles
 
 import os
 import re
@@ -407,6 +408,35 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
 
         return original_filename
 
+    def _retire(
+        self, old_copy: str, source_file: str, dest_file: str, dest_path: str
+    ) -> None:
+        """Send the copy a better one replaces to the S.O.K trash of the
+        destination, keeping its subtitles in the languages the new one
+        lacks (better_version.retire), in the journal of the rename.
+
+        Raises:
+            OSError: The old copy could not go: the new one does not move.
+        """
+        # sok.library reads the library with these operations: imported here.
+        from sok.library.better_version import retire, subtitle_languages
+
+        if not os.path.exists(old_copy):
+            return
+        journal = current_journal()
+        if journal is None:
+            journal = Journal()
+        languages = subtitle_languages(
+            [
+                Path(target)
+                for _, target in plan_subtitles(
+                    Path(source_file), dest_file, self.supported_extensions
+                )
+            ],
+            read_tracks(source_file) or [],
+        )
+        retire(Path(old_copy), Path(dest_file), [Path(dest_path)], journal, languages)
+
     def _move_subtitles(
         self,
         source_file: str,
@@ -528,6 +558,7 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
         dry_run: bool = False,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         to_mkv: bool = False,
+        replacing: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Organize a list of video files into a folder structure.
 
@@ -542,6 +573,8 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
             progress_callback: Function called with (current, total, filename).
             to_mkv: Convert the MP4, M4V, MOV and TS videos to MKV (S.O.K
                 Server, never with hard links); see remux.py.
+            replacing: Source file -> the copy of the library it replaces
+                (better_version.py): that copy goes to the S.O.K trash first.
 
         Returns:
             Organization report.
@@ -606,7 +639,8 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
             new_filename = self.generate_new_filename(media_item, file, to_mkv)
             dest_file = os.path.join(dest_folder, new_filename)
 
-            if skip_duplicates and os.path.exists(dest_file):
+            old_copy = (replacing or {}).get(source_file)
+            if not old_copy and skip_duplicates and os.path.exists(dest_file):
                 report["skipped"].append(
                     {"file": source_file, "reason": "File already exists"}
                 )
@@ -616,6 +650,8 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
 
             if not dry_run:
                 try:
+                    if old_copy:
+                        self._retire(old_copy, source_file, dest_file, dest_path)
                     if not os.path.exists(dest_folder):
                         if create_folders:
                             make_folders(dest_folder)
@@ -663,6 +699,7 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
         dry_run: bool = False,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         to_mkv: bool = False,
+        replacing: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Organize a list of movie files, each with its own Movie metadata.
 
@@ -677,6 +714,8 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
             progress_callback: Called with (current, total, filename).
             to_mkv: Convert the MP4, M4V, MOV and TS videos to MKV (S.O.K
                 Server, never with hard links); see remux.py.
+            replacing: Source file -> the copy of the library it replaces
+                (better_version.py): that copy goes to the S.O.K trash first.
 
         Returns:
             Organization report with moved/errors/skipped.
@@ -719,7 +758,8 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
             new_filename = self.generate_new_filename(movie, file, to_mkv)
             dest_file = os.path.join(dest_path, new_filename)
 
-            if skip_duplicates and os.path.exists(dest_file):
+            old_copy = (replacing or {}).get(source_file)
+            if not old_copy and skip_duplicates and os.path.exists(dest_file):
                 report["skipped"].append(
                     {"file": source_file, "reason": "File already exists"}
                 )
@@ -734,6 +774,8 @@ class VideoFileOperations(FileParsingMixin, FileValidationMixin):
                 continue
 
             try:
+                if old_copy:
+                    self._retire(old_copy, source_file, dest_file, dest_path)
                 backup_path = _place(
                     source_file,
                     dest_file,

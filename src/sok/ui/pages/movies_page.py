@@ -31,6 +31,7 @@ class MoviesPage(BatchPage):
     content_type = ContentType.MOVIE
     factory_type = "movie"
     parse = staticmethod(parse_movie)
+    compares_copies = True
 
     def make_ops(self) -> VideoFileOperations:
         return VideoFileOperations()

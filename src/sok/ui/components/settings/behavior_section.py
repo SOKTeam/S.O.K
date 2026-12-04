@@ -11,7 +11,9 @@
 """Behavior section for settings page.
 
 The file mode (move, hard link or copy) comes first, then one switch per
-behavior: folder creation, posters, backups, duplicates, subtitles, log.
+behavior: folder creation, posters, backups, subtitles, log. A file the
+library already has is compared with it (a better version), so the app
+no longer offers to skip duplicates.
 """
 
 from __future__ import annotations
@@ -36,7 +38,6 @@ BEHAVIORS = [
     ("create_missing_folders", "Create missing folders", "create_folders"),
     ("download_posters", "Download posters", "download_posters"),
     ("backup_before_rename", "Backup before renaming", "backup_before_rename"),
-    ("skip_duplicates", "Skip duplicates", "skip_duplicates"),
     ("subtitles_follow_video", "Move subtitles with videos", "subtitles_follow_video"),
     ("log_operations", "Log operations", "log_operations"),
 ]

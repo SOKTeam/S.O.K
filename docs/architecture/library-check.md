@@ -307,7 +307,9 @@ background slot, each night when due: see
 ## A better version
 
 `sok.library.better_version` compares a movie or an episode being renamed
-with the copy the library already has. The screens do not use it yet.
+with the copy the library already has. The Movies and TV shows pages of the
+desktop app use it: see
+[A copy the library already has](/architecture/organizing/#a-copy-the-library-already-has).
 
 `find_existing(target, source)` finds that copy, in this order: the file at
 the target; for an episode (`S01E02` in the target name), a video of the same
