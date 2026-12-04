@@ -20,8 +20,12 @@ from sok.core.batch import BatchMatcher, QueryParser, SameWork
 from sok.core.interfaces import ContentType, MediaType
 from sok.core.media_manager import get_media_manager
 from sok.core.exceptions import APINotFoundError, UnsupportedMediaTypeError
-from sok.core.history import content_kind, record
+from sok.core.history import LINK, MOVE, content_kind, record
+from sok.file_operations.album_tags import AlbumTagger, fetch_details
 from sok.file_operations.artwork import save_artwork
+from sok.file_operations.music_operations import MusicFileOperations
+from sok.media.music.album import Album
+from sok.media.music.track import Track
 from sok.ui.workers.base import BaseWorker
 
 logger = logging.getLogger(__name__)
@@ -171,6 +175,31 @@ class BatchOrganizeWorker(BaseWorker):
             pct = int((current / total) * 100)
             self.progress.emit(pct, f"({current}/{total}) {filename}")
 
+    def _tagger(self) -> Optional[AlbumTagger]:
+        """What writes the tags of the albums into the tracks of the sort,
+        their details fetched before the files move; None when the tags are
+        not written (the setting is off, or hard links)."""
+        if not self._config.get("music_write_tags") or self._loop is None:
+            return None
+        if self._config.get("file_mode", MOVE) == LINK:
+            return None
+        items = [item for _, item in self._mappings]
+        if not any(isinstance(item, (Album, Track)) for item in items):
+            return None
+        manager = get_media_manager()
+        self.progress.emit(0, "Fetching album details...")
+        details = self._loop.run_until_complete(
+            fetch_details(
+                lambda album_id: manager.get_details(album_id, ContentType.ALBUM),
+                items,
+            )
+        )
+        return AlbumTagger(
+            details,
+            bool(self._config.get("music_replace_tags")),
+            MusicFileOperations().extract_info_from_filename,
+        )
+
     def execute(self):
         """Execute the batch rename."""
         if not self._mappings:
@@ -180,6 +209,7 @@ class BatchOrganizeWorker(BaseWorker):
         self.progress.emit(0, "Preparing...")
         stopped = False
         report: Dict[str, Any]
+        tagger = self._tagger()
         with record(content_kind(self._mappings[0][1])) as journal:
             try:
                 more: Dict[str, Any] = (
@@ -208,6 +238,13 @@ class BatchOrganizeWorker(BaseWorker):
                     "errors": [],
                     "skipped": [],
                 }
+            if tagger is not None and report.get("moved"):
+                self.progress.emit(100, "Writing tags...")
+                tagger.write(
+                    report["moved"],
+                    {str(source): item for source, item in self._mappings},
+                    journal,
+                )
             if self._config.get("download_posters") and report.get("moved"):
                 self.progress.emit(100, "Downloading posters...")
                 save_artwork(self._mappings, report["moved"], str(self._dest))
@@ -222,6 +259,9 @@ class BatchOrganizeWorker(BaseWorker):
                 "skipped": report.get("skipped", []),
                 "operation": journal.operation_id,
                 "stopped": stopped,
+                # The music tracks whose tags were written, and those not.
+                "tags": sum(1 for move in journal.moves if move.tags),
+                "tags_warnings": tagger.warnings if tagger is not None else [],
             }
         )
 

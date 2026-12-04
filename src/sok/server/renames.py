@@ -50,6 +50,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from sok.config.config_manager import ConfigManager
 from sok.core.batch import STATUS_READY
 from sok.core.history import COPY, LINK, MOVE, Journal, content_kind, record
+from sok.file_operations.album_tags import AlbumTagger, fetch_details
 from sok.file_operations.artwork import save_artwork
 from sok.file_operations.base_operations import can_hard_link
 from sok.file_operations.file_metadata import (
@@ -294,6 +295,22 @@ class Renamer:
                 found[row["id"]] = details
         return found
 
+    def _writes_tags(self) -> bool:
+        """Whether the renames write the tags of the albums into the tracks."""
+        return self._settings is not None and self._settings.writes_tags()
+
+    async def _album_details(
+        self, media_type: str, plans: List[Tuple[Any, Any, str, List[Path]]]
+    ) -> Dict[int, Dict[str, Any]]:
+        """The details of each album renamed, by id(item), when its tags are
+        written: its tracks, genres and cover."""
+        if media_type != "music" or not self._writes_tags():
+            return {}
+        return await fetch_details(
+            self._searcher.album_details,
+            [item for _, item, _, _ in plans if item is not None],
+        )
+
     def _margin(self) -> int:
         """The bytes a rename leaves free on each disk."""
         key = "free_space_margin_gb"
@@ -367,7 +384,10 @@ class Renamer:
                 ]
             plans = [self._plan(row) for row in rows if row is not None]
             details = await self._movie_details(media_type, plans)
-            result = await asyncio.to_thread(self._rename, media_type, plans, details)
+            albums = await self._album_details(media_type, plans)
+            result = await asyncio.to_thread(
+                self._rename, media_type, plans, details, albums
+            )
             result["covers"] = _covers(plans, result)
             if media_type == "tv":
                 self._remember_folders(plans, result)
@@ -417,11 +437,13 @@ class Renamer:
         media_type: str,
         plans: List[Tuple[Any, Any, str, List[Path]]],
         details: Optional[Dict[int, Dict[str, Any]]] = None,
+        albums: Optional[Dict[int, Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         """Rename the files of the rows, as one operation of the history.
 
         Runs in a thread: the file operations block. details: the details of
-        the movies whose information is written, by row id.
+        the movies whose information is written, by row id; albums: the
+        details of the albums whose tags are written, by id(item).
         """
         total = sum(len(files) for _, item, _, files in plans if item is not None)
         done_before = 0
@@ -469,6 +491,16 @@ class Renamer:
             if media_type in VIDEO_TYPES and self._writes_metadata()
             else None
         )
+        # The tags of the music tracks, from the details of their album.
+        tagger = (
+            AlbumTagger(
+                albums or {},
+                bool(self._settings and self._settings.value("music_replace_tags")),
+                ops.extract_info_from_filename,
+            )
+            if media_type == "music" and self._writes_tags()
+            else None
+        )
         try:
             with record(content_kind(first), store=self._history) as journal:
                 for destination, mappings in mappings_by_dest.items():
@@ -494,6 +526,12 @@ class Renamer:
                             )
                         if info is not None:
                             info.write(report, row_of, journal)
+                        if tagger is not None:
+                            tagger.write(
+                                report.get("moved", []),
+                                {str(f): item for f, item in batch},
+                                journal,
+                            )
                         reports.append(report)
                         done_before += len(batch)
                     moved = [m for r in reports[start:] for m in r.get("moved", [])]
@@ -513,6 +551,9 @@ class Renamer:
             # The videos whose information was written, and those it failed.
             "metadata": sum(1 for move in journal.moves if move.metadata),
             "metadata_warnings": info.warnings if info is not None else [],
+            # The tracks whose tags were written, and those it failed.
+            "tags": sum(1 for move in journal.moves if move.tags),
+            "tags_warnings": tagger.warnings if tagger is not None else [],
             "operation": journal.operation_id,
         }
 
@@ -591,6 +632,9 @@ class Renamer:
                 # The videos whose information was written, and those not.
                 "metadata": result.get("metadata", 0),
                 "metadata_warnings": result.get("metadata_warnings", []),
+                # The music tracks whose tags were written, and those not.
+                "tags": result.get("tags", 0),
+                "tags_warnings": result.get("tags_warnings", []),
                 "operation": result["operation"],
                 # The posters of the rows renamed, for the history.
                 "covers": result.get("covers", []),

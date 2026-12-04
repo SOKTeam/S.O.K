@@ -71,7 +71,9 @@ def create_media_item(
             except (ValueError, IndexError):
                 pass
         album = Album(title, artist, year)
-        album.id = str(data.get("mbid") or data.get("url") or title)
+        # The id of the service searched (Deezer, MusicBrainz, Spotify): its
+        # details give the tracks and the genres written into the files.
+        album.id = str(data.get("id") or data.get("mbid") or data.get("url") or title)
         if "tracks" in data:
             album.tracks = data.get("tracks", {})
         item = album

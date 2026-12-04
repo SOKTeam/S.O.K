@@ -48,7 +48,11 @@ missing program so no subtitle is extracted. The information written into the
 videos too: `tests/unit/test_file_metadata.py` builds a small MP4 that
 `mutagen` reads (`small_mp4`) and fakes `mkvpropedit`;
 `tests/server/test_write_metadata.py` fakes MKVToolNix, the poster download
-and the details of the movie (`movie_details`, with its credits).
+and the details of the movie (`movie_details`, with its credits). The tags
+of the music: `tests/fixtures/audio` holds a half-second track in each of the
+five formats, without tags (`tests/unit/test_music_tags.py`,
+`tests/server/test_server_music_tags.py`, which fakes the album details and
+the cover download).
 
 ## Tests of the web interface
 

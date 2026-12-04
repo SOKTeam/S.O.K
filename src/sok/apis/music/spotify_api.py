@@ -265,12 +265,18 @@ class SpotifyApi(BaseAPI):
                     {
                         "title": t.get("name"),
                         "track_number": t.get("track_number", i),
+                        "disc": t.get("disc_number") or 1,
+                        "number": t.get("track_number", i),
+                        "artist": ", ".join(
+                            a.get("name", "") for a in t.get("artists") or []
+                        ),
                         "duration": t.get("duration_ms", 0) // 1000,
                     }
                 )
 
             return {
                 "id": data.get("id"),
+                "source": "spotify",
                 "title": data.get("name"),
                 "artist": data.get("artists", [{}])[0].get("name", ""),
                 "poster_path": self._extract_image(data.get("images", [])),

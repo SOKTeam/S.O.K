@@ -365,6 +365,13 @@ class Searcher:
             logger.warning("Details failed for movie %s: %s", candidate["id"], exc)
             return None
 
+    async def album_details(self, album_id: str) -> Dict[str, Any]:
+        """The details of an album of the music service: its tracks with
+        their discs, its genres and cover, written into the tracks a rename
+        sorts (album_tags.py)."""
+        manager = self._manager(MediaType.MUSIC)
+        return await manager.get_details(album_id, ContentType.ALBUM)
+
     async def _series_details(self, candidate: Dict[str, Any]) -> Optional[Dict]:
         """The seasons and the episode titles of a series; None if they fail."""
         manager = self._manager(MediaType.VIDEO)

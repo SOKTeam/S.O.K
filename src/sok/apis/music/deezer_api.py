@@ -13,12 +13,15 @@ Deezer API Implementation
 Support for music search and metadata.
 """
 
+import logging
 from typing import Optional, Dict, List, Any
 import aiohttp
 
 from sok.apis.base_api import BaseAPI
 from sok.core.interfaces import MediaType, ContentType
 from sok.core.exceptions import APIError
+
+logger = logging.getLogger(__name__)
 
 
 class DeezerApi(BaseAPI):
@@ -249,14 +252,26 @@ class DeezerApi(BaseAPI):
             Dictionary containing album details with tracks.
         """
         data = await self._make_request(f"album/{album_id}")
+        # The tracks of the album page have no disc: those of its own list
+        # do (one more request, for the albums of several discs).
+        listed = (data.get("tracks") or {}).get("data", [])
+        try:
+            listed = (
+                await self._make_request(f"album/{album_id}/tracks", {"limit": 300})
+            ).get("data") or listed
+        except APIError as exc:
+            logger.info("Deezer: no track list for album %s: %s", album_id, exc)
 
         tracks = []
-        for i, t in enumerate(data.get("tracks", {}).get("data", []), 1):
+        for i, t in enumerate(listed, 1):
             tracks.append(
                 {
                     "title": t.get("title", ""),
                     "duration": t.get("duration", 0),
-                    "track_number": i,
+                    "track_number": t.get("track_position") or i,
+                    "disc": t.get("disk_number") or 1,
+                    "number": t.get("track_position") or i,
+                    "artist": (t.get("artist") or {}).get("name", ""),
                     "url": t.get("link", ""),
                 }
             )
@@ -265,6 +280,7 @@ class DeezerApi(BaseAPI):
 
         return {
             "id": str(data.get("id")),
+            "source": "deezer",
             "title": data.get("title", ""),
             "artist": data.get("artist", {}).get("name", ""),
             "release_date": data.get("release_date", ""),

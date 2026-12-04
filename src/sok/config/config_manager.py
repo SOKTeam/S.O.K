@@ -370,6 +370,11 @@ class AppConfig:
     # Music: a track in a lossless format (FLAC) replaces the same track in
     # a lossy one (MP3) the library has; off, both stay side by side.
     music_better_version: bool = False
+    # Music: write the tags of the album found into the tracks sorted (never
+    # with hard links): the empty fields, or all of them with
+    # music_replace_tags (file_operations/album_tags.py).
+    music_write_tags: bool = False
+    music_replace_tags: bool = False
 
     preferred_api_video: str = SERVICE_TMDB
     preferred_api_music: str = SERVICE_DEEZER

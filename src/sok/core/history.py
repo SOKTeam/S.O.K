@@ -77,6 +77,12 @@ class Move:
     # Undoing keeps it.
     metadata: Optional[List[str]] = None
     metadata_error: Optional[str] = None
+    # The tags written into a music track (music_tags.py): the fields,
+    # ["title", "cover"]; what they were before (None: absent), which
+    # undoing puts back; and why they could not be written, if so.
+    tags: Optional[List[str]] = None
+    tags_before: Optional[Dict[str, Optional[str]]] = None
+    tags_error: Optional[str] = None
     # The date the S.O.K trash was emptied of the target (library check): it
     # can no longer be put back.
     purged: Optional[str] = None
@@ -375,9 +381,11 @@ def _put_back(move: Move) -> Optional[str]:
         return MISSING
     remove = False
     back = back_path(move)
-    if move.converted or (move.mode == COPY and (move.languages or move.metadata)):
-        # A copy whose languages or information were written is no longer
-        # the same size.
+    if move.converted or (
+        move.mode == COPY and (move.languages or move.metadata or move.tags)
+    ):
+        # A copy whose languages, information or tags were written is no
+        # longer the same size.
         if os.path.exists(move.source):
             remove = True
         elif os.path.exists(back):
@@ -395,12 +403,25 @@ def _put_back(move: Move) -> Optional[str]:
                 os.replace(move.target, back)
             except OSError:
                 shutil.move(move.target, back)
+            if move.tags_before:
+                _restore_tags(back, move.tags_before)
         if move.backup and os.path.exists(move.backup):
             os.replace(move.backup, move.target)
     except OSError as exc:
         logger.warning("Undo failed for %s: %s", move.target, exc)
         return FAILED
     return None
+
+
+def _restore_tags(path: str, before: Dict[str, Optional[str]]) -> None:
+    """Put back the tags a sort wrote into a music track; the track stays
+    back even when they cannot be."""
+    from sok.file_operations.music_tags import TagsError, restore_tags
+
+    try:
+        restore_tags(path, before)
+    except TagsError as exc:
+        logger.warning("%s", exc)
 
 
 def _remove_artwork(operation: Operation) -> None:
