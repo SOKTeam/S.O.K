@@ -26,11 +26,14 @@ fails or is not right leaves the original untouched and raises RemuxError.
 AVI files are not converted: their sound often goes out of sync.
 """
 
+import glob
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
+import sys
 import uuid
 from collections import Counter
 from typing import Any, Dict, List, Optional, Tuple
@@ -44,7 +47,9 @@ __all__ = [
     "MKV",
     "RemuxError",
     "convertible",
+    "find_mkvmerge",
     "mkvmerge_path",
+    "mkvmerge_version",
     "mkv_name",
     "convert_to_mkv",
 ]
@@ -66,14 +71,98 @@ class RemuxError(OSError):
 
 
 def mkvmerge_path() -> Optional[str]:
-    """The mkvmerge program, or None when MKVToolNix is not installed.
+    """The mkvmerge program, or None when MKVToolNix is not there or off.
 
-    The SOK_MKVMERGE environment variable can give its path.
+    In this order: the SOK_MKVMERGE environment variable (the Docker image),
+    then the settings: off (use_mkvtoolnix), the path the user chose
+    (mkvtoolnix_path), else where it is usually installed (find_mkvmerge).
     """
     configured = os.environ.get("SOK_MKVMERGE", "").strip()
     if configured:
         return configured if os.path.isfile(configured) else None
-    return shutil.which("mkvmerge")
+    enabled, chosen = _mkvtoolnix_settings()
+    if not enabled:
+        return None
+    if chosen:
+        return chosen if os.path.isfile(chosen) else None
+    return find_mkvmerge()
+
+
+def _mkvtoolnix_settings() -> Tuple[bool, str]:
+    """(use_mkvtoolnix, mkvtoolnix_path) of the settings."""
+    try:
+        from sok.config.config_manager import get_config_manager
+
+        config = get_config_manager()
+        enabled = config.get("use_mkvtoolnix", True)
+        chosen = config.get("mkvtoolnix_path", "") or ""
+    except Exception as exc:  # noqa: BLE001 - no settings: look for it
+        logger.debug("MKVToolNix settings not read: %s", exc)
+        return True, ""
+    return enabled is not False, str(chosen).strip()
+
+
+def _known_places() -> List[str]:
+    """Where MKVToolNix puts mkvmerge, besides the PATH: the macOS app
+    (the newest first), Homebrew, Program Files on Windows."""
+    if sys.platform == "darwin":
+        apps = sorted(
+            glob.glob("/Applications/MKVToolNix*.app/Contents/MacOS/mkvmerge")
+            + glob.glob(
+                os.path.expanduser(
+                    "~/Applications/MKVToolNix*.app/Contents/MacOS/mkvmerge"
+                )
+            ),
+            key=_version_order,
+            reverse=True,
+        )
+        return apps + ["/opt/homebrew/bin/mkvmerge", "/usr/local/bin/mkvmerge"]
+    if os.name == "nt":
+        folders = [
+            os.environ.get("ProgramFiles", r"C:\Program Files"),
+            os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"),
+            os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs"),
+        ]
+        return [os.path.join(f, "MKVToolNix", "mkvmerge.exe") for f in folders if f]
+    return ["/usr/bin/mkvmerge", "/usr/local/bin/mkvmerge"]
+
+
+def _version_order(path: str) -> List[int]:
+    """ "MKVToolNix-92.0.app" sorts after "MKVToolNix-9.0.app"."""
+    return [
+        int(n)
+        for n in re.findall(
+            r"\d+",
+            os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(path)))),
+        )
+    ]
+
+
+def find_mkvmerge() -> Optional[str]:
+    """mkvmerge in the PATH, else where MKVToolNix installs it; None if
+    nowhere."""
+    found = shutil.which("mkvmerge")
+    if found:
+        return found
+    return next((p for p in _known_places() if os.path.isfile(p)), None)
+
+
+def mkvmerge_version(program: str) -> Optional[str]:
+    """The version of an mkvmerge ("92.0"), or None when it does not run."""
+    try:
+        result = subprocess.run(
+            [program, "--version"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            timeout=10,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    found = re.search(r"mkvmerge v(\d+(?:\.\d+)*)", result.stdout)
+    return found.group(1) if found else None
 
 
 def convertible(path: str) -> bool:
