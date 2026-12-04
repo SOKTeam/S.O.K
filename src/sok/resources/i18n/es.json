@@ -1370,5 +1370,6 @@
     "copies_bits_rate": "{bits} bits · {rate} kHz",
     "copies_bitrate": "{n} kbit/s",
     "music_better_version": "Reemplazar un MP3 por un FLAC",
-    "music_better_version_hint": "Un álbum en FLAC reemplaza el mismo álbum en MP3 cuando pulsas Reemplazar. Desactivado: se quedan los dos."
+    "music_better_version_hint": "Un álbum en FLAC reemplaza el mismo álbum en MP3 cuando pulsas Reemplazar. Desactivado: se quedan los dos.",
+    "web_music_better_version_hint": "Un álbum en FLAC sustituye las mismas pistas en MP3 de tu biblioteca; las antiguas van a la papelera de S.O.K. Desactivado: se quedan las dos."
 }

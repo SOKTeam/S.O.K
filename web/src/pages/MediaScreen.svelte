@@ -15,7 +15,16 @@
   import TrackLanguages from "../components/scene/TrackLanguages.svelte";
   import { ApiError } from "../lib/api";
   import { posterColor } from "../lib/color";
-  import { changeText, copiesLine, copiesStatus, filesToSort, qualityParts } from "../lib/copies";
+  import {
+    changeText,
+    copiesLine,
+    copiesStatus,
+    filesToSort,
+    isTrack,
+    qualityParts,
+    rowVerdict,
+    trackFormat,
+  } from "../lib/copies";
   import type { Verdict } from "../lib/copies";
   import { sizeText } from "../lib/disks";
   import { errorText, searchErrorText, serviceName } from "../lib/errors";
@@ -731,6 +740,20 @@
     return parts.join(" · ");
   }
 
+  /** The line of a music tile the library has, short enough for its
+   * width: "MP3 → FLAC · to replace", "already there, FLAC". */
+  function tileVerdict(row: Row): string {
+    const found = (row.copies?.files ?? []).filter((v): v is Verdict => v !== null);
+    if (!found.length) return "";
+    const better = found.filter((v) => v.verdict === "better");
+    if (better.length === found.length) {
+      const word = copiesWord(row);
+      return word ? `${changeText(better[0])} · ${word}` : changeText(better[0]);
+    }
+    if (new Set(found.map((v) => v.verdict)).size === 1) return episodeVerdict(found[0])[0];
+    return packText(row);
+  }
+
   /** The word at the right of a row the library has, while it waits. */
   function copiesWord(row: Row): string {
     switch (copiesStatus(row)) {
@@ -750,7 +773,7 @@
     if (!verdict) return [t("copies_episode_new", "new"), "ink"];
     if (verdict.verdict === "better") return [changeText(verdict), "accent"];
     if (verdict.verdict === "unsure") return [t("copies_episode_unsure", "unsure"), "accent"];
-    const old = qualityParts(verdict.old).resolution;
+    const old = isTrack(verdict) ? trackFormat(verdict.old) : qualityParts(verdict.old).resolution;
     const there = t("copies_episode_there", "already there");
     return [old ? `${there}, ${old}` : there, "faint"];
   }
@@ -840,7 +863,9 @@
       .filter(([file, v]) => v && sorted.has(file.path))
       .map(([, v]) => v as Verdict);
     if (trashed.length) {
-      const count = tn("copies_episodes", trashed.length, "{n} episode", "{n} episodes");
+      const count = music
+        ? tn("web_n_tracks", trashed.length, "{n} track", "{n} tracks")
+        : tn("copies_episodes", trashed.length, "{n} episode", "{n} episodes");
       const bytes = trashed.reduce((sum, v) => sum + (v.old_size ?? 0), 0);
       list.push({
         label: t("copies_to_trash", "Goes to the trash"),
@@ -851,7 +876,13 @@
     if (stays.length) {
       list.push({
         label: t("copies_stays", "Stays in the downloads"),
-        value: stays.map((file) => episodeCode(file)?.slice(3) ?? file.name).join(", "),
+        value: stays
+          .map((file) =>
+            music
+              ? (trackOf(file).number ?? file.name)
+              : (episodeCode(file)?.slice(3) ?? file.name),
+          )
+          .join(", "),
       });
     }
     return list;
@@ -1394,6 +1425,19 @@
                   {tn("web_n_tracks", row.files.length, "{n} track", "{n} tracks")}
                 {/if}
               </div>
+              {#if row.status === "ok" && row.copies}
+                <!-- An album the library has: its verdict, short. -->
+                <div
+                  class={[
+                    "mt-0.5 truncate text-[12.5px]",
+                    copiesStatus(row) === "replace" || copiesStatus(row) === "pick"
+                      ? "text-accent-text"
+                      : "text-faint",
+                  ]}
+                >
+                  {tileVerdict(row)}
+                </div>
+              {/if}
             </div>
           {/each}
         </div>
@@ -1986,27 +2030,37 @@
               .filter(Boolean)
               .join(" · ")}
           </p>
-          <div class="mt-[18px] grid w-full">
-            {#each open.files.slice(0, TRACKS_SHOWN) as file (file.path)}
-              {@const track = trackOf(file)}
-              <div
-                class="grid grid-cols-[30px_minmax(0,1fr)] gap-2 border-t border-line py-[7px] text-[14px]"
-              >
-                <span class="font-mono text-[12.5px] text-faint">{track.number ?? "·"}</span>
-                <span class="truncate">{track.title}</span>
-              </div>
-            {/each}
-            {#if open.files.length > TRACKS_SHOWN}
-              <div class="border-t border-line py-[7px] text-[13px] text-muted">
-                {tn(
-                  "web_more_tracks",
-                  open.files.length - TRACKS_SHOWN,
-                  "+ {n} track",
-                  "+ {n} tracks",
-                )}
-              </div>
+          {@const verdict = rowVerdict(open)}
+          {#if verdict}
+            <!-- An album or a track the library has: its before / after
+                 instead of its tracks. -->
+            <div class="mt-[26px] w-full"><CompareTable {verdict} /></div>
+            {#if packFacts.length}
+              <div class="mt-[18px] w-full"><Facts facts={packFacts} /></div>
             {/if}
-          </div>
+          {:else}
+            <div class="mt-[18px] grid w-full">
+              {#each open.files.slice(0, TRACKS_SHOWN) as file (file.path)}
+                {@const track = trackOf(file)}
+                <div
+                  class="grid grid-cols-[30px_minmax(0,1fr)] gap-2 border-t border-line py-[7px] text-[14px]"
+                >
+                  <span class="font-mono text-[12.5px] text-faint">{track.number ?? "·"}</span>
+                  <span class="truncate">{track.title}</span>
+                </div>
+              {/each}
+              {#if open.files.length > TRACKS_SHOWN}
+                <div class="border-t border-line py-[7px] text-[13px] text-muted">
+                  {tn(
+                    "web_more_tracks",
+                    open.files.length - TRACKS_SHOWN,
+                    "+ {n} track",
+                    "+ {n} tracks",
+                  )}
+                </div>
+              {/if}
+            </div>
+          {/if}
         {:else}
           <p class="mt-[26px] text-center text-[30px] leading-[1.1] font-[650] tracking-[-0.035em]">
             {titleOf(open)}

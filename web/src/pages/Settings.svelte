@@ -875,6 +875,20 @@
               ),
             )}
           </div>
+          <!-- The music: a FLAC replaces the same track in MP3. -->
+          <div class="mt-3">
+            <Switch
+              label={t("music_better_version", "Replace an MP3 with a FLAC")}
+              checked={Boolean(data.settings.music_better_version)}
+              onchange={(checked) => save({ settings: { music_better_version: checked } })}
+            />
+            {@render hint(
+              t(
+                "web_music_better_version_hint",
+                "An album in FLAC replaces the same tracks in MP3 in your library; the old ones go to the S.O.K trash. Off: both stay.",
+              ),
+            )}
+          </div>
         </div>
       </section>
 

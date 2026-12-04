@@ -6,6 +6,7 @@ import {
   copiesStatus,
   filesToSort,
   qualityParts,
+  rowVerdict,
   winner,
   type Copies,
   type Quality,
@@ -129,5 +130,46 @@ describe("filesToSort", () => {
   it("Replace anyway takes every file of a row left", () => {
     const left = row([verdict({ verdict: "not_better" })], { state: "left" });
     expect(filesToSort(left, true)).toHaveLength(1);
+  });
+});
+
+describe("a track", () => {
+  const flac = (part: Partial<Verdict> = {}) =>
+    verdict({
+      reason: "format",
+      new: quality({ format: "flac", lossless: true, read_from: "file" }),
+      old: quality({ format: "mp3", lossless: false, read_from: "file" }),
+      ...part,
+    });
+
+  it("tells its change by format", () => {
+    expect(changeText(flac())).toBe("MP3 → FLAC");
+  });
+
+  it("says an album whose tracks are all better in one change", () => {
+    expect(copiesLine(row([flac(), flac(), null]))).toEqual({
+      kind: "better",
+      change: "MP3 → FLAC",
+    });
+  });
+
+  it("is a pack when its tracks differ", () => {
+    const there = flac({ verdict: "not_better", reason: "same" });
+    expect(copiesLine(row([flac(), there]))).toEqual({ kind: "pack" });
+  });
+
+  it("names the format the library has it in", () => {
+    const left = flac({
+      verdict: "not_better",
+      new: quality({ format: "mp3", lossless: false }),
+      old: quality({ format: "flac", lossless: true }),
+    });
+    expect(copiesLine(row([left], { state: "left" }))).toEqual({ kind: "in", quality: "FLAC" });
+  });
+
+  it("adds the sizes of an album for its before / after", () => {
+    const shown = rowVerdict(row([flac({ old_size: 3 }), null, flac({ old_size: 5 })]));
+    expect(shown?.old_size).toBe(8);
+    expect(shown?.new_size).toBe(20);
   });
 });

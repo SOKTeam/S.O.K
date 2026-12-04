@@ -27,7 +27,7 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Union
+from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
 from sok.config.config_manager import ConfigManager
 from sok.file_operations.mixins.parsing import FileParsingMixin
@@ -596,12 +596,21 @@ class Searcher:
         """The setting auto_replace (copies.replaces)."""
         return bool(self._settings.value("auto_replace"))
 
+    def copy_types(self) -> Tuple[str, ...]:
+        """The tabs whose rows are compared with the library: the videos,
+        and the music with the setting music_better_version."""
+        if self._settings.value("music_better_version"):
+            return (*VIDEO_TYPES, "music")
+        return VIDEO_TYPES
+
     def refresh_copies(
         self, row_ids: Optional[Iterable[int]] = None, release: bool = False
     ) -> None:
-        """Compare again the Ready movies and episodes with the copies the
-        library has of them (copies.py): after an analysis, a search, a
-        choice, a rename (the library changed) or a change of the settings.
+        """Compare again the Ready movies, episodes and tracks (copy_types)
+        with the copies the library has of them (copies.py): after an
+        analysis, a search, a choice, a rename (the library changed) or a
+        change of the settings. A music row is forgotten when the setting
+        music_better_version is off.
 
         The user's answer (replace_old) stays while the row is compared for
         the same destination and targets and against the same copies.
@@ -611,11 +620,13 @@ class Searcher:
             release: A change of the user (the settings): a row that waited
                 and no longer does is released for the automatic sorting.
         """
+        compared = self.copy_types()
+        every = (*VIDEO_TYPES, "music")
         with self._db.transaction() as conn:
             rows = conn.execute(
                 "SELECT * FROM rows WHERE media_type IN"
-                f" ({', '.join('?' * len(VIDEO_TYPES))})",
-                VIDEO_TYPES,
+                f" ({', '.join('?' * len(every))})",
+                every,
             ).fetchall()
         if row_ids is not None:
             wanted = set(row_ids)
@@ -625,7 +636,8 @@ class Searcher:
         for row in rows:
             found: Optional[Dict[str, Any]] = None
             answer = row["replace_old"]
-            item = self.media_item(row) if row["status"] == STATUS_READY else None
+            ready = row["status"] == STATUS_READY and row["media_type"] in compared
+            item = self.media_item(row) if ready else None
             destination = self.destination(row)
             if item is not None and destination is not None:
                 files = json.loads(row["files"])
@@ -928,7 +940,7 @@ class Searcher:
             # The copies the library has of its files (copies.describe),
             # None when it has none; and whether the row waits for Replace.
             "copies": copies.describe(row, self.auto_replace(), self.destination(row))
-            if video
+            if row["media_type"] in self.copy_types()
             else None,
             "copies_pending": bool(row["copies_pending"]),
             # What the scene shows without opening the files.

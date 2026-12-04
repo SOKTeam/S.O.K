@@ -1370,5 +1370,6 @@
     "copies_bits_rate": "{bits} bits · {rate} kHz",
     "copies_bitrate": "{n} kbit/s",
     "music_better_version": "Replace an MP3 with a FLAC",
-    "music_better_version_hint": "An album in FLAC replaces the same album in MP3, once you tap Replace. Off: both stay."
+    "music_better_version_hint": "An album in FLAC replaces the same album in MP3, once you tap Replace. Off: both stay.",
+    "web_music_better_version_hint": "An album in FLAC replaces the same tracks in MP3 in your library; the old ones go to the S.O.K trash. Off: both stay."
 }

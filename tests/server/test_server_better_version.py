@@ -208,3 +208,84 @@ def test_a_season_pack_sorts_only_what_the_library_lacks(tmp_path, folders):
         assert left["files"][0]["error"] is None
         assert left["copies"]["state"] == "left"
         assert left["copies_pending"] is True
+
+
+# ----------------------------------------------------------------- music
+
+
+@contextmanager
+def music(tmp_path, better_version=True):
+    """Discovery arrives in FLAC; the library has two of its tracks in MP3."""
+    downloads, library = tmp_path / "downloads", tmp_path / "music"
+    album = downloads / "Daft Punk - Discovery (2001)"
+    for name in ("01 - One More Time", "02 - Aerodynamic", "03 - Digital Love"):
+        put(album / f"{name}.flac", "new")
+    there = library / "Daft Punk - Discovery"
+    put(there / "01 - One More Time.mp3", "old")
+    put(there / "02 - Aerodynamic.mp3", "old")
+    with TestClient(create_app(tmp_path)) as client:
+        client.post(
+            "/api/setup", json={"username": "william", "password": "correct horse"}
+        )
+        client.patch(
+            "/api/settings",
+            json={
+                "settings": {
+                    "language": "en",
+                    "file_mode": "move",
+                    "music_better_version": better_version,
+                },
+                "folders": {"sources": [str(downloads)], "music": [str(library)]},
+            },
+        )
+        client.post("/api/scans")
+        wait(client, "/api/scans/current", "scan")
+        yield client, there
+
+
+def test_an_album_in_flac_waits_to_replace_the_mp3(tmp_path):
+    with music(tmp_path) as (client, there):
+        (row,) = rows(client, "music")
+
+        assert row["copies"]["state"] == "better"
+        assert row["copies"]["pack"] == {"better": 2, "new": 1}
+        assert row["copies"]["files"][0]["new"]["format"] == "flac"
+        assert row["copies_pending"] is True
+        assert rename(client, "music").status_code == 409
+
+        client.patch(f"/api/rows/{row['id']}", json={"replace": True})
+
+        assert rename(client, "music").status_code == 202
+        assert wait(client, "/api/renames/current", "rename")["status"] == "done"
+        assert sorted(p.name for p in there.iterdir()) == [
+            "01 - One More Time.flac",
+            "02 - Aerodynamic.flac",
+            "03 - Digital Love.flac",
+        ]
+        assert sorted(trash(tmp_path / "music")) == [
+            "01 - One More Time.mp3",
+            "02 - Aerodynamic.mp3",
+        ]
+
+
+def test_off_the_flac_lands_next_to_the_mp3(tmp_path):
+    with music(tmp_path, better_version=False) as (client, there):
+        (row,) = rows(client, "music")
+        assert row["copies"] is None
+        assert row["copies_pending"] is False
+
+        assert rename(client, "music").status_code == 202
+        assert wait(client, "/api/renames/current", "rename")["status"] == "done"
+        assert len(list(there.iterdir())) == 5
+
+
+def test_turning_the_setting_off_forgets_the_copies(tmp_path):
+    with music(tmp_path) as (client, _there):
+        client.patch(
+            "/api/settings", json={"settings": {"music_better_version": False}}
+        )
+
+        (row,) = rows(client, "music")
+
+        assert row["copies"] is None
+        assert row["copies_pending"] is False
