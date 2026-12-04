@@ -501,6 +501,9 @@ class Renamer:
             if media_type == "music" and self._writes_tags()
             else None
         )
+        if tagger is not None:
+            # Their names follow the title and number they get.
+            tagger.name_tracks(m for found in mappings_by_dest.values() for m in found)
         try:
             with record(content_kind(first), store=self._history) as journal:
                 for destination, mappings in mappings_by_dest.items():

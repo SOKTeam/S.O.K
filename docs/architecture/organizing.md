@@ -415,6 +415,14 @@ the tags with `mutagen` in MP3 (ID3), FLAC, M4A, OGG and Opus;
 - **When it fails** (`TagsError`: not an audio file, a file that cannot be
   written), the track stays sorted with a warning: the result of the sort has
   `tags` (the tracks written) and `tags_warnings`.
+- **The name follows the tags.** Before the files move,
+  `AlbumTagger.name_tracks()` gives each album the title and number its tracks
+  get (`final_tags()`: what they have, or what the sort writes), in
+  `Album.final_tags`; `MusicFileOperations._album_target` names a track with
+  them first. With "Replace the information already there", a track tagged
+  "give life back to music" is named "01 - Give Life Back to Music.flac", as
+  its new tags say. Without the tags written, the name comes from the tags of
+  the file, else its name, as before.
 - **On the scene** of an album (`MusicPage._tags_table`, setting on and not
   `link`): `TagsTable` (`ui/components/organize/tags_table.py`) shows each
   field with what the tracks have and what S.O.K writes, from

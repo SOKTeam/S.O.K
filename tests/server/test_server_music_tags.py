@@ -19,7 +19,7 @@ from fastapi.testclient import TestClient
 
 from sok.core.interfaces import ContentType
 from sok.file_operations import album_tags
-from sok.file_operations.music_tags import Cover, read_tags
+from sok.file_operations.music_tags import Cover, read_tags, write_tags
 from sok.server.app import create_app
 
 FIXTURES = Path(__file__).parent.parent / "fixtures" / "audio"
@@ -50,14 +50,19 @@ def wait(client, url, key):
 
 
 @contextmanager
-def discovery(tmp_path, monkeypatch, media_manager, file_mode="move", tags=True):
-    """Three tracks of Discovery arrive, in MP3, FLAC and OGG."""
+def discovery(
+    tmp_path, monkeypatch, media_manager, file_mode="move", tags=True, replace=False
+):
+    """Three tracks of Discovery arrive, in MP3, FLAC and OGG; the first one
+    with a title in lower case in its tags."""
     downloads, library = tmp_path / "downloads", tmp_path / "music"
     album = downloads / "Daft Punk - Discovery (2001)"
     album.mkdir(parents=True)
     shutil.copy(FIXTURES / "track.mp3", album / "01 - One More Time.mp3")
     shutil.copy(FIXTURES / "track.flac", album / "02 - Aerodynamic.flac")
     shutil.copy(FIXTURES / "track.ogg", album / "03 - Digital Love.ogg")
+    if replace:
+        write_tags(str(album / "01 - One More Time.mp3"), {"title": "one more time"})
     library.mkdir()
     details = media_manager.get_details
 
@@ -81,6 +86,7 @@ def discovery(tmp_path, monkeypatch, media_manager, file_mode="move", tags=True)
                     "language": "en",
                     "file_mode": file_mode,
                     "music_write_tags": tags,
+                    "music_replace_tags": replace,
                 },
                 "folders": {"sources": [str(downloads)], "music": [str(library)]},
             },
@@ -116,6 +122,14 @@ def test_a_rename_writes_the_tags_of_the_album(tmp_path, monkeypatch, media_mana
         assert read_tags(str(second)).cover
         operation = client.get("/api/history").json()["operations"][0]
         assert operation["files"][0]["tags"]
+
+
+def test_a_name_follows_the_title_its_tags_get(tmp_path, monkeypatch, media_manager):
+    with discovery(tmp_path, monkeypatch, media_manager, replace=True) as (_, lib, _):
+        first = sorted_tracks(lib)[0]
+
+        assert first.name.startswith("01 - One More Time")
+        assert read_tags(str(first)).values["title"] == "One More Time"
 
 
 def test_undo_puts_the_old_tags_back(tmp_path, monkeypatch, media_manager):

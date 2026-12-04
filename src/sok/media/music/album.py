@@ -46,6 +46,10 @@ class Album(MediaItem):
         self.tracks: List[Dict[str, Any]] = []
         self.genre = ""
         self.label = ""
+        # The title and number each track gets when its tags are written, by
+        # the path of the file ({"title", "tracknumber"}): its name follows
+        # them (album_tags.final_tags, MusicFileOperations._album_target).
+        self.final_tags: Dict[str, Dict[str, str]] = {}
 
     def get_formatted_name(self) -> str:
         """Return the formatted album folder name.

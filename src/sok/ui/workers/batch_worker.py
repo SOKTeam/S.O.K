@@ -210,6 +210,9 @@ class BatchOrganizeWorker(BaseWorker):
         stopped = False
         report: Dict[str, Any]
         tagger = self._tagger()
+        if tagger is not None:
+            # Their names follow the title and number they get.
+            tagger.name_tracks(self._mappings)
         with record(content_kind(self._mappings[0][1])) as journal:
             try:
                 more: Dict[str, Any] = (

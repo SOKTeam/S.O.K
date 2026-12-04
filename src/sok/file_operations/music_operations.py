@@ -34,6 +34,7 @@ from sok.file_operations.base_operations import (
     make_folders,
     move_file,
 )
+from sok.file_operations.music_tags import split_number
 from sok.file_operations.organize import FileListOrganizerMixin
 from mutagen import File, MutagenError
 
@@ -359,11 +360,20 @@ class MusicFileOperations(
         """
         tags = self.read_metadata(str(file_path))
         info = self.extract_info_from_filename(file_path.name)
+        # The title and number its tags get in the sort, when they are
+        # written: the name says the same thing as the tags.
+        final = (getattr(album, "final_tags", None) or {}).get(str(file_path), {})
+        number = split_number(final.get("tracknumber"))[0]
         track = SimpleNamespace(
             artist=getattr(album, "artist", "") or tags.get("artist") or "",
             album=getattr(album, "title", "") or "",
-            title=tags.get("title") or info.get("title") or file_path.stem,
-            track_number=tags.get("track_number") or info.get("track_number") or 0,
+            title=final.get("title")
+            or tags.get("title")
+            or info.get("title")
+            or file_path.stem,
+            track_number=int(number)
+            if number
+            else (tags.get("track_number") or info.get("track_number") or 0),
             year=getattr(album, "year", None),
         )
         parts = self.format_track(track, file_path.suffix.lower())
