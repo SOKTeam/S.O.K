@@ -10,8 +10,9 @@
 # ===----------------------------------------------------------------------=== #
 """An item the library already has: what its row and its scene say.
 
-The Movies and TV Shows screens check, for each Ready item, whether the
-library already has its file (sok.library.better_version). Entry.copies
+The Movies and TV Shows screens, and the Music screen with the setting
+music_better_version, check for each Ready item whether the library already
+has its file (sok.library.better_version). Entry.copies
 then holds a Verdict per file (None for a file the library lacks), and the
 item is in one of these states:
 
@@ -23,8 +24,8 @@ item is in one of these states:
 - PARTIAL: a season pack whose files the library lacks go, the others
   (already there, as good) stay.
 
-CompareTable is the before / after of the scene of a movie; EpisodeVerdicts
-lists the episodes of a season pack with what each is.
+CompareTable is the before / after of the scene of a movie or an album;
+EpisodeVerdicts lists the episodes of a season pack with what each is.
 """
 
 from __future__ import annotations
@@ -88,8 +89,37 @@ def replacing(entry: "Entry", files: Sequence[Path]) -> Dict[str, str]:
 # ----------------------------------------------------------------- texts
 
 
-def quality_parts(quality: Quality) -> Dict[str, str]:
-    """The quality as the scene writes it; "" for what is unknown."""
+def is_track(verdict: Verdict) -> bool:
+    """Whether a verdict is of a track (music) rather than a video."""
+    return bool(verdict.old.format or verdict.new.format)
+
+
+def _decimal(value: float, comma: bool) -> str:
+    text = f"{value:g}"
+    return text.replace(".", ",") if comma else text
+
+
+def audio_quality(quality: Quality, comma: bool = False) -> str:
+    """ "16 bits · 44.1 kHz" of a lossless track, "320 kbit/s" of a lossy
+    one; "" when its header was not read."""
+    if quality.lossless and quality.bits and quality.sample_rate:
+        rate = _decimal(quality.sample_rate / 1000, comma)
+        return tr("copies_bits_rate", "{bits} bits · {rate} kHz").format(
+            bits=quality.bits, rate=rate
+        )
+    if quality.bitrate:
+        return tr("copies_bitrate", "{n} kbit/s").format(n=quality.bitrate)
+    return ""
+
+
+def quality_parts(quality: Quality, comma: bool = False) -> Dict[str, str]:
+    """The quality as the scene writes it; "" for what is unknown. A track:
+    its format ("FLAC") and quality (audio_quality)."""
+    if quality.format:
+        return {
+            "format": quality.format.upper(),
+            "quality": audio_quality(quality, comma),
+        }
     image = "" if quality.hdr is None else ("HDR" if quality.hdr else "SDR")
     return {
         "resolution": RESOLUTIONS.get(quality.resolution, ""),
@@ -100,8 +130,11 @@ def quality_parts(quality: Quality) -> Dict[str, str]:
 
 
 def change_text(verdict: Verdict) -> str:
-    """ "1080p → 4K": the criterion that decided, old then new."""
+    """ "1080p → 4K", "MP3 → FLAC": the criterion that decided, old then
+    new."""
     old, new = quality_parts(verdict.old), quality_parts(verdict.new)
+    if is_track(verdict):
+        return f"{old.get('format', '')} → {new.get('format', '')}"
     reason = verdict.reason if verdict.reason in old else "resolution"
     if old[reason] and new[reason]:
         return f"{old[reason]} → {new[reason]}"
@@ -144,6 +177,11 @@ def row_line(entry: "Entry") -> Tuple[str, str]:
     if not found:
         return "", ""
     if len(entry.files) > 1:
+        better = [v for v in found if v.verdict == BETTER]
+        # An album whose tracks are all better: one change, as a file.
+        if len(better) == len(found) and is_track(better[0]):
+            line = tr("copies_row_better", "Better version") + " · "
+            return line, change_text(better[0])
         return pack_text(entry), ""
     verdict = found[0]
     if verdict.verdict == BETTER:
@@ -153,6 +191,9 @@ def row_line(entry: "Entry") -> Tuple[str, str]:
         return there + tr("copies_row_unknown", "quality unknown"), ""
     if verdict.reason == "same":
         return there + tr("copies_row_same", "same quality"), ""
+    if verdict.reason == "format":
+        old = quality_parts(verdict.old)["format"]
+        return there, tr("copies_row_in", "in {quality}").format(quality=old)
     old = quality_parts(verdict.old)["resolution"]
     if verdict.reason == "resolution" and old:
         return there, tr("copies_row_in", "in {quality}").format(quality=old)
@@ -208,16 +249,19 @@ class CompareTable(QWidget):
     LINE = 28
     LABEL = 104
 
-    def __init__(self, verdict: Verdict, size_text):
+    def __init__(self, verdict: Verdict, size_text, comma: bool = False):
         super().__init__()
         self._verdict = verdict
         self._size_text = size_text
+        self._comma = comma
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setFixedHeight(self.LINE * 7)
+        self.setFixedHeight(self.LINE * (len(self._rows()) + 2))
 
     def _rows(self) -> List[Tuple[str, str, str, str]]:
         """(label, old, new, winner: "old", "new" or "")."""
         verdict = self._verdict
+        if is_track(verdict):
+            return self._track_rows()
         old, new = quality_parts(verdict.old), quality_parts(verdict.new)
         unknown = tr("copies_unknown", "unknown")
         ranks = {
@@ -251,6 +295,30 @@ class CompareTable(QWidget):
         )
         return rows
 
+    def _track_rows(self) -> List[Tuple[str, str, str, str]]:
+        """A track: its format (the family decides), its quality, its size."""
+        verdict = self._verdict
+        old = quality_parts(verdict.old, self._comma)
+        new = quality_parts(verdict.new, self._comma)
+        winner = ""
+        if verdict.reason == "format":
+            winner = "new" if verdict.verdict == BETTER else "old"
+        return [
+            (tr("copies_format", "Format"), old["format"], new["format"], winner),
+            (
+                tr("copies_quality", "Quality"),
+                old["quality"] or "—",
+                new["quality"] or "—",
+                winner,
+            ),
+            (
+                tr("copies_size", "Size"),
+                self._size_text(verdict.old_size),
+                self._size_text(verdict.new_size),
+                "",
+            ),
+        ]
+
     def _read_from(self) -> Tuple[str, str]:
         names = {
             "name": tr("copies_from_name", "file name"),
@@ -258,9 +326,10 @@ class CompareTable(QWidget):
             "file": tr("copies_from_file", "the file"),
         }
         verdict = self._verdict
+        known = verdict.old.resolution or verdict.old.format
         old = (
             names.get(verdict.old.read_from, "")
-            if verdict.old.resolution
+            if known
             else tr("copies_from_nothing", "nothing sure")
         )
         return old, names.get(verdict.new.read_from, "")
@@ -403,6 +472,9 @@ def episode_verdict(verdict: Optional[Verdict]) -> Tuple[str, str]:
         return change_text(verdict), BETTER
     if verdict.verdict == UNSURE:
         return tr("copies_episode_unsure", "unsure"), UNSURE
-    old = quality_parts(verdict.old)["resolution"]
+    if is_track(verdict):
+        old = quality_parts(verdict.old)["format"]
+    else:
+        old = quality_parts(verdict.old)["resolution"]
     there = tr("copies_episode_there", "already there")
     return (f"{there}, {old}" if old else there), NOT_BETTER

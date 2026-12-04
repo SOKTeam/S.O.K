@@ -1364,5 +1364,11 @@
     "copies_old_to_trash_one": "La antigua va a la papelera, {n} día",
     "copies_old_to_trash_other": "La antigua va a la papelera, {n} días",
     "copies_lead_better_one": "Incluida {n} mejor versión de lo que ya tienes.",
-    "copies_lead_better_other": "Incluidas {n} mejores versiones de lo que ya tienes."
+    "copies_lead_better_other": "Incluidas {n} mejores versiones de lo que ya tienes.",
+    "copies_format": "Formato",
+    "copies_quality": "Calidad",
+    "copies_bits_rate": "{bits} bits · {rate} kHz",
+    "copies_bitrate": "{n} kbit/s",
+    "music_better_version": "Reemplazar un MP3 por un FLAC",
+    "music_better_version_hint": "Un álbum en FLAC reemplaza el mismo álbum en MP3 cuando pulsas Reemplazar. Desactivado: se quedan los dos."
 }

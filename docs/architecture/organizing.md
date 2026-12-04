@@ -264,8 +264,9 @@ Undo the renaming. Dropping new files clears the sorted items and goes back to
 
 ### A copy the library already has
 
-The Movies and TV shows pages (`compares_copies`) compare each Ready item with
-the copy the library already has of it, with
+The Movies and TV shows pages (`compares_copies`), and the Music page with the
+setting `music_better_version` (read again each time the page is shown),
+compare each Ready item with the copy the library already has of it, with
 [`sok.library.better_version`](/architecture/library-check/#a-better-version).
 For each file, `planned_target()` gives where it goes in the destination (the
 season folder on the disk for an episode), and
@@ -309,6 +310,15 @@ scroll, so they are always in view. The sort passes `replacing` (source file →
 `BatchOrganizeWorker` and the organize method, which sends each old copy to
 the trash (`better_version.retire`) just before the new one takes its place,
 in the same History operation.
+
+On the Music page an album is judged per track, as a pack: the scene shows the
+`CompareTable` of the album as a whole (format, then the quality read from
+the headers, "16 bits · 44.1 kHz" or "320 kbit/s", and the sizes of all its
+tracks) instead of its tracks, and counts tracks where a pack counts episodes
+(`copies_count()`, `copy_code()`). A tile has room for a short line only
+(`_tile_verdict()`): "MP3 → FLAC · to replace", "already there, FLAC"; the
+grid gives every tile the height of the tallest one. The switch is in the
+Music block of the settings (`MusicSection`).
 
 The organize method of the file operations moves each file
 where `batch_target(item, file, alone)` says:

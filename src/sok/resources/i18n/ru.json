@@ -1517,5 +1517,11 @@
     "copies_old_to_trash_many": "Старая уходит в корзину, {n} дней",
     "copies_lead_better_one": "Из них {n} лучшая версия того, что у тебя уже есть.",
     "copies_lead_better_few": "Из них {n} лучшие версии того, что у тебя уже есть.",
-    "copies_lead_better_many": "Из них {n} лучших версий того, что у тебя уже есть."
+    "copies_lead_better_many": "Из них {n} лучших версий того, что у тебя уже есть.",
+    "copies_format": "Формат",
+    "copies_quality": "Качество",
+    "copies_bits_rate": "{bits} бит · {rate} кГц",
+    "copies_bitrate": "{n} кбит/с",
+    "music_better_version": "Заменять MP3 на FLAC",
+    "music_better_version_hint": "Альбом во FLAC заменяет тот же альбом в MP3, когда ты нажимаешь «Заменить». Выключено: остаются оба."
 }
