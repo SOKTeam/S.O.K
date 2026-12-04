@@ -47,6 +47,7 @@ from sok.ui.components.settings.layout import (
     settings_stylesheet,
 )
 from sok.ui.components.settings.library_section import LibrarySection
+from sok.ui.components.settings.books_section import BooksSection
 from sok.ui.components.settings.music_section import MusicSection
 from sok.ui.components.settings.tools_section import ToolsSection
 from sok.ui.components.settings.paths_section import PathsSection
@@ -136,9 +137,14 @@ class SettingsPage(QWidget):
         self.behavior_section = BehaviorSection(self._config)
         self.library_section = LibrarySection(self._config)
         self.music_section = MusicSection(self._config)
-        # The tags of the music are greyed with hard links.
+        self.books_section = BooksSection(self._config)
+        # The tags of the music and the series of the books are greyed with
+        # hard links.
         self.behavior_section.file_mode_choice.chosen.connect(
             self.music_section.follow_mode
+        )
+        self.behavior_section.file_mode_choice.chosen.connect(
+            self.books_section.follow_mode
         )
         self.tools_section = ToolsSection(self._config)
         self.input_formats_section = InputFormatsSection(self._config)
@@ -165,6 +171,7 @@ class SettingsPage(QWidget):
             ("settings_tools", "Tools", self.tools_section),
             ("web_library", "Library", self.library_section),
             ("music", "Music", self.music_section),
+            ("books", "Books", self.books_section),
             ("input_formats", "Input Formats", self.input_formats_section),
             ("about", "About", self.about_section),
         ):
@@ -209,6 +216,7 @@ class SettingsPage(QWidget):
             self.tools_section,
             self.library_section,
             self.music_section,
+            self.books_section,
             self.input_formats_section,
             self.about_section,
         ]

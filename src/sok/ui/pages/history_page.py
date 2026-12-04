@@ -45,6 +45,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from sok.file_operations.book_sheets import writable
 from sok.config import get_config_manager
 from sok.core.history import COPY, LINK, MOVE, Move, Operation, get_history
 from sok.library.inventory import TRASH_FOLDER
@@ -146,12 +147,16 @@ def operation_size(operation: Operation) -> int:
 
 def tags_fields(moves: List[Move]) -> List[Tuple[str, str]]:
     """The tags of the music tracks a sort wrote into: "13 tracks", with
-    the tracks it could not; nothing when it wrote into none."""
+    the tracks it could not; for books and comics, the files whose series
+    it wrote: "3 files". Nothing when it wrote into none."""
     written = sum(1 for m in moves if m.tags)
     failed = sum(1 for m in moves if m.tags_error)
     if not written and not failed:
         return []
-    value = trn("history_tags_tracks", written, "{n} track", "{n} tracks")
+    if any(writable(m.target) for m in moves if m.tags or m.tags_error):
+        value = trn("history_tags_files", written, "{n} file", "{n} files")
+    else:
+        value = trn("history_tags_tracks", written, "{n} track", "{n} tracks")
     if failed:
         value += " · " + trn(
             "history_tags_failed", failed, "{n} without", "{n} without"

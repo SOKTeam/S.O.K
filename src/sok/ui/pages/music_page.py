@@ -24,7 +24,6 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QWidget
 
 from sok.core.batch import (
@@ -42,7 +41,7 @@ from sok.file_operations.album_tags import preview_tags
 from sok.file_operations.detection import detect_sources
 from sok.ui.components.organize import copies as copies_ui
 from sok.ui.components.organize.media_list import Entry
-from sok.ui.components.organize.tags_table import TagsTable
+from sok.ui.components.organize.tags_table import tracks_table
 from sok.ui.components.organize.track_list import TrackLine, TrackList
 from sok.ui.components.scene import Shape
 from sok.ui.controllers.worker_runner import WorkerRunner
@@ -184,7 +183,7 @@ class MusicPage(BatchPage):
             self._ops.extract_info_from_filename,
             cover,
         )
-        return TagsTable(previews) if previews else None
+        return tracks_table(previews) if previews else None
 
     def make_ops(self) -> MusicFileOperations:
         return MusicFileOperations()
@@ -367,10 +366,3 @@ class MusicPage(BatchPage):
             )
         )
         self._fit_after_extra()
-
-    def _fit_after_extra(self) -> None:
-        """Fit the scene again with what it shows under the cover: the
-        cover gets smaller in a low window, and the keys stay in view."""
-        self._fit_scene()
-        # Once the widget is laid out.
-        QTimer.singleShot(0, self._fit_scene)

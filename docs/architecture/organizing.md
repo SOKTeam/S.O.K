@@ -565,6 +565,14 @@ Kavita or a reader file it in order, on the desktop
   out a sheet S.O.K added; a copy written into is deleted while its original
   is there. A file that cannot be written (`SheetError`) stays sorted with a
   warning, in the `tags_warnings` of the result of the sort.
+- **On the scene** of a book or a comic (`BooksPage._sheet_table`, setting on
+  and not `link`): `sheet_table()` (`ui/components/organize/tags_table.py`)
+  shows each field with what the file has and what S.O.K writes, from
+  `sheet_summary()` (read only); the last line says what happens to the sheet
+  (added, completed, already complete). A CBR, a CB7 or a PDF has no table: a
+  line of the sheet says it cannot be written. **In the settings**, the Books
+  block (`BooksSection`) has the two switches, greyed with hard links. **In
+  the history**, the detail of a sort counts the files written.
 
 The "Behavior" settings apply to every page:
 
