@@ -1,10 +1,11 @@
-// A movie or an episode the library already has (S.O.K Server 1.7): what
+// A movie, an episode or a track the library already has (S.O.K Server 1.7): what
 // its row and its scene say. The server compares (server/copies.py); these
 // helpers only read its answer, as the desktop app writes it.
 
 import type { Row, RowFile } from "./rows";
 
-/** What is known of the quality of a video: ranks, 0 or null unknown. */
+/** What is known of the quality of a video: ranks, 0 or null unknown; of
+ * a track: its format and what its header says. */
 export interface Quality {
   resolution: number;
   hdr: boolean | null;
@@ -12,6 +13,13 @@ export interface Quality {
   source: number;
   /** Where it was read: name, history (its original name) or file. */
   read_from: string;
+  /** A track: its extension ("flac"), its family, its bit rate (kbit/s),
+   * bit depth and sample rate (Hz); "" or 0 when not read. */
+  format?: string;
+  lossless?: boolean | null;
+  bitrate?: number;
+  bits?: number;
+  sample_rate?: number;
 }
 
 /** A new file against the copy the library has. */
@@ -73,8 +81,19 @@ export function qualityParts(quality: Quality): Record<Criterion, string> {
   };
 }
 
-/** "1080p → 4K": the criterion that decided, old then new. */
+/** Whether a verdict is of a track (music) rather than a video. */
+export function isTrack(verdict: Verdict): boolean {
+  return Boolean(verdict.old.format || verdict.new.format);
+}
+
+/** "MP3": the format of a track. */
+export function trackFormat(quality: Quality): string {
+  return (quality.format ?? "").toUpperCase();
+}
+
+/** "1080p → 4K", "MP3 → FLAC": the criterion that decided, old then new. */
 export function changeText(verdict: Verdict): string {
+  if (isTrack(verdict)) return `${trackFormat(verdict.old)} → ${trackFormat(verdict.new)}`;
   const old = qualityParts(verdict.old);
   const now = qualityParts(verdict.new);
   const reason = (verdict.reason in old ? verdict.reason : "resolution") as Criterion;
@@ -121,15 +140,39 @@ export type CopiesLine =
 export function copiesLine(row: Row): CopiesLine | null {
   const copies = row.copies;
   if (!copies) return null;
-  if (row.files.length > 1) return { kind: "pack" };
+  if (row.files.length > 1) {
+    // An album whose tracks are all better: one change, as a file.
+    const found = copies.files.filter((v): v is Verdict => v !== null);
+    const better = found.filter((v) => v.verdict === "better");
+    if (better.length && better.length === found.length && isTrack(better[0])) {
+      return { kind: "better", change: changeText(better[0]) };
+    }
+    return { kind: "pack" };
+  }
   const verdict = copies.files[0];
   if (!verdict) return null;
   if (verdict.verdict === "better") return { kind: "better", change: changeText(verdict) };
   if (verdict.verdict === "unsure") return { kind: "unknown" };
   if (verdict.reason === "same") return { kind: "same" };
+  if (verdict.reason === "format") return { kind: "in", quality: trackFormat(verdict.old) };
   const old = qualityParts(verdict.old).resolution;
   if (verdict.reason === "resolution" && old) return { kind: "in", quality: old };
   return { kind: "there_better" };
+}
+
+/** The before / after of a row as a whole: its first better verdict (else
+ * its first), with the sizes of all its copies for an album. */
+export function rowVerdict(row: Row): Verdict | null {
+  const found = (row.copies?.files ?? []).filter((v): v is Verdict => v !== null);
+  if (!found.length) return null;
+  const shown = found.find((v) => v.verdict === "better") ?? found[0];
+  if (found.length === 1) return shown;
+  const total = (sizes: (number | null)[]) => sizes.reduce<number>((s, n) => s + (n ?? 0), 0);
+  return {
+    ...shown,
+    old_size: total(found.map((v) => v.old_size)) || null,
+    new_size: total(found.map((v) => v.new_size)) || null,
+  };
 }
 
 /** The files a rename takes now, as the server decides (files_to_sort):

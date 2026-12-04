@@ -1,9 +1,18 @@
 <script lang="ts">
-  // The before / after of a movie the library already has, as on the scene of
-  // the desktop app: each criterion with the old copy then the new one, the
-  // better side in ink, an unknown old quality in the caution color, the
-  // size for information, and where each quality was read.
-  import { qualityParts, winner, type Criterion, type Verdict } from "../../lib/copies";
+  // The before / after of a movie or an album the library already has, as on
+  // the scene of the desktop app: each criterion with the old copy then the
+  // new one, the better side in ink, an unknown old quality in the caution
+  // color, the size for information, and where each quality was read. A
+  // track: its format (the family decides), then its quality.
+  import {
+    trackFormat,
+    isTrack,
+    qualityParts,
+    winner,
+    type Criterion,
+    type Quality,
+    type Verdict,
+  } from "../../lib/copies";
   import { i18n, t } from "../../lib/i18n.svelte";
   import { sizeText } from "../../lib/disks";
 
@@ -18,6 +27,20 @@
 
   const old = $derived(qualityParts(verdict.old));
   const now = $derived(qualityParts(verdict.new));
+  const track = $derived(isTrack(verdict));
+  // A track: the side the family of its format puts first.
+  const trackWinner = $derived(
+    verdict.reason === "format" ? (verdict.verdict === "better" ? "new" : "old") : "",
+  );
+
+  /** "16 bits · 44.1 kHz" of a lossless track, "320 kbit/s" of a lossy one. */
+  function audioQuality(quality: Quality): string {
+    if (quality.lossless && quality.bits && quality.sample_rate) {
+      const rate = new Intl.NumberFormat(i18n.language).format(quality.sample_rate / 1000);
+      return t("copies_bits_rate", "{bits} bits · {rate} kHz", { bits: quality.bits, rate });
+    }
+    return quality.bitrate ? t("copies_bitrate", "{n} kbit/s", { n: quality.bitrate }) : "";
+  }
 
   function size(bytes: number | null): string {
     return bytes ? sizeText(bytes, i18n.language) : "—";
@@ -33,6 +56,18 @@
   }
 </script>
 
+{#snippet line(label: string, before: string, after: string, side: string)}
+  <tr>
+    <td class="truncate text-[14px] text-muted">{label}</td>
+    <td class={["truncate font-mono text-[13px]", side === "old" ? "text-ink" : "text-faint"]}>
+      {before || "—"}
+    </td>
+    <td class={["truncate font-mono text-[13px]", side === "new" ? "text-ink" : "text-faint"]}>
+      {after || "—"}
+    </td>
+  </tr>
+{/snippet}
+
 <table class="w-full table-fixed border-collapse text-left">
   <thead>
     <tr
@@ -44,7 +79,21 @@
     </tr>
   </thead>
   <tbody class="[&_td]:py-[5px] [&>tr]:border-t [&>tr]:border-line">
-    {#each criteria as [criterion, label] (criterion)}
+    {#if track}
+      {@render line(
+        t("copies_format", "Format"),
+        trackFormat(verdict.old),
+        trackFormat(verdict.new),
+        trackWinner,
+      )}
+      {@render line(
+        t("copies_quality", "Quality"),
+        audioQuality(verdict.old),
+        audioQuality(verdict.new),
+        trackWinner,
+      )}
+    {/if}
+    {#each track ? [] : criteria as [criterion, label] (criterion)}
       {@const side = winner(verdict, criterion)}
       <tr>
         <td class="truncate text-[14px] text-muted">{label()}</td>
@@ -69,7 +118,7 @@
     <tr class="text-[12px] text-faint">
       <td class="truncate">{t("copies_read_in", "Read in")}</td>
       <td class="truncate">
-        {verdict.old.resolution
+        {verdict.old.resolution || verdict.old.format
           ? readFrom(verdict.old.read_from)
           : t("copies_from_nothing", "nothing sure")}
       </td>

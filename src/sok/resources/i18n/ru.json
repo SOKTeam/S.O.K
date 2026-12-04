@@ -1523,5 +1523,6 @@
     "copies_bits_rate": "{bits} бит · {rate} кГц",
     "copies_bitrate": "{n} кбит/с",
     "music_better_version": "Заменять MP3 на FLAC",
-    "music_better_version_hint": "Альбом во FLAC заменяет тот же альбом в MP3, когда ты нажимаешь «Заменить». Выключено: остаются оба."
+    "music_better_version_hint": "Альбом во FLAC заменяет тот же альбом в MP3, когда ты нажимаешь «Заменить». Выключено: остаются оба.",
+    "web_music_better_version_hint": "Альбом во FLAC заменяет те же треки в MP3 в твоей медиатеке; старые уходят в корзину S.O.K. Выключено: остаются оба."
 }
