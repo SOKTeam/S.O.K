@@ -296,7 +296,11 @@ better side in the ink color, an unknown one in the caution color, the size
 for information, where each quality was read) or the episodes of a pack
 (`EpisodeVerdicts`), the trash path of the old copy and the subtitles kept,
 and a Replace key ("Replace anyway" for an item left, "Keep the old one" to
-take it back). The sort passes `replacing` (source file → old copy) to
+take it back). The keys of a scene stay on one row while they fit; in a
+narrow column a key added with `wraps_first` ("This is not it") goes to the
+row under first, then the last keys (`Scene.fit_keys`). In a column too low
+for the whole scene, `SceneScroll` pins the keys at its bottom, out of the
+scroll, so they are always in view. The sort passes `replacing` (source file → old copy) to
 `BatchOrganizeWorker` and the organize method, which sends each old copy to
 the trash (`better_version.retire`) just before the new one takes its place,
 in the same History operation.

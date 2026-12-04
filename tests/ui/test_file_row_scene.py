@@ -83,3 +83,72 @@ def test_scene_takes_the_color_of_the_image(qtbot):
     scene.set_item(SceneItem("Blue", image=QPixmap.fromImage(image)))
 
     assert scene.color == QColor(10, 120, 200)
+
+
+def _scene_with_keys(qtbot):
+    from sok.ui.components.scene import SceneScroll
+
+    scene = Scene()
+    keys = [
+        scene.add_action("Replace anyway"),
+        scene.add_action("This is not it", wraps_first=True),
+        scene.add_action("Leave this file"),
+    ]
+    scroll = SceneScroll(scene)
+    qtbot.addWidget(scroll)
+    scene.set_item(SceneItem("Dune", "2021", fields=[("Year", "2021")] * 8))
+    return scene, scroll, keys
+
+
+def _rows(scene):
+    return [
+        [
+            w.text()
+            for i in range(row.count())
+            if (w := row.itemAt(i).widget()) is not None and not w.isHidden()
+        ]
+        for row in (scene._actions, scene._more_actions)
+    ]
+
+
+def test_scene_keys_stay_on_one_row_while_they_fit(qtbot):
+    scene, scroll, _ = _scene_with_keys(qtbot)
+
+    scene.fit_keys(900)
+
+    assert _rows(scene) == [["Replace anyway", "This is not it", "Leave this file"], []]
+
+
+def test_scene_keys_wrap_the_marked_key_first_then_the_last(qtbot):
+    scene, scroll, keys = _scene_with_keys(qtbot)
+    two = keys[0].sizeHint().width() + keys[2].sizeHint().width() + 10 + 88
+
+    scene.fit_keys(two)
+    assert _rows(scene) == [["Replace anyway", "Leave this file"], ["This is not it"]]
+
+    scene.fit_keys(two - 20)
+    assert _rows(scene) == [["Replace anyway"], ["This is not it", "Leave this file"]]
+
+    scene.fit_keys(900)
+    assert _rows(scene) == [["Replace anyway", "This is not it", "Leave this file"], []]
+
+
+def test_scene_keys_are_pinned_in_view_only_in_a_low_column(qtbot):
+    scene, scroll, keys = _scene_with_keys(qtbot)
+    scroll.resize(520, 2000)
+    scroll.show()
+    scroll.fit()
+    assert not scroll.pinned
+    assert scene.isAncestorOf(keys[0])
+
+    scroll.resize(520, 500)
+    scroll.fit()
+    assert scroll.pinned
+    assert not scene.isAncestorOf(keys[0])
+    bar = keys[0].parentWidget().parentWidget()
+    assert bar.geometry().bottom() == scroll.height() - 1
+
+    scroll.resize(520, 2000)
+    scroll.fit()
+    assert not scroll.pinned
+    assert scene.isAncestorOf(keys[0])
