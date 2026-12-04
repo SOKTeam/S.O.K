@@ -139,3 +139,17 @@ export function commonFolder(paths: string[]): string {
   }
   return "/" + common.join("/");
 }
+
+/** A path shortened when too long, as the desktop app does: it keeps its
+ * last folders, "…/torrents/complete/music". */
+export function shortPath(path: string, limit = 32): string {
+  if (path.length <= limit) return path;
+  const parts = path.split("/").filter(Boolean);
+  let tail = "";
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const candidate = tail ? `${parts[i]}/${tail}` : parts[i];
+    if (candidate.length + 2 > limit) break;
+    tail = candidate;
+  }
+  return `…/${tail || parts[parts.length - 1] || path}`;
+}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   commonFolder,
+  shortPath,
   daysAgo,
   dayKey,
   fill,
@@ -150,5 +151,22 @@ describe("channelsText", () => {
     expect(channelsText(2)).toBe("2.0");
     expect(channelsText(4)).toBe("4 ch");
     expect(channelsText(null)).toBe("");
+  });
+});
+
+describe("shortPath", () => {
+  it("keeps a short path whole", () => {
+    expect(shortPath("/data/music")).toBe("/data/music");
+  });
+
+  it("keeps the last folders of a long one", () => {
+    expect(shortPath("/mnt/user/data/torrents/complete/music")).toBe(
+      "…/data/torrents/complete/music",
+    );
+  });
+
+  it("keeps the last folder even when it alone is too long", () => {
+    const name = "Daft Punk - Random Access Memories (2013) [FLAC 24-96]";
+    expect(shortPath(`/music/${name}`)).toBe(`…/${name}`);
   });
 });
