@@ -80,9 +80,9 @@ def create_app(folder: Optional[Path] = None) -> FastAPI:
         app.state.config = config
         app.state.settings = Settings(db, config)
         app.state.events = EventBus()
-        app.state.searcher = Searcher(db, config, app.state.settings)
-        app.state.jobs = Jobs()
         app.state.history = History(db)
+        app.state.searcher = Searcher(db, config, app.state.settings, app.state.history)
+        app.state.jobs = Jobs()
         app.state.notifier = Notifier(app.state.settings, config)
         app.state.scans = Scans(
             db,

@@ -267,6 +267,8 @@ class Scans:
             await asyncio.to_thread(self._searcher.refresh_folders)
             # The rows waiting for the languages of their tracks.
             await asyncio.to_thread(self._searcher.refresh_languages)
+            # The movies and episodes the library has already.
+            await asyncio.to_thread(self._searcher.refresh_copies)
         except SearchStopped as exc:
             self._finish(scan_id, FAILED, search_error(exc), missing)
             return
@@ -413,10 +415,10 @@ class Scans:
             }
             for row in conn.execute(
                 # A series waiting for the choice of its folder, a video for
-                # the languages of its tracks, a PDF of images for comic or
-                # book, is to pick.
+                # the languages of its tracks or for Replace (a copy in the
+                # library), a PDF of images for comic or book, is to pick.
                 "SELECT media_type, CASE WHEN folder_pending OR language_pending"
-                " OR kind_pending"
+                " OR kind_pending OR copies_pending"
                 " THEN ? ELSE status"
                 " END AS status, COUNT(*) AS n FROM rows GROUP BY 1, 2",
                 (STATUS_AMBIGUOUS,),

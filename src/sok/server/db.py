@@ -147,6 +147,11 @@ MIGRATIONS: List[str] = [
     """
     ALTER TABLE rows ADD COLUMN kind_pending INTEGER NOT NULL DEFAULT 0;
     """,
+    """
+    ALTER TABLE rows ADD COLUMN copies TEXT;
+    ALTER TABLE rows ADD COLUMN replace_old INTEGER;
+    ALTER TABLE rows ADD COLUMN copies_pending INTEGER NOT NULL DEFAULT 0;
+    """,
 ]
 
 

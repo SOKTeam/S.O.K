@@ -79,6 +79,10 @@ SERVER_SETTINGS: Dict[str, Any] = {
     "library_weekly": True,
     # The days a file stays in the S.O.K trash of the library check.
     "library_trash_days": 30,
+    # A movie or an episode the library has in a lower quality, when that is
+    # sure: replaced without asking, the old copy to the S.O.K trash
+    # (server/copies.py). Off, it waits for Replace.
+    "auto_replace": False,
 }
 UNSURE_LANGUAGES = ("sort", "wait_audio", "wait_all")
 AUTO_SORT_MINUTES = (1, 1440)
@@ -362,6 +366,7 @@ class Settings:
                         "fill_track_languages",
                         "write_metadata",
                         "library_weekly",
+                        "auto_replace",
                     )
                     and isinstance(value, bool)
                 )
