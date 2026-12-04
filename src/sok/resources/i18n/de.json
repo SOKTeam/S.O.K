@@ -1418,6 +1418,7 @@
     "history_tags_tracks_other": "{n} Titel",
     "history_tags_failed_one": "{n} ohne",
     "history_tags_failed_other": "{n} ohne",
+    "web_books_short": "Bücher, Comics und Manga: ihre Reihe in den Dateien.",
     "web_music_short": "Die Alben: ihr Format und ihre Infos.",
   "web_music_better_version_hint": "Ein Album in FLAC ersetzt dieselben Titel in MP3 in deiner Mediathek; die alten kommen in den S.O.K-Papierkorb. Aus: beide bleiben."
 }

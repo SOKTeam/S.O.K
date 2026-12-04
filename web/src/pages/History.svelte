@@ -431,17 +431,26 @@
   function tagsFacts(op: Operation): Fact[] {
     const written = op.files.filter((file) => file.tags?.length);
     const failed = op.files.filter((file) => file.tags_error).length;
+    // The series written into books and comics count files, the tags of
+    // the music tracks.
+    const books = op.files.some(
+      (file) => (file.tags?.length || file.tags_error) && /\.(cbz|epub)$/i.test(file.target),
+    );
+    const count = (n: number) =>
+      books
+        ? tn("web_n_files", n, "{n} file", "{n} files")
+        : tn("web_n_tracks", n, "{n} track", "{n} tracks");
     const list: Fact[] = [];
     if (written.length) {
       list.push({
         label: t("history_field_tags", "Information written"),
-        value: tn("web_n_tracks", written.length, "{n} track", "{n} tracks"),
+        value: count(written.length),
       });
     }
     if (failed) {
       list.push({
         label: t("web_fact_metadata_not_written", "Information not written"),
-        value: tn("web_n_tracks", failed, "{n} track", "{n} tracks"),
+        value: count(failed),
         tone: "caution",
       });
     }

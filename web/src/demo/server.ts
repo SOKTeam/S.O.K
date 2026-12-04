@@ -8,7 +8,7 @@ import { pickLanguage } from "../lib/format";
 import type { Operation, ProcessedFile, UndoReport } from "../lib/history";
 import type { Rename } from "../lib/renames.svelte";
 import type { Row } from "../lib/rows";
-import type { Cell, TagRow, Tags } from "../lib/tags";
+import type { Cell, Sheet, TagRow, Tags } from "../lib/tags";
 import type { Counts, Scan, Source, Summary, ToCheck } from "../lib/scan.svelte";
 import type { SettingsChange, SettingsData } from "../lib/settings.svelte";
 import type { WatchStatus } from "../lib/watch.svelte";
@@ -605,6 +605,23 @@ function changeSettings(change: SettingsChange): SettingsData {
 
 // ------------------------------------------------------------- Routes
 
+/** The sheet of a demo book: the books of the demo have no series, so an
+ * EPUB has nothing to write; a CBR, a CB7 or a PDF cannot be written. */
+function demoSheet(row: Row): Sheet | null {
+  const on = settings.settings.book_write_series && settings.settings.file_mode !== "link";
+  if (!on || row.media_type !== "books" || row.selected === null || !row.files[0]) return null;
+  const kind = (row.files[0].name.split(".").pop() ?? "").toLowerCase();
+  if (kind !== "cbz" && kind !== "epub") return { rows: [], state: "cannot", kind };
+  const none: Cell = { kind: "none", value: "", k: 0, n: 0, low: "", high: "", no_total: false };
+  const fields =
+    kind === "epub" ? ["series", "number"] : ["series", "number", "title", "writer", "year"];
+  return {
+    rows: fields.map((field) => ({ field, was: none, written: none, changed: false })),
+    state: "complete",
+    kind,
+  };
+}
+
 /** The tags of a demo album: its tracks have none, S.O.K writes them all. */
 function demoTags(row: Row): Tags | null {
   const on = settings.settings.music_write_tags && settings.settings.file_mode !== "link";
@@ -754,6 +771,10 @@ async function answer(method: string, path: string, query: URLSearchParams, body
   let match = path.match(/^\/api\/rows\/(\d+)\/tags$/);
   if (match && method === "GET") {
     return { tags: demoTags(rowOf(Number(match[1]))) };
+  }
+  match = path.match(/^\/api\/rows\/(\d+)\/sheet$/);
+  if (match && method === "GET") {
+    return { sheet: demoSheet(rowOf(Number(match[1]))) };
   }
 
   match = path.match(/^\/api\/rows\/(\d+)(\/search)?$/);

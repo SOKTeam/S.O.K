@@ -1,6 +1,6 @@
 // The rows of a tab: GET /api/rows, PATCH /api/rows/{id}, POST …/search.
 
-import type { Tags } from "./tags";
+import type { Sheet, Tags } from "./tags";
 import { api } from "./api";
 import type { Copies } from "./copies";
 import type { RowStatus } from "./scan.svelte";
@@ -241,6 +241,12 @@ export function titleOf(row: Row): string {
  * tags are not written (setting off, hard links) or before a match. */
 export async function loadTags(id: number): Promise<Tags | null> {
   return (await api<{ tags: Tags | null }>(`/api/rows/${id}/tags`)).tags;
+}
+
+/** What a rename writes into the sheet of a book or a comic; null when
+ * the series is not written. */
+export async function loadSheet(id: number): Promise<Sheet | null> {
+  return (await api<{ sheet: Sheet | null }>(`/api/rows/${id}/sheet`)).sheet;
 }
 
 export async function loadRows(mediaType: string): Promise<Row[]> {

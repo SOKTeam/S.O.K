@@ -9,7 +9,7 @@
 #
 # ===----------------------------------------------------------------------=== #
 """The rows of the tabs: /api/rows, /api/rows/{id}, /api/rows/{id}/search,
-/api/rows/{id}/tags.
+/api/rows/{id}/tags, /api/rows/{id}/sheet.
 
 An error gives a code in "detail": unknown_type, unknown_row,
 invalid_selection, invalid_destination, invalid_folder,
@@ -88,6 +88,18 @@ def list_rows(type: str, request: Request) -> dict:
 def read_row(row_id: int, request: Request) -> dict:
     try:
         return searcher(request).row(row_id)
+    except UnknownRow:
+        raise _not_found()
+
+
+@router.get("/{row_id}/sheet")
+async def read_sheet(row_id: int, request: Request) -> dict:
+    """What a rename would write into the sheet of a book or a comic:
+    {"sheet": {"rows", "state", "kind"}}, or {"sheet": null} when the
+    series is not written (book_write_series off, hard links) or before a
+    match."""
+    try:
+        return {"sheet": await searcher(request).sheet(row_id)}
     except UnknownRow:
         raise _not_found()
 

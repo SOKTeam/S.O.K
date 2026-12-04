@@ -142,6 +142,7 @@ JSON under `/api`. FastAPI's own `/docs` page is turned off.
 | `PATCH /api/rows/{id}`                 | Yes   | `{selected?, destination?, folder?}`: picks a candidate (the row is then Ready), a destination folder, or the folder of a series |
 | `POST /api/rows/{id}/search`           | Yes   | `{query?}`: searches the row again, with the text typed; `409` when a key stops it                                               |
 | `GET /api/rows/{id}/tags`              | Yes   | What a rename writes into the tracks of a music row (`{tags: {rows, completed, total}}`), `{tags: null}` when it writes nothing |
+| `GET /api/rows/{id}/sheet`             | Yes   | What a rename writes into the sheet of a book or a comic (`{sheet: {rows, state, kind}}`), `{sheet: null}` when it writes nothing |
 | `POST /api/renames`                    | Yes   | `{type, rows?}`: renames the Ready rows of a tab (`202`, `{"id"}`); see [Renames](#renames)                                      |
 | `GET /api/renames/current`             | Yes   | The last rename: its progress, then its result                                                                                   |
 | `GET /api/history`                     | Yes   | The operations of the history, newest first (see [History](#history))                                                            |
@@ -1038,6 +1039,16 @@ after each batch, `SheetWriter.write()` writes it. The files written count in
 `tags` and the failures in `tags_warnings`, like the tracks; the history gives
 `tags` (the fields written) and `tags_error` on each file. Undo puts the old
 sheet back.
+
+The scene of a book row asks `GET /api/rows/{id}/sheet` (`Searcher.sheet`):
+`{"sheet": {"rows", "state", "kind"}}` from `describe_sheet()` (each row a
+field with the `Cell` of what the file has and of what S.O.K writes; `state`
+`added`, `completed` or `complete`), `{"rows": [], "state": "cannot", "kind":
+"cbr"}` for a file S.O.K cannot write into, or `{"sheet": null}` when the
+series is not written or the row has no match. The web shows the table on the
+scene (`TagsTable.svelte` with `sheetTable()` of `lib/tags.ts`, the same table
+as the tags of an album), a Books block in its settings (the two switches,
+greyed with hard links) and counts the files written in its history.
 
 ## Automatic sorting
 

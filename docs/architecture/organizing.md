@@ -572,7 +572,9 @@ Kavita or a reader file it in order, on the desktop
   (added, completed, already complete). A CBR, a CB7 or a PDF has no table: a
   line of the sheet says it cannot be written. **In the settings**, the Books
   block (`BooksSection`) has the two switches, greyed with hard links. **In
-  the history**, the detail of a sort counts the files written.
+  the history**, the detail of a sort counts the files written. S.O.K Server
+  gives the same table with `GET /api/rows/{id}/sheet` (see the server
+  overview).
 
 The "Behavior" settings apply to every page:
 

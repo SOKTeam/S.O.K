@@ -107,6 +107,7 @@
     | "folders"
     | "behavior"
     | "music"
+    | "books"
     | "auto"
     | "library"
     | "notifications"
@@ -120,6 +121,7 @@
     "folders",
     "behavior",
     "music",
+    "books",
     "auto",
     "library",
     "notifications",
@@ -361,6 +363,19 @@
       : t(
           "music_write_tags_hint",
           "Artist, album, title, track and disc numbers, year, genre, cover, and the MusicBrainz identifiers. With Replace off, only the empty fields are filled. A field the service does not know is never erased. MP3, FLAC, M4A, OGG and Opus.",
+        ),
+  );
+
+  // The series written into the books and comics: copy or move only.
+  const seriesText = $derived(
+    mode === "link"
+      ? t(
+          "book_write_series_link",
+          "Not with hard links: the file is the one of the torrent, it must not change. Choose Copy or Move.",
+        )
+      : t(
+          "book_write_series_hint",
+          "The series and the number of the volume, so that Komga, Kavita or your reader file them in order; in a CBZ also the title, the author and the year. With Replace off, only the empty fields are filled. CBZ and EPUB; a CBR, a CB7 or a PDF is sorted without them.",
         ),
   );
 
@@ -861,6 +876,37 @@
             />
           </div>
           {@render hint(tagsText)}
+        </div>
+      </section>
+
+      <!-- Books: the series written into the files. -->
+      <section
+        data-block="books"
+        class="grid grid-cols-[200px_minmax(0,1fr)] gap-x-6 border-t border-line py-6 max-[699px]:grid-cols-1 max-[699px]:gap-y-3 max-[699px]:py-[18px]"
+      >
+        {@render head(
+          t("books", "Books"),
+          t("web_books_short", "The books, comics and manga: their series in the files."),
+        )}
+        <div>
+          <!-- Written into the files: never with hard links. -->
+          <Switch
+            label={t("book_write_series", "Write the series into the files")}
+            checked={tagsPossible && Boolean(data.settings.book_write_series)}
+            disabled={!tagsPossible}
+            onchange={(checked) => save({ settings: { book_write_series: checked } })}
+          />
+          <div class="pl-4">
+            <Switch
+              label={t("book_replace_series", "Replace the information already there")}
+              checked={tagsPossible &&
+                Boolean(data.settings.book_write_series) &&
+                Boolean(data.settings.book_replace_series)}
+              disabled={!tagsPossible || !data.settings.book_write_series}
+              onchange={(checked) => save({ settings: { book_replace_series: checked } })}
+            />
+          </div>
+          {@render hint(seriesText)}
         </div>
       </section>
 
