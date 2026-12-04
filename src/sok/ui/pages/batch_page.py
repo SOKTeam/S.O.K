@@ -754,9 +754,7 @@ class BatchPage(QWidget):
                 )
             if trashed:
                 size = sum(v.old_size or 0 for v in trashed)
-                count = trn(
-                    "copies_episodes", len(trashed), "{n} episode", "{n} episodes"
-                )
+                count = self.copies_count(len(trashed))
                 pack.append(
                     (
                         tr("copies_to_trash", "Goes to the trash"),
@@ -767,7 +765,7 @@ class BatchPage(QWidget):
                 pack.append(
                     (
                         tr("copies_stays", "Stays in the downloads"),
-                        ", ".join(self._episode_code(f) for f in stays),
+                        ", ".join(self.copy_code(f) for f in stays),
                     )
                 )
             return "", "", "", pack
@@ -821,8 +819,12 @@ class BatchPage(QWidget):
             "file": tr("copies_from_file", "the file"),
         }.get(read_from, read_from)
 
-    @staticmethod
-    def _episode_code(file: Path) -> str:
+    def copies_count(self, n: int) -> str:
+        """ "3 episodes": the files of a pack that go to the trash."""
+        return trn("copies_episodes", n, "{n} episode", "{n} episodes")
+
+    def copy_code(self, file: Path) -> str:
+        """ "E06": a file of a pack that stays in the downloads."""
         found = re.search(r"(?i)s\d{1,3}[\s._-]*e(\d{1,4})", file.stem)
         return f"E{int(found.group(1)):02d}" if found else file.name
 

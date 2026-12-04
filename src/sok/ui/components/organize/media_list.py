@@ -148,7 +148,8 @@ class Entry:
 
 
 class _TileGrid(QWidget):
-    """Places CoverTiles in columns of equal width, rows of equal height."""
+    """Places CoverTiles in columns of equal width, rows of equal height:
+    the height of the tallest tile (one with a third line)."""
 
     COLUMNS = 4
     GAP_X, GAP_Y = 22, 28
@@ -169,6 +170,10 @@ class _TileGrid(QWidget):
             self._tiles.remove(tile)
         self._place()
 
+    def relayout(self) -> None:
+        """Place the tiles again: the height of one may have changed."""
+        self._place()
+
     def resizeEvent(self, e):  # noqa: N802 - Qt API
         super().resizeEvent(e)
         self._place()
@@ -177,9 +182,9 @@ class _TileGrid(QWidget):
         width = max(1, self.width() - 14)
         column = (width - (self.COLUMNS - 1) * self.GAP_X) / self.COLUMNS
         height = 0
+        tile_height = max((t.height_for(int(column)) for t in self._tiles), default=0)
         for index, tile in enumerate(self._tiles):
             row, col = divmod(index, self.COLUMNS)
-            tile_height = tile.height_for(int(column))
             x = round(col * (column + self.GAP_X))
             y = row * (tile_height + self.GAP_Y)
             tile.setGeometry(x, y, int(column), tile_height)
@@ -496,6 +501,8 @@ class MediaList(QWidget):
         entry = self._entries.get(key)
         if row and entry:
             row.set_data(self._make_row(entry))
+            if self._grid is not None:
+                self._grid.relayout()
             series = self._series_key.get(key)
             if series is not None and self._make_series_row is not None:
                 self._series_rows[series].set_data(

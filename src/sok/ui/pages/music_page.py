@@ -18,7 +18,9 @@ the cover and the tracks of the album, with their length.
 
 from __future__ import annotations
 
+import dataclasses
 import os
+import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -31,14 +33,16 @@ from sok.core.batch import (
     same_album,
     same_track,
 )
+from sok.config import get_config_manager
 from sok.core.interfaces import ContentType, MediaType
 from sok.file_operations import MusicFileOperations
 from sok.file_operations.detection import detect_sources
+from sok.ui.components.organize import copies as copies_ui
 from sok.ui.components.organize.media_list import Entry
 from sok.ui.components.organize.track_list import TrackLine, TrackList
 from sok.ui.components.scene import Shape
 from sok.ui.i18n import tr, trn
-from sok.ui.pages.batch_page import BatchPage, SearchSpec
+from sok.ui.pages.batch_page import BatchPage, SearchSpec, human_size
 
 ALBUM = SearchSpec(ContentType.ALBUM, parse_album, same_album, False, "album")
 TRACK = SearchSpec(ContentType.TRACK, parse_track, same_track, False, "track")
@@ -82,6 +86,24 @@ class MusicPage(BatchPage):
         self._albums: set[Path] = set()
         self._tags: Dict[Path, Dict[str, Any]] = {}
         super().__init__(parent)
+        # The tracks the library has, with the setting music_better_version.
+        self.compares_copies = self._wants_copies()
+
+    @staticmethod
+    def _wants_copies() -> bool:
+        return bool(get_config_manager().get("music_better_version", False))
+
+    def showEvent(self, event) -> None:
+        """Follow music_better_version changed in the settings: the items
+        are compared again, or no longer."""
+        wanted = self._wants_copies()
+        if wanted != self.compares_copies:
+            self.compares_copies = wanted
+            for entry in self._list.entries():
+                entry.copies, entry.copies_for, entry.replace = None, (), False
+            if self._phase != "running":
+                self._refresh_previews_and_action()
+        super().showEvent(event)
 
     def make_ops(self) -> MusicFileOperations:
         return MusicFileOperations()
@@ -165,7 +187,22 @@ class MusicPage(BatchPage):
             album = getattr(item, "album", "") or ""
             data.note = " · ".join(x for x in (artist, album) if x)
         data.by, data.year = "", ""
+        if data.verdict or data.verdict_ink:
+            data.verdict, data.verdict_ink = self._tile_verdict(entry, data.status), ""
         return data
+
+    @staticmethod
+    def _tile_verdict(entry: Entry, status: str) -> str:
+        """The line of a tile for an album the library has, short enough for
+        its width: "MP3 → FLAC · to replace", "already there, FLAC"."""
+        found = copies_ui.verdicts(entry)
+        better = [v for v in found if v.verdict == copies_ui.BETTER]
+        if better and len(better) == len(found):
+            change = copies_ui.change_text(better[0])
+            return f"{change} · {status}" if status else change
+        if len(found) == 1 or len({v.verdict for v in found}) == 1:
+            return copies_ui.episode_verdict(found[0])[0]
+        return copies_ui.pack_text(entry)
 
     def scene_subtitle(self, item: Any, candidate: Dict[str, Any]) -> str:
         entry = self._list.entry(self._list.current())
@@ -187,11 +224,43 @@ class MusicPage(BatchPage):
             return str(dest / os.path.dirname(entry.new_name)) + os.sep
         return str(dest / entry.new_name)
 
+    # ----------------------------------------------------------- Copies
+
+    def copies_count(self, n: int) -> str:
+        return trn("batch_tracks", n, "{n} track", "{n} tracks")
+
+    def copy_code(self, file: Path) -> str:
+        """ "03": the number of a track of an album that stays."""
+        found = re.match(r"\s*(\d{1,3})", file.stem)
+        return f"{int(found.group(1)):02d}" if found else file.name
+
+    def copies_extra(self, entry: Entry) -> Optional[QWidget]:
+        """The before / after of a track, or of an album as a whole: the
+        first verdict that decides, and the sizes of all its copies."""
+        found = copies_ui.verdicts(entry)
+        if not found:
+            return None
+        shown = next((v for v in found if v.verdict == copies_ui.BETTER), found[0])
+        if len(found) > 1:
+            shown = dataclasses.replace(
+                shown,
+                old_size=sum(v.old_size or 0 for v in found) or None,
+                new_size=sum(v.new_size or 0 for v in found) or None,
+            )
+        comma = get_config_manager().get("language", "en") != "en"
+        return copies_ui.CompareTable(
+            shown, lambda size: human_size(size) if size else "—", comma
+        )
+
     def _show_scene(self, key: Path) -> None:
         super()._show_scene(key)
         entry = self._list.entry(key)
         if entry is None or not self._is_album(entry) or entry.candidate is None:
-            self._scene.set_extra(None)
+            if entry is None or not copies_ui.verdicts(entry):
+                self._scene.set_extra(None)
+            return
+        if self.compares_copies and copies_ui.verdicts(entry):
+            # The before / after replaces the tracks (copies_extra).
             return
         lines = []
         for index, file in enumerate(sorted(entry.files), start=1):

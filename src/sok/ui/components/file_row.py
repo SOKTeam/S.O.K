@@ -560,7 +560,9 @@ class CoverTile(QWidget):
     """An album in a grid: its square cover, the title and a line under it.
 
     Same interface as FileRow. Selected, the cover gets a 2px accent ring;
-    an unknown album has its title in the caution color.
+    an unknown album has its title in the caution color. An album the
+    library has gets a third line: its verdict ("Better version · MP3 →
+    FLAC") in the color of its status word.
 
     Signals:
         clicked: The tile was clicked.
@@ -570,6 +572,7 @@ class CoverTile(QWidget):
 
     RING = 3
     TEXT = 52
+    VERDICT = 20
 
     def __init__(self, data: RowData, was_label: str = "was", parent=None):
         super().__init__(parent)
@@ -610,8 +613,10 @@ class CoverTile(QWidget):
         return self._selected
 
     def height_for(self, width: int) -> int:
-        """Height of a tile of this width: the cover, then two lines."""
-        return width + self.TEXT
+        """Height of a tile of this width: the cover, then two lines, and
+        a third for a verdict."""
+        verdict = self.VERDICT if self._data.verdict and not self._data.phase else 0
+        return width + self.TEXT + verdict
 
     def enterEvent(self, e):  # noqa: N802 - Qt API
         self._hovered = True
@@ -710,6 +715,17 @@ class CoverTile(QWidget):
                 int(top + 34),
                 QFontMetrics(note_font).elidedText(
                     line, Qt.TextElideMode.ElideRight, int(size)
+                ),
+            )
+        if d.verdict and not d.phase:
+            verdict_font = ui_font(13)
+            p.setFont(verdict_font)
+            p.setPen(parse_color(c[d.status_tone or "ink-muted"]))
+            p.drawText(
+                int(ring),
+                int(top + 54),
+                QFontMetrics(verdict_font).elidedText(
+                    d.verdict + d.verdict_ink, Qt.TextElideMode.ElideRight, int(size)
                 ),
             )
         p.end()
