@@ -10,14 +10,22 @@
 # ===----------------------------------------------------------------------=== #
 """Page for batch-renaming books, each with its own online book."""
 
+import logging
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtWidgets import QPushButton, QWidget
 
 from sok.config import get_config_manager
 from sok.config.config_manager import BOOK_FORMAT
-from sok.core.batch import book_series, parse_book, same_book
+from sok.core.batch import (
+    STATUS_AMBIGUOUS,
+    STATUS_READY,
+    BatchMatch,
+    book_series,
+    parse_book,
+    same_book,
+)
 from sok.core.interfaces import ContentType, MediaType
 from sok.file_operations import BookFileOperations
 from sok.file_operations.book_series import (
@@ -28,6 +36,14 @@ from sok.file_operations.book_series import (
     is_comic,
 )
 from sok.file_operations.book_operations import volume_text
+from sok.file_operations.comic_pdfs import (
+    BOOK,
+    COMIC,
+    comic_pdfs,
+    images_only,
+    is_pdf,
+    waits_for_choice,
+)
 from sok.ui.i18n import tr, trn
 from sok.ui.components.scene import SceneItem, Shape
 from sok.ui.components.file_row import RowData
@@ -42,6 +58,8 @@ from sok.ui.components.organize.media_list import (
     Entry,
 )
 from sok.ui.pages.batch_page import BatchPage, human_size, sized_image_url
+
+logger = logging.getLogger(__name__)
 
 
 def volume_number(number: Any) -> str:
@@ -175,6 +193,97 @@ class BooksPage(BatchPage):
             "No database knows it. <b>The file is enough to put it away</b>;"
             " check the title first.",
         )
+
+    # ----------------------------------------------------- PDF of comics
+
+    def _pdf_of(self, entry: Optional[Entry]) -> Optional[Path]:
+        """The PDF of an item of one PDF file, else None."""
+        if entry is None or len(entry.files) != 1 or not is_pdf(entry.files[0]):
+            return None
+        return entry.files[0]
+
+    def _kind_keys(self) -> Tuple[QPushButton, QPushButton]:
+        """The keys "It's a comic" and "It's a book" of the scene of a PDF,
+        made the first time."""
+        keys = self.__dict__.get("_pdf_keys")
+        if keys is None:
+            comic = self._scene.add_action(second_row=True)
+            comic.clicked.connect(lambda: self._set_pdf_kind(COMIC))
+            book = self._scene.add_action(second_row=True)
+            book.clicked.connect(lambda: self._set_pdf_kind(BOOK))
+            keys = self.__dict__["_pdf_keys"] = (comic, book)
+        return keys
+
+    def _show_kind_keys(self, entry: Optional[Entry]) -> None:
+        """A PDF: "It's a comic" while it is a book, "It's a book" while it
+        is a comic; both while it waits for the choice (a PDF of images)."""
+        comic, book = self._kind_keys()
+        comic.setText(tr("batch_is_comic", "It's a comic"))
+        book.setText(tr("batch_is_book", "It's a book"))
+        pdf = self._pdf_of(entry)
+        if pdf is None:
+            comic.setVisible(False)
+            book.setVisible(False)
+            return
+        waiting = waits_for_choice(pdf)
+        comic.setVisible(waiting or not is_comic(pdf))
+        book.setVisible(waiting or is_comic(pdf))
+
+    def _set_pdf_kind(self, kind: str) -> None:
+        """Keep what the PDF of the scene is, then search it again as what
+        it now is: its series, its search and its folder change."""
+        entry = self._list.entry(self._scene_key) if self._scene_key else None
+        pdf = self._pdf_of(entry)
+        if entry is None or pdf is None:
+            return
+        try:
+            comic_pdfs().set(pdf, kind)
+        except (OSError, ValueError) as exc:
+            logger.warning("Could not keep what %s is: %s", pdf.name, exc)
+            return
+        self.__dict__.setdefault("_series_cache", {}).pop(pdf, None)
+        self._list.regroup()
+        self._start_batch_search([list(entry.files)])
+
+    def asks_on_scene(self, entry: Entry) -> bool:
+        """A PDF of images waiting for "comic or book" shows its scene and
+        its two keys; "This is not it" still opens the results."""
+        pdf = self._pdf_of(entry)
+        return pdf is not None and waits_for_choice(pdf)
+
+    def _show_scene(self, key: Path) -> None:
+        super()._show_scene(key)
+        self._show_kind_keys(
+            None if self._list.is_series(key) else self._list.entry(key)
+        )
+
+    def _on_batch_search_done(self, results: List[BatchMatch]) -> None:
+        """A PDF of images the user did not call a comic or a book yet is
+        never Ready by itself: it waits for the choice (waits_for_choice)."""
+        for result in results:
+            if result.status == STATUS_READY and waits_for_choice(result.file):
+                result.status = STATUS_AMBIGUOUS
+        super()._on_batch_search_done(results)
+
+    def _fields(self, entry: Entry, item: Any) -> List[Tuple[str, str]]:
+        """A PDF of images says so, after its format and its size."""
+        fields = super()._fields(entry, item)
+        pdf = self._pdf_of(entry)
+        if pdf is not None and images_only(pdf):
+            content = (
+                tr("batch_content", "Content"),
+                tr("batch_images_only", "images only"),
+            )
+            at = next(
+                (
+                    i + 1
+                    for i, (label, _v) in reversed(list(enumerate(fields)))
+                    if label in (tr("batch_format", "Format"), tr("batch_size", "Size"))
+                ),
+                0,
+            )
+            fields.insert(at, content)
+        return fields
 
     # ----------------------------------------------------------- Series
 

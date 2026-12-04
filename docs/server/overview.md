@@ -660,6 +660,7 @@ analysis only searches the new rows.
 | `series_folder`, `folder_pending`     | For a series: the folders it already has (see below), or `null`, and whether the row waits for a choice among them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `language_pending`, `track_languages` | Whether it waits for the languages of its tracks (`unsure_languages`), and its tracks without a language, or `null` (see [Track languages](#track-languages))                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `series`                              | For a book: the series it is a volume of, read from the file at the scan and kept in `rows.series` (`book_series`): `{"key", "name", "number", "source"}`, or `null`; the web interface gathers the rows of one `key`, two or more, under one series row                                                                                                                                                                                                                                                                                                                                                                           |
+| `pdf`, `kind_pending`                 | For a book row of one PDF: `{"images_only", "choice"}` (`"comic"`, `"book"` or `null`), else `null`; and whether it waits for "comic or book" (a PDF of images with no answer, set at the scan): it is then to pick. Each file also gives `comic`, whether it is a comic (an archive, or a PDF said to be one)                                                                                                                                                                                                                                                                                                                     |
 
 `PATCH /api/rows/{id}` with `selected` makes the row Ready, as picking a match
 does in the desktop app; for a series, it reads the episodes of the new choice.
@@ -670,6 +671,14 @@ one (`invalid_folder` otherwise). `track_language` (`{"kind", "position",
 "language"}`) gives a track of its videos a language, or `null` to give it back
 to S.O.K (see [Track languages](#track-languages); `invalid_track_language` for
 a row that is not a video, a kind, place or language it does not know).
+`pdf_kind` (`"comic"` or `"book"`) says what the PDF of a book row is: kept in
+`comic-pdfs.json` next to the database (see the PDF comics of
+[Organizing](../architecture/organizing.md)), the row stops waiting, its
+`series` is read again, and when it changes between book and comic the row is
+searched again (409 like a search when a key stops it; `invalid_pdf_kind` for
+a row that is not one PDF of a book). A PDF of images with no answer is to pick
+(`kind_pending`): never sorted, by hand or by the automatic sorting, until the
+user answers or picks a result (picking keeps it a book).
 
 ### Existing series folders
 
@@ -1176,7 +1185,7 @@ new entry.
 | `sessions`       | The open sessions: `token_hash`, `created`, `expires`                                                                                                                                                                                                              |
 | `folders`        | The folders: `role` (`sources` or a media type), `position`, `path`                                                                                                                                                                                                |
 | `scans`          | The analyses: `started`, `finished`, `status`, `error`, `missing_sources`, `processed`, `auto`                                                                                                                                                                     |
-| `rows`           | The rows of the tabs: `key`, `media_type`, `kind`, `title`, `files`, then the search (`query`, `year`, `candidates`, `selected`, `status`), `destination`, `details`, `errors`, `series_folder`, `folder_pending`, `track_choices`, `language_pending`, `released` |
+| `rows`           | The rows of the tabs: `key`, `media_type`, `kind`, `title`, `files`, then the search (`query`, `year`, `candidates`, `selected`, `status`), `destination`, `details`, `errors`, `series_folder`, `folder_pending`, `track_choices`, `language_pending`, `released`, `series`, `kind_pending` |
 | `series_folders` | The folders S.O.K put each series in: `series` (`tmdb:1396`), `path`, `date`                                                                                                                                                                                       |
 | `to_check`       | The files to check of the last analysis                                                                                                                                                                                                                            |
 | `type_choices`   | The types the user gave to files to check                                                                                                                                                                                                                          |

@@ -41,6 +41,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from sok.core.batch import STATUS_AMBIGUOUS, book_series, group_game_files
+from sok.file_operations.comic_pdfs import waits_for_choice
 from sok.core.interfaces import ContentType
 from sok.core.utils import natural_key
 from sok.file_operations.detection import (
@@ -118,6 +119,15 @@ def series_of_draft(draft: RowDraft) -> Optional[str]:
     if draft.kind != ContentType.BOOK or not draft.files:
         return None
     return json.dumps(book_series(Path(draft.files[0])) or {})
+
+
+def kind_pending_of(draft: RowDraft) -> int:
+    """1 for a book row of a PDF that is only images and that the user
+    did not call a comic or a book yet (waits_for_choice): it is to pick,
+    never sorted until then."""
+    if draft.kind != ContentType.BOOK or len(draft.files) != 1:
+        return 0
+    return int(waits_for_choice(draft.files[0]))
 
 
 def _now() -> str:
@@ -329,9 +339,8 @@ class Scans:
                         )
                 else:
                     conn.execute(
-                        "INSERT INTO rows"
-                        " (key, media_type, kind, title, files, status, series)"
-                        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        "INSERT INTO rows (key, media_type, kind, title, files,"
+                        " status, series, kind_pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         (
                             draft.key,
                             draft.media_type,
@@ -340,6 +349,7 @@ class Scans:
                             files,
                             PENDING,
                             series_of_draft(draft),
+                            kind_pending_of(draft),
                         ),
                     )
             gone = [key for key in existing if key not in set(keys)]
@@ -402,9 +412,11 @@ class Scans:
                 for media_type in MEDIA_TYPES
             }
             for row in conn.execute(
-                # A series waiting for the choice of its folder, or a video
-                # for the languages of its tracks, is to pick.
+                # A series waiting for the choice of its folder, a video for
+                # the languages of its tracks, a PDF of images for comic or
+                # book, is to pick.
                 "SELECT media_type, CASE WHEN folder_pending OR language_pending"
+                " OR kind_pending"
                 " THEN ? ELSE status"
                 " END AS status, COUNT(*) AS n FROM rows GROUP BY 1, 2",
                 (STATUS_AMBIGUOUS,),
@@ -527,9 +539,8 @@ class Scans:
                 )
             else:
                 conn.execute(
-                    "INSERT INTO rows"
-                    " (key, media_type, kind, title, files, status, series)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO rows (key, media_type, kind, title, files,"
+                    " status, series, kind_pending) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         draft.key,
                         draft.media_type,
@@ -538,6 +549,7 @@ class Scans:
                         json.dumps(draft.files),
                         PENDING,
                         series_of_draft(draft),
+                        kind_pending_of(draft),
                     ),
                 )
             conn.execute("DELETE FROM to_check WHERE path = ?", (path,))

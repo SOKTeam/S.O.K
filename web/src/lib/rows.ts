@@ -35,6 +35,8 @@ export interface RowFile {
    * subtitle tracks without a language, and the languages a rename fills
    * in (fill_track_languages). */
   tracks?: TrackLanguages | null;
+  /** A comic: a comic archive, or a PDF said to be one (S.O.K Server 1.7). */
+  comic?: boolean;
 }
 
 export interface TrackLanguages {
@@ -107,6 +109,16 @@ export interface Row {
   /** The series a book is a volume of, read at the scan (S.O.K Server
    * 1.7); null for a book of no series and the other kinds. */
   series?: BookSeries | null;
+  /** The PDF of a book row: whether its pages are only images, and what
+   * the user said it is (S.O.K Server 1.7); null for any other row. */
+  pdf?: RowPdf | null;
+  /** Whether it waits for the user to say comic or book (a PDF of images). */
+  kind_pending?: boolean;
+}
+
+export interface RowPdf {
+  images_only: boolean;
+  choice: "comic" | "book" | null;
 }
 
 /** The series of a book: rows of one key share a row in the list. */
@@ -184,9 +196,10 @@ export interface SeriesFolder {
 }
 
 /** The status the screens show: a series waiting for the choice of its
- * folder is to pick, though its match is Ready. */
+ * folder (or a video for its languages, a PDF of images for comic or book)
+ * is to pick, though its match is Ready. */
 export function statusOf(row: Row): RowStatus {
-  return row.folder_pending || row.language_pending ? "ambiguous" : row.status;
+  return row.folder_pending || row.language_pending || row.kind_pending ? "ambiguous" : row.status;
 }
 
 /** The existing folder a row goes into, or null for a new one. */
@@ -222,6 +235,8 @@ export function changeRow(
     track_language?: { kind: string; position: number; language: string | null };
     /** True: sorted without the languages it waits for; false: waits again. */
     languages_forced?: boolean;
+    /** What the PDF of a book row is; the row is then searched again. */
+    pdf_kind?: "comic" | "book";
   },
 ): Promise<Row> {
   return api<Row>(`/api/rows/${id}`, { method: "PATCH", body: change });
@@ -292,9 +307,10 @@ export function trackOf(file: RowFile): { number: string | null; title: string }
     : { number: null, title: name };
 }
 
-/** A comic or a manga, by its extension: CBZ, CBR, CB7. */
+/** A comic or a manga: as the server says (a PDF can be one), else by
+ * its extension: CBZ, CBR, CB7. */
 export function isComic(file: RowFile | undefined): boolean {
-  return /\.(cbz|cbr|cb7)$/i.test(file?.name ?? "");
+  return file?.comic ?? /\.(cbz|cbr|cb7)$/i.test(file?.name ?? "");
 }
 
 /** The format of a file, from its extension: "EPUB", "PDF". */

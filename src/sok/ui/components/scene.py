@@ -626,7 +626,17 @@ class Scene(QWidget):
         self._actions.setSpacing(10)
         self._actions.addStretch()
         self._actions.addStretch()
-        details.addLayout(self._actions)
+        # A second row, for the keys of a question of the page (a PDF:
+        # comic or book?), under the keys every item has.
+        self._more_actions = QHBoxLayout()
+        self._more_actions.setSpacing(10)
+        self._more_actions.addStretch()
+        self._more_actions.addStretch()
+        keys = QVBoxLayout()
+        keys.setSpacing(10)
+        keys.addLayout(self._actions)
+        keys.addLayout(self._more_actions)
+        details.addLayout(keys)
         layout.addStretch()
 
         self.set_item(None)
@@ -670,18 +680,26 @@ class Scene(QWidget):
 
     def set_actions_visible(self, visible: bool) -> None:
         """Show or hide the keys under the details (hidden while renaming)."""
-        for i in range(self._actions.count()):
-            widget = self._actions.itemAt(i).widget()
-            if widget:
-                widget.setVisible(visible and self._item is not None)
+        for widget in self._action_keys():
+            widget.setVisible(visible and self._item is not None)
+
+    def _action_keys(self) -> list[QWidget]:
+        return [
+            widget
+            for row in (self._actions, self._more_actions)
+            for i in range(row.count())
+            if (widget := row.itemAt(i).widget()) is not None
+        ]
 
     def set_destination_label(self, text: str) -> None:
         self._destination_label.setText(text)
 
-    def add_action(self, text: str = "") -> KeyButton:
-        """Add a small key under the details and return it."""
+    def add_action(self, text: str = "", second_row: bool = False) -> KeyButton:
+        """Add a small key under the details and return it; with
+        second_row, on the row under the first one."""
         button = KeyButton(text, small=True)
-        self._actions.insertWidget(self._actions.count() - 1, button)
+        row = self._more_actions if second_row else self._actions
+        row.insertWidget(row.count() - 1, button)
         return button
 
     def set_item(self, item: SceneItem | None) -> None:
@@ -703,10 +721,8 @@ class Scene(QWidget):
         self._set_note(item.note if item else "")
         self._path.setText(item.destination if item else "")
         self._destination.setVisible(bool(item and item.destination))
-        for i in range(self._actions.count()):
-            widget = self._actions.itemAt(i).widget()
-            if widget:
-                widget.setVisible(item is not None)
+        for widget in self._action_keys():
+            widget.setVisible(item is not None)
         self._restyle()
         self.update()
         self.light_changed.emit()

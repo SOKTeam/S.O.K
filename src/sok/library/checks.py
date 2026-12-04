@@ -49,13 +49,12 @@ from typing import (
 
 from sok.core.batch import group_game_files, normalize_title
 from sok.file_operations.book_operations import BookFileOperations
-from sok.file_operations.book_series import find_volume
+from sok.file_operations.book_series import find_volume, is_comic
 from sok.file_operations.detection import DISC_FOLDER_PATTERN
 from sok.file_operations.game_operations import GameFileOperations
 from sok.file_operations.music_operations import MusicFileOperations
 from sok.file_operations.video_operations import VideoFileOperations
 from sok.library.inventory import (
-    COMIC_EXTENSIONS,
     Inventory,
     LibraryFile,
     media_extensions,
@@ -478,7 +477,7 @@ def _check_books(files: List[LibraryFile], fmt: str) -> List[Finding]:
             groups[key].append(file)
             titles.setdefault(key, f"{author} - {title}" if author else title)
         # Comics get a name format of their own later: not compared yet.
-        if file.path.suffix.lower() not in COMIC_EXTENSIONS:
+        if not is_comic(file.path):
             finding = _name_finding(
                 BOOKS,
                 file,
@@ -695,7 +694,7 @@ def check_library(
     counts.episodes = len(files[TV])
     counts.tracks = len(files[MUSIC])
     counts.books = len(files[BOOKS])
-    counts.comics = sum(f.path.suffix.lower() in COMIC_EXTENSIONS for f in files[BOOKS])
+    counts.comics = sum(is_comic(f.path) for f in files[BOOKS])
 
     report.findings.extend(_check_movies(files[MOVIES], format_of(MOVIES, settings)))
     tv_findings, report.series = _check_tv(files[TV], format_of(TV, settings))

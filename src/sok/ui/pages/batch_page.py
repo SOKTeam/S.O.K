@@ -1336,7 +1336,10 @@ class BatchPage(QWidget):
             self._right.setVisible(False)
             return
         self._right.setVisible(True)
-        needs_answer = entry.status in (STATUS_AMBIGUOUS, STATUS_MISSING)
+        needs_answer = entry.status in (
+            STATUS_AMBIGUOUS,
+            STATUS_MISSING,
+        ) and not self.asks_on_scene(entry)
         if needs_answer or self._picking == key:
             self._picking = key
             self._right.setCurrentWidget(self._picker)
@@ -1463,6 +1466,11 @@ class BatchPage(QWidget):
     def scene_note(self, entry: Entry) -> str:
         """A muted sentence under the sheet of the scene ("" for none)."""
         return ""
+
+    def asks_on_scene(self, entry: Entry) -> bool:
+        """Whether an item to pick shows its scene, not the results: the
+        scene asks its own question (a PDF of images: comic or book?)."""
+        return False
 
     # ----------------------------------------------------------- Pick panel
 

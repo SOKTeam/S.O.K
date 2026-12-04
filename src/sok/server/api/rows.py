@@ -55,6 +55,8 @@ class RowChange(BaseModel):
     track_language: Optional[TrackLanguage] = None
     # True: sorted without the languages it waits for; False: waits again.
     languages_forced: Optional[bool] = None
+    # What the PDF of a book row is; the row is then searched again.
+    pdf_kind: Optional[Literal["comic", "book"]] = None
 
 
 class RowSearch(BaseModel):
@@ -88,7 +90,8 @@ def read_row(row_id: int, request: Request) -> dict:
 
 @router.patch("/{row_id}")
 async def change_row(row_id: int, change: RowChange, request: Request) -> dict:
-    """Pick a candidate or a destination; answers the row."""
+    """Pick a candidate, a destination, a folder, a track language, or say
+    what a PDF is; answers the row."""
     try:
         media_type = searcher(request).row(row_id)["media_type"]
         destinations = len(request.app.state.settings.folders()[media_type])
@@ -100,11 +103,14 @@ async def change_row(row_id: int, change: RowChange, request: Request) -> dict:
             change.folder,
             change.track_language.model_dump() if change.track_language else None,
             change.languages_forced,
+            change.pdf_kind,
         )
     except UnknownRow:
         raise _not_found()
     except InvalidChange as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, exc.code)
+    except SearchStopped as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, search_error(exc))
     return searcher(request).row(row_id)
 
 

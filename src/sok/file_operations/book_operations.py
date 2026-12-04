@@ -47,10 +47,12 @@ from sok.file_operations.book_series import (
     parse_comic_name,
     read_comicinfo,
 )
+from sok.file_operations.comic_pdfs import comic_pdfs, is_pdf
 from sok.file_operations.organize import FileListOrganizerMixin
 import zipfile
 import xml.etree.ElementTree as ET
 from PyPDF2 import PdfReader
+from PyPDF2.errors import PyPdfError
 
 logger = logging.getLogger(__name__)
 
@@ -429,7 +431,7 @@ class BookFileOperations(
                 # PyPDF2 is not installed
                 return metadata
 
-        except (OSError, ValueError) as e:
+        except (OSError, ValueError, PyPdfError) as e:
             logger.exception("Error reading PDF %s", file_path, exc_info=e)
 
         return metadata
@@ -621,6 +623,26 @@ class BookFileOperations(
         Returns:
             Organization report, for the books and the comics together.
         """
+        report = self._organize_books_and_comics(
+            mappings, dest_path, dry_run, progress_callback, comics_path
+        )
+        if not dry_run:
+            # A PDF the user said is a comic (or a book) stays one under
+            # its new name.
+            store = comic_pdfs()
+            for moved in report.get("moved", []):
+                if is_pdf(moved["to"]):
+                    store.renamed(moved["from"], moved["to"])
+        return report
+
+    def _organize_books_and_comics(
+        self,
+        mappings: List[Tuple[Path, MediaItem]],
+        dest_path: str,
+        dry_run: bool,
+        progress_callback: Optional[Callable[[int, int, str], None]],
+        comics_path: Optional[str],
+    ) -> Dict[str, Any]:
         if comics_path is None:
             comics_path = get_config_manager().get("default_comics_path", "") or ""
         comics = [m for m in mappings if is_comic(m[0])]

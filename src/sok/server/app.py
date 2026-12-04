@@ -28,6 +28,7 @@ from fastapi import FastAPI
 from sok.__version__ import __version__
 from sok.config.config_manager import data_dir, get_config_manager, log_dir
 from sok.core.history import LINK
+from sok.file_operations.comic_pdfs import use_folder as use_comic_pdfs_folder
 from sok.server.api import (
     auth,
     events,
@@ -69,6 +70,8 @@ def create_app(folder: Optional[Path] = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         db = Database(Path(folder or data_dir()) / "sok.db")
         app.state.db = db
+        # The PDF files the user said are comics, beside the database.
+        use_comic_pdfs_folder(db.path.parent)
         app.state.accounts = Accounts(db)
         config = get_config_manager()
         if db.created:
