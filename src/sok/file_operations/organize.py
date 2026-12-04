@@ -22,11 +22,27 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from sok.config.config_manager import get_config_manager
-from sok.core.history import MOVE
+from sok.core.history import MOVE, Journal, current_journal
 from sok.core.interfaces import MediaItem
 from sok.file_operations.base_operations import make_folders, move_file
 
 logger = logging.getLogger(__name__)
+
+
+def _retire(old_copy: str, dest_file: str, dest_path: str) -> None:
+    """Send the copy a better one replaces to the S.O.K trash of the
+    destination (better_version.retire), in the journal of the rename.
+
+    Raises:
+        OSError: The old copy could not go: the new one does not move.
+    """
+    # sok.library reads the library with these operations: imported here.
+    from sok.library.better_version import retire
+
+    if not os.path.exists(old_copy):
+        return
+    journal = current_journal() or Journal()
+    retire(Path(old_copy), Path(dest_file), [Path(dest_path)], journal)
 
 
 class FileListOrganizerMixin:
@@ -73,6 +89,8 @@ class FileListOrganizerMixin:
         dest_path: str,
         dry_run: bool = False,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        *,
+        replacing: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Organize files that each have their own media item.
 
@@ -86,6 +104,10 @@ class FileListOrganizerMixin:
             dest_path: Destination folder.
             dry_run: If True, simulate without making changes.
             progress_callback: Function called with (current, total, filename).
+            replacing: Source file -> the copy of the library it replaces
+                (better_version.py, a track): that copy goes to the S.O.K
+                trash first, and the file is sorted even with
+                skip_duplicates.
 
         Returns:
             Organization report, as organize_files_list() returns.
@@ -119,8 +141,9 @@ class FileListOrganizerMixin:
             )
             dest_folder = os.path.join(dest_path, *folders)
             dest_file = os.path.join(dest_folder, new_filename)
+            old_copy = (replacing or {}).get(source_file)
 
-            if skip_duplicates and os.path.exists(dest_file):
+            if not old_copy and skip_duplicates and os.path.exists(dest_file):
                 report["skipped"].append(
                     {"file": source_file, "reason": "File already exists"}
                 )
@@ -142,6 +165,8 @@ class FileListOrganizerMixin:
                         )
                         continue
                     make_folders(dest_folder)
+                if old_copy:
+                    _retire(old_copy, dest_file, dest_path)
                 backup_path = move_file(
                     source_file,
                     dest_file,
@@ -167,6 +192,8 @@ class FileListOrganizerMixin:
         media_item: Optional[MediaItem],
         dry_run: bool = False,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
+        *,
+        replacing: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Organize a list of files into the media item's folder structure.
 
@@ -177,6 +204,7 @@ class FileListOrganizerMixin:
                 and moved directly into dest_path.
             dry_run: If True, simulate without making changes.
             progress_callback: Function called with (current, total, filename).
+            replacing: As organize_items_batch (a media item is needed).
 
         Returns:
             Organization report.
@@ -189,6 +217,7 @@ class FileListOrganizerMixin:
                 dest_path,
                 dry_run=dry_run,
                 progress_callback=progress_callback,
+                replacing=replacing,
             )
 
         config = get_config_manager()

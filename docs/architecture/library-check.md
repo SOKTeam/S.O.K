@@ -306,9 +306,9 @@ background slot, each night when due: see
 
 ## A better version
 
-`sok.library.better_version` compares a movie or an episode being renamed
-with the copy the library already has. The Movies and TV shows pages of the
-desktop app use it: see
+`sok.library.better_version` compares a movie, an episode or a track being
+renamed with the copy the library already has. The Movies and TV shows pages
+of the desktop app use it: see
 [A copy the library already has](/architecture/organizing/#a-copy-the-library-already-has).
 
 `find_existing(target, source)` finds that copy, in this order: the file at
@@ -346,6 +346,20 @@ place: the old copy goes to the trash of its destination folder (the same
 rename puts the new copy back, then the old one. Its subtitles in a language
 the new copy lacks (`subtitle_languages()`: its subtitle files and tracks)
 stay, renamed for the new copy, and follow it in the history.
+
+**A track.** With `music_better_version` on, a track (`is_audio()`: an
+extension of `LOSSLESS` or `LOSSY` in `quality.py`) is compared too.
+`find_existing()` looks in the album folder for a track of the same name in
+any audio format, else for the only track of the same number (`01 - …`,
+`1-01 …` with the disc). `quality_of_audio(path)` gives its `format`
+(`flac`), its family (`lossless`) and, from its header read by mutagen (quick,
+done whatever `read_file` says), its `bitrate` (kbit/s), `bits` and
+`sample_rate` for the screens. Only the family decides: lossless over lossy is
+`better` on `format`, the reverse `not_better` on `format`, the same family
+`not_better` and `same`. An album is judged per track, as a season pack.
+`organize_items_batch(..., replacing=)` (`file_operations/organize.py`) sends
+the old track to the trash through `retire()` before the new one takes its
+place, even with `skip_duplicates`.
 
 **MKVToolNix.** `mkvmerge_path()` (`sok/file_operations/remux.py`) gives the
 program every reader uses: `SOK_MKVMERGE` first (the Docker image), then the

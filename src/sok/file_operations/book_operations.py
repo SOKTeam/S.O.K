@@ -617,6 +617,8 @@ class BookFileOperations(
         dry_run: bool = False,
         progress_callback: Optional[Callable[[int, int, str], None]] = None,
         comics_path: Optional[str] = None,
+        *,
+        replacing: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         """Organize books, and the comics into their own folder.
 
@@ -628,6 +630,8 @@ class BookFileOperations(
             comics_path: Destination folder of the comics and manga; None
                 takes the setting of the desktop app (default_comics_path).
                 Empty, the comics go with the books.
+            replacing: Unused: a book never replaces a copy (better
+                versions are videos and tracks).
 
         Returns:
             Organization report, for the books and the comics together.

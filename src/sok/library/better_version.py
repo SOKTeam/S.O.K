@@ -8,7 +8,8 @@
 # See LICENSE for license information
 #
 # ===----------------------------------------------------------------------=== #
-"""A movie or an episode the library already has: is the new one better?
+"""A movie, an episode or a track the library already has: is the new one
+better?
 
 When a video is renamed into the library, S.O.K looks for the copy already
 there (find_existing): the file of the same name, the same movie in its
@@ -30,6 +31,12 @@ Replacing (retire) sends the old copy to the S.O.K trash of its destination,
 where the library check puts its duplicates, through the journal of the
 rename: undoing the rename puts it back. Its subtitles stay, renamed for the
 new copy, when the new one has none in their language.
+
+A track (music, with the setting music_better_version) is found by its name
+in the album folder, whatever its format, else by its track number. Only the
+family of its format decides: lossless (FLAC, ALAC, WAV…) over lossy (MP3,
+AAC, OGG…). Within a family, nothing is better: the copy is left. Its bit
+rate, depth and sample rate are read (mutagen) for the screens only.
 """
 
 import json
@@ -49,7 +56,15 @@ from sok.file_operations.subtitle_language import language_from_name
 from sok.file_operations.subtitles import SUBTITLE_EXTENSIONS
 from sok.library.checks import MOVIE_PART
 from sok.library.inventory import TRASH_FOLDER
-from sok.library.quality import CODECS, DEFINITIONS, HDR, SOURCES, _first
+from sok.library.quality import (
+    CODECS,
+    DEFINITIONS,
+    HDR,
+    LOSSLESS,
+    LOSSY,
+    SOURCES,
+    _first,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +77,9 @@ __all__ = [
     "FROM_FILE",
     "Quality",
     "Verdict",
+    "AUDIO_EXTENSIONS",
+    "is_audio",
+    "quality_of_audio",
     "find_existing",
     "read_quality",
     "compare",
@@ -84,6 +102,7 @@ RESOLUTION = "resolution"
 IMAGE = "image"
 CODEC = "codec"
 SOURCE = "source"
+FORMAT = "format"
 SAME = "same"
 UNKNOWN_RESOLUTION = "unknown_resolution"
 MISSING_INFO = "missing_info"
@@ -103,16 +122,22 @@ VIDEO_EXTENSIONS = {
     ".wmv",
     ".webm",
 }
+AUDIO_EXTENSIONS = LOSSLESS | LOSSY
+# The number a track name starts with: "01 - One More Time", "1-01 Intro".
+TRACK_NUMBER = re.compile(r"^(?:(\d{1,2})[-.])?(\d{1,3})(?=\D|$)")
 EPISODE = re.compile(r"(?<![a-z0-9])s(\d{1,3})[\s._\-]*e(\d{1,4})", re.I)
 YEAR = re.compile(r"(?<![0-9])\(?((?:19|20)\d{2})\)?(?![0-9])")
 
 
 @dataclass(frozen=True)
 class Quality:
-    """What is known of the quality of a video; 0 or None is unknown.
+    """What is known of the quality of a video or a track; 0 or None is
+    unknown.
 
-    resolution, codec and source are ranks of quality.py (the higher, the
-    better); hdr is True for HDR or Dolby Vision, False for SDR.
+    Of a video: resolution, codec and source are ranks of quality.py (the
+    higher, the better); hdr is True for HDR or Dolby Vision, False for SDR.
+    Of a track: format is its extension ("flac"), lossless its family, then
+    its bit rate (kbit/s), bit depth and sample rate (Hz) when read.
     """
 
     resolution: int = 0
@@ -120,6 +145,11 @@ class Quality:
     codec: int = 0
     source: int = 0
     read_from: str = FROM_NAME
+    format: str = ""
+    lossless: Optional[bool] = None
+    bitrate: int = 0
+    bits: int = 0
+    sample_rate: int = 0
 
 
 @dataclass
@@ -236,12 +266,48 @@ def quality_of_file(path: Path) -> Optional[Quality]:
     return None
 
 
+def is_audio(path: Path) -> bool:
+    """Whether a file is a track (music), by its extension."""
+    return path.suffix.lower() in AUDIO_EXTENSIONS
+
+
+def quality_of_audio(path: Path, read_file: bool = True) -> Quality:
+    """The quality of a track: its family from its extension, then, with
+    read_file, its bit rate, depth and sample rate from the file (mutagen
+    reads the header only: quick)."""
+    extension = path.suffix.lower()
+    bitrate = bits = sample_rate = 0
+    if read_file:
+        try:
+            from mutagen import File
+
+            info = getattr(File(str(path)), "info", None)
+        except Exception as exc:  # mutagen raises its own errors too
+            logger.info("Better version: cannot read %s: %s", path, exc)
+            info = None
+        if info is not None:
+            bitrate = int(getattr(info, "bitrate", 0) or 0) // 1000
+            bits = int(getattr(info, "bits_per_sample", 0) or 0)
+            sample_rate = int(getattr(info, "sample_rate", 0) or 0)
+    return Quality(
+        read_from=FROM_FILE if bitrate or bits or sample_rate else FROM_NAME,
+        format=extension.lstrip("."),
+        lossless=extension in LOSSLESS,
+        bitrate=bitrate,
+        bits=bits,
+        sample_rate=sample_rate,
+    )
+
+
 def read_quality(
     path: Path, history: Optional[HistoryStore] = None, read_file: bool = True
 ) -> Quality:
     """The quality of a video: from its name, else its original name in the
     History, else the file itself. The first that gives the resolution wins;
-    without one, what the name says (maybe nothing)."""
+    without one, what the name says (maybe nothing). A track: see
+    quality_of_audio."""
+    if is_audio(path):
+        return quality_of_audio(path, read_file)
     found = quality_of_name(path.name)
     if found and found.resolution:
         return found
@@ -261,6 +327,8 @@ def read_quality(
 
 def compare(new: Quality, old: Quality) -> Tuple[str, str]:
     """(verdict, reason) of a new copy against the old one."""
+    if new.format or old.format:
+        return _compare_audio(new, old)
     if not new.resolution or not old.resolution:
         return UNSURE, UNKNOWN_RESOLUTION
     gap = False
@@ -277,6 +345,15 @@ def compare(new: Quality, old: Quality) -> Tuple[str, str]:
         if mine != theirs:
             return (BETTER if mine > theirs else NOT_BETTER), reason
     return (UNSURE, MISSING_INFO) if gap else (NOT_BETTER, SAME)
+
+
+def _compare_audio(new: Quality, old: Quality) -> Tuple[str, str]:
+    """Lossless over lossy; within a family, the copy is left (SAME)."""
+    if new.lossless is None or old.lossless is None:
+        return UNSURE, MISSING_INFO
+    if new.lossless != old.lossless:
+        return (BETTER if new.lossless else NOT_BETTER), FORMAT
+    return NOT_BETTER, SAME
 
 
 def _size(path: Path) -> Optional[int]:
@@ -338,13 +415,36 @@ def _movie_key(stem: str) -> Tuple[str, Optional[str], Optional[str]]:
     return normalize_title(words.strip(" -[(")), year, part and part.group(1)
 
 
-def find_existing(target: Path, source: Optional[Path] = None) -> Optional[Path]:
-    """The copy the library already has of the video going to target.
+def _tracks(folder: Path) -> List[Path]:
+    try:
+        names = sorted(os.listdir(folder))
+    except OSError:
+        return []
+    return [
+        folder / name
+        for name in names
+        if Path(name).suffix.lower() in AUDIO_EXTENSIONS and (folder / name).is_file()
+    ]
 
-    In this order: the file at target; for an episode, a video of the same
-    season and episode in the target folder; for a movie, a video of the
-    same title and year in the target folder (a folder of its own). None
-    when the library has none, or the only one is the source itself.
+
+def _track_number(stem: str) -> Optional[Tuple[int, int]]:
+    """(disc, number) a track name starts with; disc 0 when not said."""
+    found = TRACK_NUMBER.match(stem.strip())
+    if not found:
+        return None
+    return int(found.group(1) or 0), int(found.group(2))
+
+
+def find_existing(target: Path, source: Optional[Path] = None) -> Optional[Path]:
+    """The copy the library already has of the video or track going to
+    target.
+
+    In this order: the file at target; for a track, a track of the same
+    name in another format in the target folder, else the only one of the
+    same number; for an episode, a video of the same season and episode in
+    the target folder; for a movie, a video of the same title and year in
+    the target folder (a folder of its own). None when the library has
+    none, or the only one is the source itself.
     """
 
     def other(path: Path) -> bool:
@@ -360,6 +460,14 @@ def find_existing(target: Path, source: Optional[Path] = None) -> Optional[Path]
     folder = target.parent
     if folder.name == TRASH_FOLDER or not folder.is_dir():
         return None
+    if is_audio(target):
+        tracks = [t for t in _tracks(folder) if other(t)]
+        same_name = [t for t in tracks if t.stem.casefold() == target.stem.casefold()]
+        if same_name:
+            return same_name[0]
+        number = _track_number(target.stem)
+        same_number = [t for t in tracks if number and _track_number(t.stem) == number]
+        return same_number[0] if len(same_number) == 1 else None
     episode = EPISODE.search(target.stem)
     if episode:
         wanted = (int(episode.group(1)), int(episode.group(2)))
