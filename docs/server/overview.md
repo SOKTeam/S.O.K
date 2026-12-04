@@ -28,7 +28,7 @@ SOK_CONFIG_DIR=/tmp/sok-config uv run sok-server
 | `SOK_AFTER_RENAME`             | A command run after each rename (see [Notifications](#notifications))  |
 | `SOK_AUTH=none`                | Turns the login off, behind a reverse proxy that asks for one          |
 | `SOK_LOG_LEVEL`                | Level of the log: `DEBUG`, `INFO` (default)…                           |
-| `SOK_MKVMERGE`                 | Path of `mkvmerge`, when it is not in the `PATH` (conversion to MKV)   |
+| `SOK_MKVMERGE`                 | Path of `mkvmerge` when not in the `PATH` (MKV); wins over the settings|
 | `SOK_MKVPROPEDIT`              | Path of `mkvpropedit` (track languages); next to `mkvmerge` by default |
 | `SOK_MKVEXTRACT`               | Path of `mkvextract` (subtitle text); next to `mkvmerge` by default    |
 | `SOK_WEB_DIR`                  | Folder of the built interface, `web/dist` of the repository by default |

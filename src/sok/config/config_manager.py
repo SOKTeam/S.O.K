@@ -363,6 +363,10 @@ class AppConfig:
     # over a week old.
     library_trash_days: int = 30
     library_check_at_launch: bool = False
+    # MKVToolNix (mkvmerge): used when found, to read what a video holds;
+    # the path the user chose when it was not found ("" = look for it).
+    use_mkvtoolnix: bool = True
+    mkvtoolnix_path: str = ""
 
     preferred_api_video: str = SERVICE_TMDB
     preferred_api_music: str = SERVICE_DEEZER

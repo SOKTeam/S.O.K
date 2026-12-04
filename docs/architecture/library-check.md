@@ -12,17 +12,18 @@ puts what it renames, and lists what to look at. It is the core of the
 
 `sok.library` has no Qt dependency: both use it as it is.
 
-| Module                     | Contents                                                                         |
-| -------------------------- | -------------------------------------------------------------------------------- |
-| `sok/library/choices.py`   | `LibraryChoices`: the series and albums the user identified                      |
-| `sok/library/actions.py`   | `fix_findings()`, `purge_trash()`, `remember_choice()`: what the user validates  |
-| `sok/library/checks.py`    | `check_library()`: the inventory of each folder, then the checks                 |
-| `sok/library/inventory.py` | `take_inventory()`: the files and folders of one destination folder              |
-| `sok/library/names.py`     | `follows_format()`: whether a name follows the name format of the settings       |
-| `sok/library/quality.py`   | `best_copy()`: the copy of a duplicate kept by default                           |
-| `sok/library/online.py`    | `check_online()`: the episodes and tracks a series or an album lacks             |
-| `sok/library/report.py`    | `LibraryReport` and its `Finding`s, `Counts`, `RootStatus`; `to_dict()` for JSON |
-| `sok/library/store.py`     | `LibraryStore`: the last check of the desktop app, its fixes and choices         |
+| Module                          | Contents                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `sok/library/choices.py`        | `LibraryChoices`: the series and albums the user identified                          |
+| `sok/library/actions.py`        | `fix_findings()`, `purge_trash()`, `remember_choice()`: what the user validates      |
+| `sok/library/better_version.py` | `find_existing()`, `judge()`, `retire()`: a new copy against the one the library has |
+| `sok/library/checks.py`         | `check_library()`: the inventory of each folder, then the checks                     |
+| `sok/library/inventory.py`      | `take_inventory()`: the files and folders of one destination folder                  |
+| `sok/library/names.py`          | `follows_format()`: whether a name follows the name format of the settings           |
+| `sok/library/quality.py`        | `best_copy()`: the copy of a duplicate kept by default                               |
+| `sok/library/online.py`         | `check_online()`: the episodes and tracks a series or an album lacks                 |
+| `sok/library/report.py`         | `LibraryReport` and its `Finding`s, `Counts`, `RootStatus`; `to_dict()` for JSON     |
+| `sok/library/store.py`          | `LibraryStore`: the last check of the desktop app, its fixes and choices             |
 
 ## What it never does
 
@@ -302,6 +303,54 @@ one check to the next (`Finding.id`).
 S.O.K Server runs the check, its fixes and the purge of the trash in its
 background slot, each night when due: see
 [Library check](/server/overview/#library-check).
+
+## A better version
+
+`sok.library.better_version` compares a movie or an episode being renamed
+with the copy the library already has. The screens do not use it yet.
+
+`find_existing(target, source)` finds that copy, in this order: the file at
+the target; for an episode (`S01E02` in the target name), a video of the same
+season and episode in the target folder; for a movie, a video of the same
+title, year and part in the target folder. A hard link of the source is no
+copy.
+
+`read_quality(path, history)` reads what is known of a video (`Quality`:
+resolution, HDR, codec and source ranks of `quality.py`, 0 or `None` when
+unknown, and `read_from`). The first of these that gives the resolution wins:
+
+1. the name of the file (`name`);
+2. its earlier names in the history (`history`), following up to five
+   renames back: S.O.K renamed `Dune.2021.1080p.BluRay.x264.mkv` to
+   `Dune (2021).mkv`;
+3. the file itself, read by `mkvmerge --identify` (`file`): the resolution
+   (by the width first, a cropped 1920x800 is 1080p) and the codec, never
+   HDR or the source.
+
+A name that gives the resolution is SDR unless it says HDR or DV.
+
+`compare(new, old)` gives the verdict and the criterion that decided:
+`better` or `not_better` on `resolution`, then `image`, `codec`, `source`;
+`not_better` and `same` on a tie. The size is never compared. A criterion
+unknown on one side is left out, but a tie with such a gap is `unsure`
+(`missing_info`), and so is an unknown resolution on either side
+(`unknown_resolution`): the user picks. `judge(new_file, old_file, history)`
+reads both and adds their sizes, for the screens.
+
+`retire(old, new_target, roots, journal, new_languages)` makes room for the
+new copy, inside the journal of the rename, before the new copy is put in
+place: the old copy goes to the trash of its destination folder (the same
+`.sok-trash/<date>/` as the fixes) with its side files, so undoing the
+rename puts the new copy back, then the old one. Its subtitles in a language
+the new copy lacks (`subtitle_languages()`: its subtitle files and tracks)
+stay, renamed for the new copy, and follow it in the history.
+
+**MKVToolNix.** `mkvmerge_path()` (`sok/file_operations/remux.py`) gives the
+program every reader uses: `SOK_MKVMERGE` first (the Docker image), then the
+settings: none when `use_mkvtoolnix` is off, the program the user chose
+(`mkvtoolnix_path`, none if it is gone), else `find_mkvmerge()`: the `PATH`,
+then the macOS app (the newest version first), Homebrew, `Program Files` on
+Windows, `/usr/bin` on Linux. `mkvmerge_version()` reads its version.
 
 ## In the desktop app
 
