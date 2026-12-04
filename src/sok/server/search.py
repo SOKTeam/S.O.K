@@ -62,6 +62,7 @@ from sok.core.series import (
 from sok.file_operations.album_tags import preview_tags
 from sok.file_operations.book_operations import BookFileOperations
 from sok.file_operations.book_series import is_comic, same_name
+from sok.file_operations.book_sheets import describe_sheet, sheet_summary, writable
 from sok.file_operations.comic_pdfs import (
     BOOK,
     COMIC,
@@ -412,6 +413,31 @@ class Searcher:
             cover,
         )
         return describe_tags(previews)
+
+    async def sheet(self, row_id: int) -> Optional[Dict[str, Any]]:
+        """What a rename would write into the sheet of a book or a comic, for
+        its scene (book_sheets.describe_sheet): {"rows", "state", "kind"};
+        a CBR, a CB7 or a PDF gives no rows and the state "cannot". None
+        when the series is not written (setting off, hard links), the row
+        has no match yet, or its file cannot be read."""
+        row = self._row(row_id)
+        if row["media_type"] != "books" or not self._settings.writes_series():
+            return None
+        item = self.media_item(row)
+        files = sorted(json.loads(row["files"]))
+        if item is None or not files:
+            return None
+        file = files[0]
+        if not writable(file):
+            return {"rows": [], "state": "cannot", "kind": Path(file).suffix[1:]}
+        summary = await asyncio.to_thread(
+            sheet_summary,
+            self.batch_ops("books"),
+            item,
+            file,
+            bool(self._settings.value("book_replace_series")),
+        )
+        return describe_sheet(summary) if summary is not None else None
 
     async def _series_details(self, candidate: Dict[str, Any]) -> Optional[Dict]:
         """The seasons and the episode titles of a series; None if they fail."""

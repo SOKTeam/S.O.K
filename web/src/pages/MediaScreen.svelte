@@ -46,6 +46,7 @@
     isComic,
     platformOf,
     loadRows,
+    loadSheet,
     loadTags,
     matchOf,
     posterUrl,
@@ -60,7 +61,7 @@
     type Row,
     type TrackChoice,
   } from "../lib/rows";
-  import type { Tags } from "../lib/tags";
+  import { sheetStateText, sheetTable, tracksTable, type Sheet, type Tags } from "../lib/tags";
   import { undo } from "../lib/history";
   import { renames, startRename } from "../lib/renames.svelte";
   import { analysis, refreshSummary, startScan, type RowStatus } from "../lib/scan.svelte";
@@ -211,6 +212,34 @@
       .catch(() => {});
   });
   const openTags = $derived(tags && tags.key === tagsKey ? tags.tags : null);
+
+  // The sheet a rename writes into the book or comic open: asked again when
+  // the row, its match or the settings change.
+  let sheet = $state<{ key: string; sheet: Sheet } | null>(null);
+  const sheetKey = $derived(
+    books && open && open.selected !== null
+      ? [
+          open.id,
+          open.selected,
+          mode,
+          settings.data?.settings.book_write_series,
+          settings.data?.settings.book_replace_series,
+        ].join(":")
+      : "",
+  );
+  $effect(() => {
+    const key = sheetKey;
+    const id = open?.id;
+    if (!key || id === undefined || !settings.data?.settings.book_write_series || mode === "link") {
+      return;
+    }
+    loadSheet(id)
+      .then((found) => {
+        if (key === sheetKey) sheet = found ? { key, sheet: found } : null;
+      })
+      .catch(() => {});
+  });
+  const openSheet = $derived(sheet && sheet.key === sheetKey ? sheet.sheet : null);
   const games = $derived(mediaType === "games");
   // The consoles the games are recognized on, for the empty screen.
   const CONSOLES = [
@@ -2072,7 +2101,7 @@
             {/if}
           {:else if openTags}
             <!-- What S.O.K writes into the tracks (music_write_tags). -->
-            <div class="mt-[26px] w-full"><TagsTable tags={openTags} /></div>
+            <div class="mt-[26px] w-full"><TagsTable table={tracksTable(openTags)} /></div>
           {:else}
             <div class="mt-[18px] grid w-full">
               {#each open.files.slice(0, TRACKS_SHOWN) as file (file.path)}
@@ -2114,8 +2143,24 @@
             {#if copiesFacts.length}
               <div class="mt-[18px] w-full"><Facts facts={copiesFacts} /></div>
             {/if}
+          {:else if openSheet && openSheet.state !== "cannot"}
+            <!-- What S.O.K writes into the sheet (book_write_series). -->
+            <div class="mt-[26px] w-full"><TagsTable table={sheetTable(openSheet)} /></div>
+            <div class="mt-[18px] w-full"><Facts {facts} /></div>
           {:else}
-            <div class="mt-[26px] w-full"><Facts {facts} /></div>
+            <div class="mt-[26px] w-full">
+              <Facts
+                facts={openSheet
+                  ? [
+                      ...facts,
+                      {
+                        label: t("sheet_in_file", "In the file"),
+                        value: sheetStateText(openSheet),
+                      },
+                    ]
+                  : facts}
+              />
+            </div>
           {/if}
           {#if match?.from_file}
             {@const [before, bold, after] = boldParts(

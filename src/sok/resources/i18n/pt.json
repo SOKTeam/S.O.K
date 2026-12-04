@@ -1418,6 +1418,7 @@
     "history_tags_tracks_other": "{n} faixas",
     "history_tags_failed_one": "{n} sem informações",
     "history_tags_failed_other": "{n} sem informações",
+    "web_books_short": "Os livros, BD e manga: a sua série nos ficheiros.",
     "web_music_short": "Os álbuns: o seu formato e a sua informação.",
   "web_music_better_version_hint": "Um álbum em FLAC substitui as mesmas faixas em MP3 da tua biblioteca; as antigas vão para o lixo do S.O.K. Desativado: ficam as duas."
 }

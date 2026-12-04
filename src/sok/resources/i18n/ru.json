@@ -1574,6 +1574,7 @@
     "history_tags_failed_one": "{n} без сведений",
     "history_tags_failed_few": "{n} без сведений",
     "history_tags_failed_many": "{n} без сведений",
+    "web_books_short": "Книги, комиксы и манга: их серия в файлах.",
     "web_music_short": "Альбомы: их формат и сведения.",
   "web_music_better_version_hint": "Альбом во FLAC заменяет те же треки в MP3 в твоей медиатеке; старые уходят в корзину S.O.K. Выключено: остаются оба."
 }

@@ -1,7 +1,8 @@
-// The tags a rename writes into the tracks of an album (S.O.K Server 1.7):
-// GET /api/rows/{id}/tags. The server reads the tracks and plans
-// (file_operations/tags_summary.py); these helpers put its cells into words,
-// as the desktop app does.
+// What a rename writes into the files (S.O.K Server 1.7): the tags of the
+// tracks of an album (GET /api/rows/{id}/tags, file_operations/tags_summary.py)
+// and the sheet of a book or a comic (GET /api/rows/{id}/sheet,
+// file_operations/book_sheets.py). The server reads the files and plans;
+// these helpers put its cells into words, as the desktop app does.
 
 import { t } from "./i18n.svelte";
 
@@ -77,4 +78,70 @@ export function fieldLabel(field: string): string {
     cover: () => t("tags_field_cover", "Cover"),
   };
   return labels[field]?.() ?? "MusicBrainz";
+}
+
+/** The sheet of a book or a comic (see describe_sheet in book_sheets.py). */
+export interface Sheet {
+  /** series, number, title, writer, year (an EPUB: series, number). */
+  rows: TagRow[];
+  /** added, completed, complete; cannot for a CBR, a CB7 or a PDF. */
+  state: "added" | "completed" | "complete" | "cannot";
+  /** cbz, epub; or the extension of a file that cannot be written. */
+  kind: string;
+}
+
+export function sheetFieldLabel(field: string): string {
+  const labels: Record<string, () => string> = {
+    series: () => t("sheet_field_series", "Series"),
+    number: () => t("sheet_field_number", "Number"),
+    title: () => t("sheet_field_title", "Volume title"),
+    writer: () => t("sheet_field_writer", "Author"),
+    year: () => t("tags_field_year", "Year"),
+  };
+  return labels[field]?.() ?? field;
+}
+
+/** What a rename does to the sheet: "ComicInfo.xml added". */
+export function sheetStateText(sheet: Sheet): string {
+  if (sheet.state === "cannot") {
+    return t("sheet_cannot_write", "nothing written: S.O.K cannot write into a {format}", {
+      format: sheet.kind.toUpperCase(),
+    });
+  }
+  if (sheet.state === "complete") return t("sheet_complete", "already complete");
+  if (sheet.kind === "epub") return t("sheet_epub_completed", "book sheet completed");
+  if (sheet.state === "added") return t("sheet_cbz_added", "ComicInfo.xml added");
+  return t("sheet_cbz_completed", "ComicInfo.xml completed");
+}
+
+/** What TagsTable shows: the rows, the title of the column of the files,
+ * the label of each field and the last line (label, value, something
+ * written). */
+export interface Table {
+  rows: TagRow[];
+  head: string;
+  label: (field: string) => string;
+  foot: [string, string, boolean];
+}
+
+export function tracksTable(tags: Tags): Table {
+  return {
+    rows: tags.rows,
+    head: t("tags_in_tracks", "In the tracks"),
+    label: fieldLabel,
+    foot: [
+      t("tags_completed", "Tracks completed"),
+      countText(tags.completed, tags.total),
+      tags.completed > 0,
+    ],
+  };
+}
+
+export function sheetTable(sheet: Sheet): Table {
+  return {
+    rows: sheet.rows,
+    head: t("sheet_in_file", "In the file"),
+    label: sheetFieldLabel,
+    foot: [t("sheet_in_file", "In the file"), sheetStateText(sheet), sheet.state !== "complete"],
+  };
 }
