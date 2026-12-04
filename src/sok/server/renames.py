@@ -372,7 +372,7 @@ class Renamer:
             if media_type == "tv":
                 self._remember_folders(plans, result)
             self._apply(plans, result)
-            if media_type in VIDEO_TYPES:
+            if media_type in self._searcher.copy_types():
                 # The library changed: the copies of the rows still there.
                 await asyncio.to_thread(self._searcher.refresh_copies)
         except Exception as exc:  # noqa: BLE001 - the rename must end
@@ -441,6 +441,10 @@ class Renamer:
         options: Dict[str, Any] = {}
         if media_type in VIDEO_TYPES:
             options["to_mkv"] = self._to_mkv()
+        elif media_type == "books":
+            comics = self._searcher.comics_folder()
+            options["comics_path"] = comics or ""
+        if media_type in self._searcher.copy_types():
             # The copies of the library the new files replace: to the trash,
             # in the same operation of the history.
             auto = self._searcher.auto_replace()
@@ -450,9 +454,6 @@ class Renamer:
                 if item is not None
                 for source, old in copies.replacing(row, files, auto).items()
             }
-        elif media_type == "books":
-            comics = self._searcher.comics_folder()
-            options["comics_path"] = comics or ""
         # The languages of the tracks: never with hard links; the guesses with
         # fill_track_languages, the user's choices always.
         write = media_type in VIDEO_TYPES and self._writes_tracks()

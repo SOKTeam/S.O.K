@@ -83,6 +83,9 @@ SERVER_SETTINGS: Dict[str, Any] = {
     # sure: replaced without asking, the old copy to the S.O.K trash
     # (server/copies.py). Off, it waits for Replace.
     "auto_replace": False,
+    # Music: a track in a lossless format (FLAC) replaces the same track in
+    # a lossy one (MP3) the library has, as a better version; off, both stay.
+    "music_better_version": False,
 }
 UNSURE_LANGUAGES = ("sort", "wait_audio", "wait_all")
 AUTO_SORT_MINUTES = (1, 1440)
@@ -367,6 +370,7 @@ class Settings:
                         "write_metadata",
                         "library_weekly",
                         "auto_replace",
+                        "music_better_version",
                     )
                     and isinstance(value, bool)
                 )

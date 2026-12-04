@@ -8,7 +8,7 @@
 # See LICENSE for license information
 #
 # ===----------------------------------------------------------------------=== #
-"""A Ready movie or episode the library already has (sok.library.copies).
+"""A Ready movie, episode or track the library already has (sok.library.copies).
 
 Each video row keeps, in rows.copies, what it was compared for (its
 destination and the targets of its files) and a Verdict per file (None for

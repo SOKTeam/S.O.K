@@ -471,7 +471,7 @@ interface at each change and sends the `/api` requests to the server.
 
 | Field             | Contents                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days` and `auto_replace` (`SETTINGS` in `settings.py`) |
+| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days`, `auto_replace` and `music_better_version` (`SETTINGS` in `settings.py`) |
 | `languages`       | The languages of the interface                                                                                                                                                                                                                                                                                                                                                 |
 | `services`        | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`; and `comics`, the comic services (AniList)                                                                                                                                                                                                                |
 | `keys`            | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                                                                                                                                   |
@@ -492,8 +492,9 @@ interface at each change and sends the `/api` requests to the server.
   `convert_to_mkv`, `fill_track_languages` and `write_metadata`, off by
   default, `unsure_languages`, `sort` by default, `library_weekly`, on by
   default, `library_trash_days`, 30 by default, from 1 to 365, and
-  `auto_replace`, off by default) in the `options` table. The web settings no
-  longer show `skip_duplicates`: a movie or an episode is compared first.
+  `auto_replace` and `music_better_version`, off by default) in the `options`
+  table. The web settings no longer show `skip_duplicates`: a movie or an
+  episode is compared first.
 - **Changing them.** `PATCH /api/settings` takes any of `settings`, `keys`,
   `folders` and `notifications`. Everything is checked before anything is saved; the first problem
   answers `422` with `{"code", "item"}` in `detail`: `unknown_setting`,
@@ -682,23 +683,27 @@ searched again (409 like a search when a key stops it; `invalid_pdf_kind` for
 a row that is not one PDF of a book). A PDF of images with no answer is to pick
 (`kind_pending`): never sorted, by hand or by the automatic sorting, until the
 user answers or picks a result (picking keeps it a book).
-`replace` (`true` or `false`) answers for a movie or an episode the library
-already has: Replace (Replace anyway for a row left) or keep the old copy
+`replace` (`true` or `false`) answers for a movie, an episode or a track the
+library already has: Replace (Replace anyway for a row left) or keep the old copy
 (`invalid_replace` for a row the library has none of).
 
 ### A copy the library has
 
-The rows of movies and episodes are compared with the copies the library
-already has, as on the desktop (see
+The rows of movies and episodes, and of music with `music_better_version` on
+(`Searcher.copy_types()`), are compared with the copies the library already
+has, as on the desktop (see
 [A copy the library already has](../architecture/organizing.md#a-copy-the-library-already-has)):
 `Searcher.refresh_copies()` (`server/copies.py`, with the rules of
 `sok.library.copies`) runs at the end of each analysis, after a search, a new
-match, destination or folder of a row, after each rename of videos (the
-library changed) and when the settings or the folders change. For each Ready
-row, it takes the targets of its files (`new_names()` under its destination),
-finds the copy there (`find_existing`) and compares from the names and the
-History, then from the files with mkvmerge (always in the image) when a name
-does not tell the resolution.
+match, destination or folder of a row, after each rename of a compared tab
+(the library changed) and when the settings or the folders change. For each
+Ready row, it takes the targets of its files (`new_names()` under its
+destination), finds the copy there (`find_existing`) and compares from the
+names and the History, then from the files with mkvmerge (always in the image)
+when a name does not tell the resolution. A track is judged by the family of
+its format only: lossless (FLAC) over lossy (MP3) is better; its header (bit
+rate, bits, sample rate) is read for the screens. Turning
+`music_better_version` off forgets the copies of the music rows.
 
 - `rows.copies` keeps what the row was compared for (`for`: its destination
   and targets) and a verdict per file (`null` for a file the library lacks);
@@ -719,12 +724,15 @@ does not tell the resolution.
 
 In the API, `copies.files[]` gives `verdict` (`better`, `not_better`,
 `unsure`), `reason`, `new` and `old` (`resolution`, `hdr`, `codec`, `source`
-ranks and `read_from`: `name`, `history`, `file`), `old_path`, `trash` (where
+ranks and `read_from`: `name`, `history`, `file`; for a track also `format`,
+`lossless`, `bitrate`, `bits` and `sample_rate`), `old_path`, `trash` (where
 Replace sends it today), `new_size`, `old_size` and `kept_subtitles`. The web
 interface shows them like the desktop app (`src/lib/copies.ts`,
 `components/scene/CompareTable.svelte`): the row line ("Better version ·
-1080p → 4K"), the status word, the before / after or the episodes of a pack,
-and the Replace key.
+1080p → 4K", "MP3 → FLAC"), the status word, the before / after or the
+episodes of a pack, and the Replace key. A music tile adds a short line ("MP3
+→ FLAC · to replace"), and the scene of an album shows its before / after
+(format, quality, the sizes of all its tracks) instead of its tracks.
 
 ### Existing series folders
 

@@ -267,7 +267,7 @@ class Scans:
             await asyncio.to_thread(self._searcher.refresh_folders)
             # The rows waiting for the languages of their tracks.
             await asyncio.to_thread(self._searcher.refresh_languages)
-            # The movies and episodes the library has already.
+            # The movies, episodes and tracks the library has already.
             await asyncio.to_thread(self._searcher.refresh_copies)
         except SearchStopped as exc:
             self._finish(scan_id, FAILED, search_error(exc), missing)
