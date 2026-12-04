@@ -250,7 +250,7 @@ class CopiesWorker(BaseWorker):
     def execute(self):
         # sok.library reads the library with the file operations.
         from sok.core.history import get_history
-        from sok.ui.components.organize.copies import compare_pairs
+        from sok.library.copies import compare_pairs
 
         history = get_history()
         results: Dict[Path, Any] = {}

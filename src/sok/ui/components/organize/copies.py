@@ -37,7 +37,12 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from sok.library import copies as rules
 from sok.library.better_version import BETTER, NOT_BETTER, UNSURE, Quality, Verdict
+from sok.library.copies import LEFT as LEFT
+from sok.library.copies import PARTIAL as PARTIAL
+from sok.library.copies import compare_pairs as compare_pairs
+from sok.library.copies import needs_file as needs_file
 from sok.ui.components.base import parse_color
 from sok.ui.i18n import tr, trn
 from sok.ui.theme import Theme, ui_font
@@ -45,8 +50,6 @@ from sok.ui.theme import Theme, ui_font
 if TYPE_CHECKING:
     from sok.ui.components.organize.media_list import Entry
 
-LEFT = "left"
-PARTIAL = "partial"
 
 RESOLUTIONS = {5: "4K", 4: "1080p", 3: "720p", 2: "576p", 1: "480p"}
 CODECS = {3: "AV1", 2: "x265", 1: "x264"}
@@ -54,6 +57,8 @@ SOURCES = {6: "Remux", 5: "BluRay", 4: "WEB-DL", 3: "WEB", 2: "HDTV", 1: "DVD"}
 
 
 # ----------------------------------------------------------------- state
+# The rules live in sok.library.copies (S.O.K Server uses them too); these
+# take an Entry of the list.
 
 
 def verdicts(entry: "Entry") -> List[Verdict]:
@@ -61,99 +66,23 @@ def verdicts(entry: "Entry") -> List[Verdict]:
 
 
 def state(entry: "Entry") -> str:
-    """BETTER, UNSURE, LEFT, PARTIAL or "" (see the module)."""
-    found = verdicts(entry)
-    if not found:
-        return ""
-    kinds = {v.verdict for v in found}
-    if BETTER in kinds:
-        return BETTER
-    if UNSURE in kinds:
-        return UNSURE
-    if len(found) == len(entry.files):
-        return LEFT
-    return PARTIAL
+    """BETTER, UNSURE, LEFT, PARTIAL or "" (see sok.library.copies)."""
+    return rules.state(entry.files, entry.copies)
 
 
 def waits(entry: "Entry") -> bool:
     """Whether the item waits for the user: a better or unsure copy."""
-    return not entry.replace and state(entry) in (BETTER, UNSURE)
+    return rules.waits(entry.files, entry.copies, entry.replace)
 
 
 def files_to_sort(entry: "Entry") -> List[Path]:
-    """The files of the item a sort moves now.
-
-    Without "Replace": all of them when the library has none, the ones it
-    lacks for a PARTIAL pack, none otherwise. With "Replace": all but the
-    ones already there as good, unless every copy is (Replace anyway).
-    """
-    now = state(entry)
-    pairs = list(zip(entry.files, entry.copies or [None] * len(entry.files)))
-    if not now:
-        return list(entry.files)
-    if not entry.replace:
-        if now == PARTIAL:
-            return [file for file, verdict in pairs if verdict is None]
-        return []
-    if now == LEFT:
-        return list(entry.files)
-    return [
-        file
-        for file, verdict in pairs
-        if verdict is None or verdict.verdict != NOT_BETTER
-    ]
+    """The files of the item a sort moves now (rules.files_to_sort)."""
+    return rules.files_to_sort(entry.files, entry.copies, entry.replace)
 
 
 def replacing(entry: "Entry", files: Sequence[Path]) -> Dict[str, str]:
     """Source file -> the copy of the library it replaces, for files."""
-    chosen = set(files)
-    return {
-        str(file): verdict.old_path
-        for file, verdict in zip(entry.files, entry.copies or [])
-        if verdict is not None and file in chosen
-    }
-
-
-def compare_pairs(
-    pairs: Sequence[Tuple[Path, Path]], history, read_file: bool
-) -> List[Optional[Verdict]]:
-    """A Verdict per (source file, target): the copy the library has at or
-    near the target against the file; None when it has none. With
-    read_file, the files are read too (mkvmerge): the qualities and the
-    subtitle tracks of the new file."""
-    from sok.file_operations.subtitles import plan_subtitles
-    from sok.file_operations.track_languages import read_tracks
-    from sok.file_operations.video_operations import VideoFileOperations
-    from sok.library.better_version import (
-        find_existing,
-        judge,
-        kept_subtitles,
-        subtitle_languages,
-    )
-
-    extensions = VideoFileOperations().supported_extensions
-    verdicts: List[Optional[Verdict]] = []
-    for source, target in pairs:
-        old = find_existing(target, source)
-        if old is None:
-            verdicts.append(None)
-            continue
-        verdict = judge(source, old, history, read_file)
-        languages = subtitle_languages(
-            [Path(t) for _, t in plan_subtitles(source, str(target), extensions)],
-            (read_tracks(str(source)) or []) if read_file else [],
-        )
-        verdict.kept_subtitles = [p.name for p in kept_subtitles(old, languages)]
-        verdicts.append(verdict)
-    return verdicts
-
-
-def needs_file(verdicts: Sequence[Optional[Verdict]]) -> bool:
-    """Whether reading the files could tell more: a resolution unknown."""
-    return any(
-        v is not None and (not v.old.resolution or not v.new.resolution)
-        for v in verdicts
-    )
+    return rules.replacing(entry.files, entry.copies, files)
 
 
 # ----------------------------------------------------------------- texts
