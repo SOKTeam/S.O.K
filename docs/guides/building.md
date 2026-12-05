@@ -23,6 +23,14 @@ a test build, pass `--allow-missing-keys`.
 The version comes from `pyproject.toml`. Never change it by hand: releases set
 it with `scripts/bump_version.py`.
 
+Nuitka follows the imports of `sok`. What it cannot see is named in
+`build_sok.py`: the language profiles of langdetect
+(`--include-package-data=langdetect`) and
+[trueflac](https://opalehq.github.io/trueflac/), the fake FLAC check
+(`--include-package=trueflac`). trueflac brings numpy and soundfile; Nuitka
+copies the libsndfile library of soundfile (`_soundfile_data/`) on its own.
+They add about 10 MB to the macOS disk image.
+
 ## Windows
 
 ```sh

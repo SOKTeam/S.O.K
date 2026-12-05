@@ -353,6 +353,9 @@ def build(allow_missing_keys: bool = False):
         "--include-module=sok.core.constants",
         # The language profiles that guess a subtitle's language.
         "--include-package-data=langdetect",
+        # The fake FLAC check. Nuitka finds the libsndfile library of
+        # soundfile on its own (_soundfile_data).
+        "--include-package=trueflac",
         f"--windows-icon-from-ico={ROOT_DIR}/src/sok/resources/assets/logo.ico",
         "--output-dir=" + str(dist_dir),
         "--no-pyi-file",
