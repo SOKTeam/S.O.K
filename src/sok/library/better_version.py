@@ -36,7 +36,10 @@ A track (music, with the setting music_better_version) is found by its name
 in the album folder, whatever its format, else by its track number. Only the
 family of its format decides: lossless (FLAC, ALAC, WAV…) over lossy (MP3,
 AAC, OGG…). Within a family, nothing is better: the copy is left. Its bit
-rate, depth and sample rate are read (mutagen) for the screens only.
+rate, depth and sample rate are read (mutagen) for the screens only. A
+lossless track that would be better is UNSURE when the fake FLAC check
+(sok.library.copies.flac_rule) finds it SUSPECT, or has not read it yet
+(CHECKING): it never replaces a copy on its own.
 """
 
 import json
@@ -47,7 +50,7 @@ import subprocess
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
-from typing import Iterable, List, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 from sok.core.batch import normalize_title
 from sok.core.history import HistoryStore, Journal, Move
@@ -106,6 +109,10 @@ FORMAT = "format"
 SAME = "same"
 UNKNOWN_RESOLUTION = "unknown_resolution"
 MISSING_INFO = "missing_info"
+# A lossless track that would be better: suspect (made from a lossy file,
+# sok.library.flac_check), or its sound not read yet.
+SUSPECT = "suspect"
+CHECKING = "checking"
 
 # Moves of the History followed back to find a name that tells the quality.
 MAX_RENAMES = 5
@@ -166,6 +173,9 @@ class Verdict:
     old_size: Optional[int] = None
     # The subtitles of the old copy kept for the new one.
     kept_subtitles: List[str] = field(default_factory=list)
+    # The fake FLAC check of a new lossless track: {"status": ok, suspect
+    # or unreadable, and the clue of a suspect one}; None when not read.
+    flac: Optional[Dict[str, Any]] = None
 
 
 # ----------------------------------------------------------------- reading

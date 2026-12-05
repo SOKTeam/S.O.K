@@ -67,13 +67,19 @@ def _make_pdf(path, pages=3, text=None, image=True):
         if image:
             res += b" /XObject << /Im0 %d 0 R >>" % img
         res += b" >>"
-        kids.append(add(
-            b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 500 700] /Resources " % tree
-            + res + b" /Contents %d 0 R >>" % content
-        ))
+        kids.append(
+            add(
+                b"<< /Type /Page /Parent %d 0 R /MediaBox [0 0 500 700] /Resources "
+                % tree
+                + res
+                + b" /Contents %d 0 R >>" % content
+            )
+        )
     objects[catalog - 1] = b"<< /Type /Catalog /Pages %d 0 R >>" % tree
     objects[tree - 1] = b"<< /Type /Pages /Kids [%s] /Count %d >>" % (
-        b" ".join(b"%d 0 R" % k for k in kids), len(kids))
+        b" ".join(b"%d 0 R" % k for k in kids),
+        len(kids),
+    )
     out = bytearray(b"%PDF-1.4\n")
     offsets = []
     for number, body in enumerate(objects, 1):
@@ -84,10 +90,52 @@ def _make_pdf(path, pages=3, text=None, image=True):
     for offset in offsets:
         out += b"%010d 00000 n \n" % offset
     out += b"trailer\n<< /Size %d /Root %d 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (
-        len(objects) + 1, catalog, xref)
+        len(objects) + 1,
+        catalog,
+        xref,
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(bytes(out))
     return path
+
+
+@pytest.fixture(scope="session", autouse=True)
+def flac_folder(tmp_path_factory):
+    """The fake FLAC verdicts of the Music screen, in a folder of the tests
+    for the whole session: a page of an earlier test may still read sound
+    after its test ended. Never the user's data folder."""
+    from sok.ui.pages import music_page
+
+    folder = tmp_path_factory.mktemp("flac-data")
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(music_page, "data_dir", lambda: folder)
+        yield folder
+
+
+@pytest.fixture(autouse=True)
+def flac_checks(tmp_path, monkeypatch):
+    """The fake FLAC verdicts of each test, in its own folder; the Music
+    pages of the test stop reading sound when it ends, as the app does when
+    it closes, so that none is destroyed while its thread runs."""
+    from sok.library import flac_check
+    from sok.ui.pages import music_page
+
+    monkeypatch.setattr(flac_check, "_SHARED", {})
+    monkeypatch.setattr(music_page, "data_dir", lambda: tmp_path / "data")
+    pages = []
+    real_init = music_page.MusicPage.__init__
+
+    def init(self, *args, **kwargs):
+        real_init(self, *args, **kwargs)
+        pages.append(self)
+
+    monkeypatch.setattr(music_page.MusicPage, "__init__", init)
+    yield
+    for page in pages:
+        try:
+            page.stop_workers()
+        except RuntimeError:  # already deleted by Qt
+            pass
 
 
 @pytest.fixture(autouse=True)

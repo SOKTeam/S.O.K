@@ -129,6 +129,31 @@ def quality_parts(quality: Quality, comma: bool = False) -> Dict[str, str]:
     }
 
 
+def clue_text(clue: Dict, comma: bool = False) -> str:
+    """Why a track is a suspect FLAC: "highs cut at 16.4 kHz", "MP3 encoder
+    traces"."""
+    if clue.get("clue") == "grid" and clue.get("codec"):
+        return tr("web_flac_grid", "{codec} encoder traces").format(codec=clue["codec"])
+    if clue.get("cutoff_hz"):
+        return tr("web_flac_cut", "highs cut at {khz} kHz").format(
+            khz=f"{clue['cutoff_hz'] / 1000:.1f}".replace(".", "," if comma else ".")
+        )
+    return ""
+
+
+def flac_text(verdict: Verdict, comma: bool = False) -> str:
+    """The "Checked" line of a track: what the fake FLAC check said of the
+    new one ("nothing suspect", the clue), "—" when not read."""
+    flac = verdict.flac or {}
+    if flac.get("status") == "ok":
+        return tr("copies_flac_ok", "nothing suspect")
+    if flac.get("status") == "suspect":
+        return clue_text(flac, comma)
+    if verdict.reason == "checking":
+        return tr("copies_flac_checking", "reading…")
+    return "—"
+
+
 def change_text(verdict: Verdict) -> str:
     """ "1080p → 4K", "MP3 → FLAC": the criterion that decided, old then
     new."""
@@ -303,7 +328,7 @@ class CompareTable(QWidget):
         winner = ""
         if verdict.reason == "format":
             winner = "new" if verdict.verdict == BETTER else "old"
-        return [
+        rows = [
             (tr("copies_format", "Format"), old["format"], new["format"], winner),
             (
                 tr("copies_quality", "Quality"),
@@ -311,6 +336,19 @@ class CompareTable(QWidget):
                 new["quality"] or "—",
                 winner,
             ),
+        ]
+        if verdict.flac is not None or verdict.reason == "checking":
+            # The fake FLAC check: a lossy track is never read ("—").
+            suspect = (verdict.flac or {}).get("status") == "suspect"
+            rows.append(
+                (
+                    tr("copies_flac_checked", "Checked"),
+                    "—",
+                    flac_text(verdict, self._comma),
+                    "caution" if suspect else winner,
+                )
+            )
+        return rows + [
             (
                 tr("copies_size", "Size"),
                 self._size_text(verdict.old_size),
@@ -393,7 +431,11 @@ class CompareTable(QWidget):
                 column,
                 new,
                 value_font,
-                "ink" if winner == "new" else "ink-faint",
+                "caution"
+                if winner == "caution"
+                else "ink"
+                if winner == "new"
+                else "ink-faint",
             )
             y += self.LINE
         p.setPen(QPen(parse_color(c["line"]), 1))

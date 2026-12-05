@@ -320,6 +320,17 @@ tracks) instead of its tracks, and counts tracks where a pack counts episodes
 grid gives every tile the height of the tallest one. The switch is in the
 Music block of the settings (`MusicSection`).
 
+With `find_suspect_flac` on, the page also reads the sound of the lossless
+tracks of the Ready items not read yet (`_read_flac()`, a `FlacWorker`,
+after each comparison), then compares them again: a FLAC that would replace
+an MP3 waits until it is read, a suspect one never counts as a better
+version (see
+[The fake FLAC check](/architecture/library-check/#the-fake-flac-check)).
+The tile says "Suspect FLAC · ready" or "· to pick" in the caution color
+(`_flac_tile()`), the `CompareTable` adds a "Checked" line, and the scene
+lists up to three suspect tracks with their clue (`_suspect_list()`, a
+`TrackList` whose lines carry a `tone`) and says why (`scene_note()`).
+
 The organize method of the file operations moves each file
 where `batch_target(item, file, alone)` says:
 

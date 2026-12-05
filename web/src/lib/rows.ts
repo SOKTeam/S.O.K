@@ -3,6 +3,7 @@
 import type { Sheet, Tags } from "./tags";
 import { api } from "./api";
 import type { Copies } from "./copies";
+import type { FlacSummary } from "./flac";
 import type { RowStatus } from "./scan.svelte";
 
 export interface Candidate {
@@ -126,6 +127,9 @@ export interface Row {
   /** Whether it waits for Replace (a better or unsure copy) or is left
    * (every file already there as good): never sorted until then. */
   copies_pending?: boolean;
+  /** The fake FLAC check of the lossless tracks of a music row; null
+   * without any, or with the setting find_suspect_flac off. */
+  flac?: FlacSummary | null;
 }
 
 export interface RowPdf {

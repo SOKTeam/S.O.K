@@ -413,6 +413,26 @@ can look the same, so a suspect track is only flagged.
   and `details.clue`, `codec`, `cutoff_hz` the clue they share, if any.
   It is never ready: "Fix" leaves it, the user can leave it as it is or
   open its folder. Nothing moves.
+- **One cache.** `shared(folder)` gives the one `FlacChecks` of a data
+  folder, read once per process: the library check and the analysis of new
+  files use it, so neither overwrites what the other found. An unreadable
+  verdict stays in memory, so a broken file is not read in a loop; it is
+  not saved. `summary(paths, checks)` gives what the screens say of the
+  lossless tracks of an item (`tracks`, `pending` not read yet, `suspect`
+  with their clue), `clue(verdict)` the clue of one.
+- **New tracks.** With `find_suspect_flac` on, `compare_pairs(…, flac=)`
+  (`sok.library.copies`) applies `flac_rule()` to each lossless track
+  compared with a copy the library has: not read yet, its verdict is
+  `unsure` with the reason `checking` (it waits, never replaced on its own);
+  `ok`, it stays `better`, with `flac` `{"status": "ok"}`; `suspect`, it is
+  `unsure` with the reason `suspect` and `flac` its clue: a suspect FLAC
+  never counts as a better version, the user picks; unreadable, `unsure`
+  with `missing_info`. A FLAC with no copy in the library is sorted without
+  waiting: the library check flags it later. The tracks are read in the
+  background, then the items are compared again: `FlacReader` on the server
+  (see [S.O.K Server](../server/overview.md#a-copy-the-library-has)),
+  `FlacWorker` on the Music page of the app (`_read_flac()`, after each
+  comparison, for the Ready items with tracks not read).
 
 ## In the desktop app
 

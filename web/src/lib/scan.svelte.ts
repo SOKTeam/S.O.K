@@ -124,6 +124,16 @@ function handle(source: Events): void {
         .catch(() => {});
     }
   });
+  source.addEventListener("flac", (event) => {
+    // The sound of the new FLAC is read (server/flac.py): the rows say
+    // which tracks are suspect, and the counts what waits.
+    const { running } = JSON.parse((event as MessageEvent).data) as { running: boolean };
+    if (!running) {
+      refreshSummary()
+        .then(() => (state.changes += 1))
+        .catch(() => {});
+    }
+  });
   source.addEventListener("library", (event) => {
     const { type: _type, ...status } = JSON.parse((event as MessageEvent).data);
     setLibraryStatus(status as LibraryStatus);

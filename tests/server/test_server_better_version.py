@@ -213,13 +213,41 @@ def test_a_season_pack_sorts_only_what_the_library_lacks(tmp_path, folders):
 # ----------------------------------------------------------------- music
 
 
+def _noise(cutoff_hz=None, seconds=4.0):
+    """Music-like noise, its highs cut above cutoff_hz like an encoder does."""
+    import numpy as np
+
+    rate = 44100
+    count = int(rate * seconds)
+    spec = np.fft.rfft(np.random.default_rng(1).standard_normal(count))
+    freqs = np.fft.rfftfreq(count, 1 / rate)
+    spec /= 1 + freqs / 2000
+    if cutoff_hz:
+        spec[freqs > cutoff_hz] = 0
+    out = np.fft.irfft(spec)
+    return 0.3 * out / np.abs(out).max()
+
+
+def _sound(path, cutoff_hz=None):
+    import soundfile as sf
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(path, _noise(cutoff_hz), 44100, subtype="PCM_16")
+
+
 @contextmanager
-def music(tmp_path, better_version=True):
-    """Discovery arrives in FLAC; the library has two of its tracks in MP3."""
+def music(tmp_path, better_version=True, suspect_flac=False, cutoff_hz=None):
+    """Discovery arrives in FLAC; the library has two of its tracks in MP3.
+
+    Without suspect_flac, the FLAC are not real sound and are not read; with
+    it, they are (cut at cutoff_hz when given)."""
     downloads, library = tmp_path / "downloads", tmp_path / "music"
     album = downloads / "Daft Punk - Discovery (2001)"
     for name in ("01 - One More Time", "02 - Aerodynamic", "03 - Digital Love"):
-        put(album / f"{name}.flac", "new")
+        if suspect_flac:
+            _sound(album / f"{name}.flac", cutoff_hz)
+        else:
+            put(album / f"{name}.flac", "new")
     there = library / "Daft Punk - Discovery"
     put(there / "01 - One More Time.mp3", "old")
     put(there / "02 - Aerodynamic.mp3", "old")
@@ -234,6 +262,7 @@ def music(tmp_path, better_version=True):
                     "language": "en",
                     "file_mode": "move",
                     "music_better_version": better_version,
+                    "find_suspect_flac": suspect_flac,
                 },
                 "folders": {"sources": [str(downloads)], "music": [str(library)]},
             },
@@ -289,3 +318,53 @@ def test_turning_the_setting_off_forgets_the_copies(tmp_path):
 
         assert row["copies"] is None
         assert row["copies_pending"] is False
+
+
+def read_sound(client):
+    """The music row once the sound of its FLAC is read (server/flac.py)."""
+    for _ in range(600):
+        (row,) = rows(client, "music")
+        flac = row["flac"]
+        verdicts = [v for v in (row["copies"] or {}).get("files", []) if v]
+        if (
+            flac is not None
+            and not flac["pending"]
+            and all(v["reason"] != "checking" for v in verdicts)
+        ):
+            return row
+        time.sleep(0.05)
+    raise AssertionError("the sound was not read")
+
+
+def test_a_genuine_flac_is_a_better_version_once_read(tmp_path):
+    with music(tmp_path, suspect_flac=True) as (client, _there):
+        row = read_sound(client)
+
+        assert row["flac"] == {"tracks": 3, "pending": 0, "suspect": []}
+        assert row["copies"]["state"] == "better"
+        assert row["copies"]["files"][0]["flac"] == {"status": "ok"}
+
+
+def test_a_suspect_flac_never_replaces_the_mp3_on_its_own(tmp_path):
+    with music(tmp_path, suspect_flac=True, cutoff_hz=16000) as (client, there):
+        client.patch("/api/settings", json={"settings": {"auto_replace": True}})
+        row = read_sound(client)
+
+        assert len(row["flac"]["suspect"]) == 3
+        assert row["flac"]["suspect"][0]["clue"] == "cut"
+        verdict = row["copies"]["files"][0]
+        assert verdict["verdict"] == "unsure"
+        assert verdict["reason"] == "suspect"
+        assert verdict["flac"]["status"] == "suspect"
+        assert row["copies"]["replace"] is False
+        assert row["copies_pending"] is True
+        assert rename(client, "music").status_code == 409
+        assert sorted(p.suffix for p in there.iterdir()) == [".mp3", ".mp3"]
+
+
+def test_without_the_check_the_flac_is_not_read(tmp_path):
+    with music(tmp_path) as (client, _there):
+        (row,) = rows(client, "music")
+
+        assert row["flac"] is None
+        assert row["copies"]["state"] == "better"

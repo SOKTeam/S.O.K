@@ -867,7 +867,7 @@
           {@render hint(
             t(
               "find_suspect_flac_hint",
-              "S.O.K reads the sound of each FLAC, WAV and AIFF when it checks the library. The first time takes a while, about a second and a half per track; then only new tracks are read. A suspect FLAC never replaces anything on its own.",
+              "S.O.K reads the sound of each FLAC, WAV and AIFF, at the analysis and at the library check. The first time takes a while, about a second and a half per track; then only new tracks are read. A suspect FLAC never replaces anything on its own.",
             ),
           )}
           <!-- Written into the tracks: never with hard links. -->

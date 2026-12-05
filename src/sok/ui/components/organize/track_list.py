@@ -25,11 +25,13 @@ from sok.ui.theme import Theme, ui_font
 
 @dataclass
 class TrackLine:
-    """A track: "01", its title, its length ("5:20", or "")."""
+    """A track: "01", its title, its length ("5:20", or ""), or what the
+    fake FLAC check says of it, in the palette color tone."""
 
     number: str
     title: str
     length: str = ""
+    tone: str = "ink-muted"
 
 
 class TrackList(QWidget):
@@ -37,10 +39,18 @@ class TrackList(QWidget):
 
     LINE = 28
 
-    def __init__(self, lines: List[TrackLine], more: str = "", limit: int = 6):
+    def __init__(
+        self, lines: List[TrackLine], more: str = "", limit: int = 6, rest: str = ""
+    ):
+        """Args:
+        lines: The tracks.
+        more: Under the list when it has more than `limit` lines.
+        limit: The lines shown.
+        rest: Under the list whatever its length ("8 other tracks").
+        """
         super().__init__()
         self._lines = lines[:limit]
-        self._more = more if len(lines) > limit else ""
+        self._more = rest or (more if len(lines) > limit else "")
         self.setFixedHeight(len(self._lines) * self.LINE + (26 if self._more else 0))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -54,7 +64,8 @@ class TrackList(QWidget):
         number_width = QFontMetrics(mono).horizontalAdvance("00") + 16
         for i, line in enumerate(self._lines):
             top = i * self.LINE
-            length_width = QFontMetrics(mono).horizontalAdvance(line.length)
+            side = mono if line.tone == "ink-muted" else ui_font(13)
+            length_width = QFontMetrics(side).horizontalAdvance(line.length)
             p.setFont(mono)
             p.setPen(parse_color(c["ink-faint"]))
             p.drawText(
@@ -62,7 +73,8 @@ class TrackList(QWidget):
                 Qt.AlignmentFlag.AlignVCenter,
                 line.number,
             )
-            p.setPen(parse_color(c["ink-muted"]))
+            p.setFont(side)
+            p.setPen(parse_color(c[line.tone]))
             p.drawText(
                 QRectF(self.width() - length_width, top, length_width, self.LINE),
                 Qt.AlignmentFlag.AlignVCenter,

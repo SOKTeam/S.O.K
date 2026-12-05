@@ -13,6 +13,7 @@
     type Quality,
     type Verdict,
   } from "../../lib/copies";
+  import { clueText } from "../../lib/flac";
   import { i18n, t } from "../../lib/i18n.svelte";
   import { sizeText } from "../../lib/disks";
 
@@ -41,6 +42,16 @@
     }
     return quality.bitrate ? t("copies_bitrate", "{n} kbit/s", { n: quality.bitrate }) : "";
   }
+
+  /** The "Checked" line of a track: what the fake FLAC check said of the
+   * new one; null when it was not read. */
+  const checked = $derived.by<string | null>(() => {
+    if (!track) return null;
+    if (verdict.flac?.status === "ok") return t("copies_flac_ok", "nothing suspect");
+    if (verdict.flac?.status === "suspect") return clueText(verdict.flac);
+    if (verdict.reason === "checking") return t("copies_flac_checking", "reading…");
+    return null;
+  });
 
   function size(bytes: number | null): string {
     return bytes ? sizeText(bytes, i18n.language) : "—";
@@ -92,6 +103,26 @@
         audioQuality(verdict.new),
         trackWinner,
       )}
+      {#if checked !== null}
+        <!-- A lossy track is never read: "—". -->
+        <tr>
+          <td class="truncate text-[14px] text-muted">{t("copies_flac_checked", "Checked")}</td>
+          <td class="truncate font-mono text-[13px] text-faint">—</td>
+          <!-- A sentence, not a value: the text font, so that it fits. -->
+          <td
+            class={[
+              "truncate text-[13px]",
+              verdict.flac?.status === "suspect"
+                ? "text-caution"
+                : trackWinner === "new"
+                  ? "text-ink"
+                  : "text-faint",
+            ]}
+          >
+            {checked}
+          </td>
+        </tr>
+      {/if}
     {/if}
     {#each track ? [] : criteria as [criterion, label] (criterion)}
       {@const side = winner(verdict, criterion)}

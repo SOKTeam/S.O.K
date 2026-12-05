@@ -633,7 +633,9 @@ class BatchPage(QWidget):
             # From the names and the History at once; the files are read
             # in the background when a name does not tell the resolution.
             try:
-                entry.copies = copies_ui.compare_pairs(pairs, get_history(), False)
+                entry.copies = copies_ui.compare_pairs(
+                    pairs, get_history(), False, self.flac_checks()
+                )
             except OSError as exc:
                 logger.warning("Copies of %s not checked: %s", entry.key, exc)
                 entry.copies = [None] * len(entry.files)
@@ -650,7 +652,9 @@ class BatchPage(QWidget):
         jobs = list(self._copies_pending.values())
         self._copies_pending.clear()
         self._copies_runner.run(
-            CopiesWorker(jobs), self._on_copies, self._on_copies_error
+            CopiesWorker(jobs, flac=self.flac_checks()),
+            self._on_copies,
+            self._on_copies_error,
         )
 
     def _on_copies(self, results: Dict[Path, Any]) -> None:
@@ -1759,6 +1763,11 @@ class BatchPage(QWidget):
         """The service a matched item was recognized with."""
         api = self._manager.current_apis.get(self.media_type, "")
         return SERVICE_NAMES.get(api, api.upper())
+
+    def flac_checks(self) -> Any:
+        """The fake FLAC verdicts the comparisons follow (the Music screen),
+        None for none."""
+        return None
 
     def scene_note(self, entry: Entry) -> str:
         """A muted sentence under the sheet of the scene ("" for none)."""

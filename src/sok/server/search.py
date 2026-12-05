@@ -222,6 +222,10 @@ class Searcher:
         # The details of the albums the scenes asked for, by album id: one
         # request per album while the server runs (tags).
         self._albums: Dict[str, Dict[str, Any]] = {}
+        # The fake FLAC verdicts are kept beside the database; on_copies is
+        # called once the copies are compared again (FlacReader.start).
+        self._flac_folder = db.path.parent
+        self.on_copies: Optional[Callable[[], None]] = None
 
     @property
     def _language(self) -> str:
@@ -670,6 +674,15 @@ class Searcher:
         """The setting auto_replace (copies.replaces)."""
         return bool(self._settings.value("auto_replace"))
 
+    def flac_checks(self) -> Optional[Any]:
+        """The fake FLAC verdicts (flac_check.shared), None with the setting
+        find_suspect_flac off."""
+        if not self._settings.value("find_suspect_flac"):
+            return None
+        from sok.library.flac_check import shared
+
+        return shared(self._flac_folder)
+
     def copy_types(self) -> Tuple[str, ...]:
         """The tabs whose rows are compared with the library: the videos,
         and the music with the setting music_better_version."""
@@ -706,6 +719,7 @@ class Searcher:
             wanted = set(row_ids)
             rows = [r for r in rows if r["id"] in wanted]
         can_read = mkvmerge_path() is not None
+        flac = self.flac_checks()
         updates = []
         for row in rows:
             found: Optional[Dict[str, Any]] = None
@@ -719,7 +733,7 @@ class Searcher:
                 targets = [os.path.join(destination, n) for n in names]
                 pairs = [(Path(f), Path(t)) for f, t in zip(files, targets)]
                 try:
-                    verdicts = copies.compare(pairs, self._history, can_read)
+                    verdicts = copies.compare(pairs, self._history, can_read, flac)
                 except OSError as exc:
                     logger.warning("Copies of row %s not checked: %s", row["id"], exc)
                     verdicts = [None] * len(files)
@@ -742,6 +756,8 @@ class Searcher:
                 "UPDATE rows SET copies = ?, replace_old = ? WHERE id = ?", updates
             )
         self._set_copies_pending([u[-1] for u in updates], release)
+        if self.on_copies is not None:
+            self.on_copies()
 
     def _set_copies_pending(self, row_ids: List[int], release: bool = False) -> None:
         """Say again which rows wait for an answer about their copies.
@@ -1017,10 +1033,23 @@ class Searcher:
             if row["media_type"] in self.copy_types()
             else None,
             "copies_pending": bool(row["copies_pending"]),
+            # The fake FLAC check of the lossless tracks of a music row
+            # (flac_check.summary): None without any, or with the setting off.
+            "flac": self._flac_summary(row, files),
             # What the scene shows without opening the files.
             "size": _size(files),
             "quality": _quality(files[0]) if files else None,
         }
+
+    def _flac_summary(self, row: Any, files: List[str]) -> Optional[Dict[str, Any]]:
+        if row["media_type"] != "music":
+            return None
+        checks = self.flac_checks()
+        if checks is None:
+            return None
+        from sok.library.flac_check import summary
+
+        return summary([Path(f) for f in files], checks)
 
     def destination(self, row: Any) -> Optional[str]:
         """The destination folder of a row, if its media type has one."""

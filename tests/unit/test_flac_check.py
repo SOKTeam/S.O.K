@@ -194,3 +194,77 @@ def test_a_progress_that_raises_stops_and_keeps_the_verdicts(tracks, tmp_path):
         check_files(copies, checks, progress=progress, workers=2)
     kept = [path for path in copies if checks.get(path) is not None]
     assert 1 <= len(kept) < len(copies)
+
+
+# ------------------------------------------------- new tracks (copies.py)
+
+
+def _better(path):
+    from sok.library.better_version import BETTER, FORMAT, Quality, Verdict
+
+    return Verdict(
+        BETTER,
+        FORMAT,
+        Quality(format="flac", lossless=True),
+        Quality(format="mp3", lossless=False),
+        str(path.with_suffix(".mp3")),
+    )
+
+
+def test_a_track_not_read_yet_waits(tracks):
+    from sok.library.copies import flac_rule
+
+    verdict = _better(tracks[0])
+    flac_rule(verdict, tracks[0], FlacChecks(None))
+    assert (verdict.verdict, verdict.reason) == ("unsure", "checking")
+    assert verdict.flac is None
+
+
+def test_a_genuine_track_stays_better_and_a_suspect_one_waits(tracks):
+    from sok.library.copies import flac_rule
+
+    genuine, cut = tracks
+    checks = FlacChecks(None)
+    check_files([genuine, cut], checks)
+    good, bad = _better(genuine), _better(cut)
+    flac_rule(good, genuine, checks)
+    flac_rule(bad, cut, checks)
+    assert (good.verdict, good.flac) == ("better", {"status": "ok"})
+    assert (bad.verdict, bad.reason) == ("unsure", "suspect")
+    assert bad.flac["status"] == "suspect" and bad.flac["clue"] == "cut"
+
+
+def test_an_unreadable_track_is_kept_in_memory_only(tmp_path):
+    broken = tmp_path / "broken.flac"
+    broken.write_bytes(b"nope")
+    cache = tmp_path / CHECKS_FILE
+    checks = FlacChecks(cache)
+    check_files([broken], checks)
+    assert checks.get(broken).status == "unreadable"
+    checks.save()
+    assert FlacChecks(cache).get(broken) is None
+
+
+def test_the_summary_of_an_album(tracks, tmp_path):
+    from sok.library.flac_check import summary
+
+    genuine, cut = tracks
+    song = tmp_path / "song.mp3"
+    checks = FlacChecks(None)
+    assert summary([song], checks) is None
+    assert summary([genuine, cut, song], checks) == {
+        "tracks": 2,
+        "pending": 2,
+        "suspect": [],
+    }
+    check_files([genuine, cut], checks)
+    found = summary([genuine, cut], checks)
+    assert found["pending"] == 0
+    assert [s["path"] for s in found["suspect"]] == [str(cut)]
+
+
+def test_one_shared_cache_per_folder(tmp_path):
+    from sok.library.flac_check import shared
+
+    assert shared(tmp_path) is shared(tmp_path)
+    assert shared(tmp_path) is not shared(tmp_path / "other")

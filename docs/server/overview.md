@@ -670,6 +670,7 @@ analysis only searches the new rows.
 | `language_pending`, `track_languages` | Whether it waits for the languages of its tracks (`unsure_languages`), and its tracks without a language, or `null` (see [Track languages](#track-languages))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `series`                              | For a book: the series it is a volume of, read from the file at the scan and kept in `rows.series` (`book_series`): `{"key", "name", "number", "source"}`, or `null`; the web interface gathers the rows of one `key`, two or more, under one series row. Matched with a comic service: `name` as the service writes it when it is the same name, and `volume_title`, the title of the volume read from its file                                                                                                                                                                                                                                          |
 | `copies`, `copies_pending`            | For a Ready movie or episode the library already has (see [A copy the library has](#a-copy-the-library-has)): `{"state", "replace", "answer", "files", "pack"}`, else `null`; and whether it waits for Replace or is left (it is then to pick)                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `flac`                                | For a music row with lossless tracks and `find_suspect_flac` on: what the fake FLAC check says of them, `{"tracks", "pending", "suspect"}` (`flac_check.summary()`: how many, how many not read yet, the suspect ones with their clue), else `null` |
 | `pdf`, `kind_pending`                 | For a book row of one PDF: `{"images_only", "choice"}` (`"comic"`, `"book"` or `null`), else `null`; and whether it waits for "comic or book" (a PDF of images with no answer, set at the scan): it is then to pick. Each file also gives `comic`, whether it is a comic (an archive, or a PDF said to be one)                                                                                                                                                                                                                                                                                                                                            |
 
 `PATCH /api/rows/{id}` with `selected` makes the row Ready, as picking a match
@@ -711,6 +712,20 @@ its format only: lossless (FLAC) over lossy (MP3) is better; its header (bit
 rate, bits, sample rate) is read for the screens. Turning
 `music_better_version` off forgets the copies of the music rows.
 
+**Suspect FLAC.** With `find_suspect_flac` on, `Searcher.flac_checks()` gives
+the shared cache of the data folder and a lossless track is judged by the
+fake FLAC check too (`flac_rule()`, see
+[The fake FLAC check](../architecture/library-check.md#the-fake-flac-check)):
+not read yet, it waits as `unsure` (`checking`); suspect, it is `unsure`
+(`suspect`) and never replaces anything on its own, `auto_replace` included.
+`FlacReader` (`server/flac.py`) reads the sound: each `refresh_copies()` calls
+`on_copies`, and it reads, beside the jobs and never in their slot, the
+lossless tracks of the Ready music rows not read yet (4 at once), saves the
+cache, then compares those rows again (`release=True`, so the automatic
+sorting can take them). It publishes `flac` events: `{"running": true,
+"done", "total"}` while it reads, `{"running": false}` at the end, when the web
+interface reads the rows again.
+
 - `rows.copies` keeps what the row was compared for (`for`: its destination
   and targets) and a verdict per file (`null` for a file the library lacks);
   `rows.replace_old` the user's answer (`1`, `0`, or `NULL`), kept while the
@@ -738,7 +753,12 @@ interface shows them like the desktop app (`src/lib/copies.ts`,
 1080p → 4K", "MP3 → FLAC"), the status word, the before / after or the
 episodes of a pack, and the Replace key. A music tile adds a short line ("MP3
 → FLAC · to replace"), and the scene of an album shows its before / after
-(format, quality, the sizes of all its tracks) instead of its tracks.
+(format, quality, the sizes of all its tracks) instead of its tracks. With
+suspect FLAC (`src/lib/flac.ts`), the tile says "Suspect FLAC · ready" or
+"· to pick" in the caution color, or "Reading the sound…" while it waits; the
+before / after adds a "Checked" line ("nothing suspect", the clue, "—" for a
+lossy track); the scene lists up to three suspect tracks with their clue and
+says why the album waits or is sorted.
 
 ### Existing series folders
 
@@ -789,7 +809,8 @@ change of an analysis publishes a `scan` event with the new summary, every
 change of a rename a `rename` event with `GET /api/renames/current`, and every
 check of the automatic sorting a `watch` event with `GET /api/watch`, and every
 change of a library check a `library` event (its status: `GET /api/library`
-without the report). A listener
+without the report), and the reading of new FLAC `flac` events (see
+[A copy the library has](#a-copy-the-library-has)). A listener
 that reads too slowly loses its oldest events (100 are kept).
 
 ## Renames

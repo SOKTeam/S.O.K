@@ -20,7 +20,9 @@ verdicts are kept in `flac-checks.json` in the data folder, by path, with
 the size and the modification time of the file: a file that did not change
 is not read again. A verdict of another trueflac version (major.minor) is
 read again too, since its detector changed. The verdicts of files that no
-longer exist are dropped when the cache is saved.
+longer exist are dropped when the cache is saved. shared() gives the one
+cache of a data folder that the library check and the analysis of new files
+both use, so that neither overwrites what the other found.
 
 No Qt: the library check and the analysis of new files call check_files()
 from their worker threads.
@@ -141,11 +143,9 @@ class FlacChecks:
     def put(self, path: Path, verdict: Verdict) -> None:
         """Keep the verdict of a file, with its current size and date.
 
-        An unreadable file is not kept: it may be read once it is fully
-        copied or repaired.
+        An unreadable file is kept while S.O.K runs, not on disk: it is read
+        again at the next launch, or once it changed (fully copied).
         """
-        if verdict.status == Status.UNREADABLE:
-            return
         try:
             stat = path.stat()
         except OSError:
@@ -164,12 +164,16 @@ class FlacChecks:
         if self.path is None:
             return
         with self._lock:
-            files = {
+            self._entries = {
                 key: entry
                 for key, entry in self._entries.items()
                 if os.path.exists(key)
             }
-            self._entries = files
+            files = {
+                key: entry
+                for key, entry in self._entries.items()
+                if entry.get("status") != Status.UNREADABLE.value
+            }
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             handle, name = tempfile.mkstemp(dir=self.path.parent, suffix=".tmp")
@@ -178,6 +182,50 @@ class FlacChecks:
             os.replace(name, self.path)
         except OSError as exc:
             logger.warning("Could not save the fake FLAC checks: %s", exc)
+
+
+_SHARED: Dict[Path, FlacChecks] = {}
+_SHARED_LOCK = threading.Lock()
+
+
+def shared(folder: Path) -> FlacChecks:
+    """The verdicts kept in the data folder `folder`, read once per process:
+    the library check and the analysis of new files share them."""
+    path = Path(folder) / CHECKS_FILE
+    with _SHARED_LOCK:
+        checks = _SHARED.get(path)
+        if checks is None:
+            checks = _SHARED[path] = FlacChecks(path)
+        return checks
+
+
+def clue(verdict: Verdict) -> Dict[str, Any]:
+    """Why a track is suspect, for the screens: {"clue": cut or grid, and
+    "codec" or "cutoff_hz" (rounded, Hz)}."""
+    found: Dict[str, Any] = {"clue": verdict.clue.value if verdict.clue else None}
+    if verdict.codec:
+        found["codec"] = verdict.codec
+    if verdict.cutoff_hz:
+        found["cutoff_hz"] = int(round(verdict.cutoff_hz))
+    return found
+
+
+def summary(paths: Iterable[Path], checks: FlacChecks) -> Optional[Dict[str, Any]]:
+    """What the screens say of the lossless tracks of an item: None when it
+    has none, else {"tracks": how many, "pending": how many not read yet,
+    "suspect": [{"path", clue…}] of the suspect ones}."""
+    tracks = [path for path in paths if is_checked(path)]
+    if not tracks:
+        return None
+    pending = 0
+    suspect: List[Dict[str, Any]] = []
+    for path in tracks:
+        verdict = checks.get(path)
+        if verdict is None:
+            pending += 1
+        elif verdict.status == Status.SUSPECT:
+            suspect.append({"path": str(path), **clue(verdict)})
+    return {"tracks": len(tracks), "pending": pending, "suspect": suspect}
 
 
 def _analyze(path: Path, cancel: Optional[Callable[[], bool]]) -> Verdict:
@@ -296,7 +344,7 @@ def checker(
     """
 
     def check(paths: List[Path]) -> Dict[Path, Verdict]:
-        checks = FlacChecks(folder / CHECKS_FILE)
+        checks = shared(folder)
         try:
             return check_files(paths, checks, progress=progress)
         finally:
