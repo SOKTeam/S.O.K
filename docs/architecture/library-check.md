@@ -18,6 +18,7 @@ puts what it renames, and lists what to look at. It is the core of the
 | `sok/library/actions.py`        | `fix_findings()`, `purge_trash()`, `remember_choice()`: what the user validates      |
 | `sok/library/better_version.py` | `find_existing()`, `judge()`, `retire()`: a new copy against the one the library has |
 | `sok/library/checks.py`         | `check_library()`: the inventory of each folder, then the checks                     |
+| `sok/library/flac_check.py`     | `check_files()`, `FlacChecks`: the fake FLAC check with trueflac, and its cache      |
 | `sok/library/inventory.py`      | `take_inventory()`: the files and folders of one destination folder                  |
 | `sok/library/names.py`          | `follows_format()`: whether a name follows the name format of the settings           |
 | `sok/library/quality.py`        | `best_copy()`: the copy of a duplicate kept by default                               |
@@ -367,6 +368,33 @@ settings: none when `use_mkvtoolnix` is off, the program the user chose
 (`mkvtoolnix_path`, none if it is gone), else `find_mkvmerge()`: the `PATH`,
 then the macOS app (the newest version first), Homebrew, `Program Files` on
 Windows, `/usr/bin` on Linux. `mkvmerge_version()` reads its version.
+
+## The fake FLAC check
+
+`sok/library/flac_check.py` tells whether a lossless track was made from a
+lossy one, with [trueflac](https://opalehq.github.io/trueflac/) (numpy and
+soundfile). trueflac answers `ok`, `suspect` (with its clue: the highs `cut`
+at `cutoff_hz`, or the block `grid` of an encoder named by `codec`) or
+`unreadable`. S.O.K never says "fake": an old recording or a filtered master
+can look the same, so a suspect track is only flagged.
+
+- **What is read.** `is_checked()`: FLAC, WAV and AIFF (`CHECKED_EXTENSIONS`).
+  ALAC, APE, WavPack and DSD stay unchecked: trueflac does not read them.
+- **The cache.** An analysis takes about 1.5 s for a genuine track, so
+  `FlacChecks` keeps the verdicts in `flac-checks.json` in the data folder,
+  by path, with the size and `st_mtime_ns` of the file: a file that did not
+  change is not read again. The file holds the trueflac version
+  (`major.minor`); another version starts an empty cache, since its detector
+  changed. An unreadable verdict is not kept (the file may be read once it
+  is copied in full), and `save()` drops the files that no longer exist.
+  `forget()` drops one file.
+- **Checking.** `check_files(paths, checks, cancel, progress, workers)` skips
+  other formats, takes the known verdicts first, then analyzes the rest on
+  `MAX_WORKERS` (4) threads. `cancel` is passed to trueflac, which asks it
+  between steps of well under a second: a stopped check returns the
+  verdicts found so far. It stores the verdicts in `checks` but does not
+  save: the caller saves once, at the end. An error trueflac does not catch
+  itself gives an `unreadable` verdict, never an exception.
 
 ## In the desktop app
 
