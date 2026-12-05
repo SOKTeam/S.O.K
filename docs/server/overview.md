@@ -474,7 +474,7 @@ interface at each change and sends the `/api` requests to the server.
 
 | Field             | Contents                                                                                                                                                                                                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days`, `auto_replace`, `music_better_version`, `music_write_tags`, `music_replace_tags`, `book_write_series` and `book_replace_series` (`SETTINGS` in `settings.py`) |
+| `settings`        | `language`, `file_mode`, the behavior switches, the five name formats, the service of each media type (`preferred_api_video`, `_music`, `_books`, `_games`), `auto_sort`, `auto_sort_minutes`, `free_space_margin_gb`, `convert_to_mkv`, `fill_track_languages`, `unsure_languages`, `write_metadata`, `library_weekly`, `library_trash_days`, `find_suspect_flac`, `auto_replace`, `music_better_version`, `music_write_tags`, `music_replace_tags`, `book_write_series` and `book_replace_series` (`SETTINGS` in `settings.py`) |
 | `languages`       | The languages of the interface                                                                                                                                                                                                                                                                                                                                                 |
 | `services`        | The services each `preferred_api_*` can pick, per media type (`video`, `music`, `books`, `games`): `{"id", "name"}`; and `comics`, the comic services (AniList)                                                                                                                                                                                                                |
 | `keys`            | Each service (`service`, `name`, `media_type`, `url` to get a key) and its keys: `{"key", "set", "locked"}`, never the value                                                                                                                                                                                                                                                   |
@@ -494,7 +494,8 @@ interface at each change and sends the `/api` requests to the server.
   `free_space_margin_gb`, 1 by default, from 0 to 10000, and
   `convert_to_mkv`, `fill_track_languages` and `write_metadata`, off by
   default, `unsure_languages`, `sort` by default, `library_weekly`, on by
-  default, `library_trash_days`, 30 by default, from 1 to 365, and
+  default, `library_trash_days`, 30 by default, from 1 to 365,
+  `find_suspect_flac`, on by default, and
   `auto_replace`, `music_better_version`, `music_write_tags`,
   `music_replace_tags`, `book_write_series` and `book_replace_series`, off by
   default) in the `options`
@@ -1111,7 +1112,8 @@ analysis or a rename, which answer `library_running` meanwhile. A check:
    the one before.
 
 `GET /api/library` answers `running` (`null`, or `started`, `auto`, `phase`:
-`purge`, `read` or `online`, the `folder` read and the `folders` read so far,
+`purge`, `read`, `flac` or `online`, the `folder` read and the `folders` read
+so far, the lossless tracks read with `done` and `total` in the `flac` phase,
 the `media_type` looked up online with `done` and `total`), `error` (`failed`
 or `null`), `last` (`date`, `finished`, `auto`), `next` (the next weekly
 check, local time, or `null`), `counts` (the last count of the library for

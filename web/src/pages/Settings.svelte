@@ -858,6 +858,18 @@
               "An album in FLAC replaces the same tracks in MP3 in your library; the old ones go to the S.O.K trash. Off: both stay.",
             ),
           )}
+          <!-- trueflac reads the sound of the FLAC at the library check. -->
+          <Switch
+            label={t("find_suspect_flac", "Find suspect FLAC")}
+            checked={data.settings.find_suspect_flac !== false}
+            onchange={(checked) => save({ settings: { find_suspect_flac: checked } })}
+          />
+          {@render hint(
+            t(
+              "find_suspect_flac_hint",
+              "S.O.K reads the sound of each FLAC, WAV and AIFF when it checks the library. The first time takes a while, about a second and a half per track; then only new tracks are read. A suspect FLAC never replaces anything on its own.",
+            ),
+          )}
           <!-- Written into the tracks: never with hard links. -->
           <Switch
             label={t("music_write_tags", "Write the information into the tracks")}

@@ -16,6 +16,7 @@ export type FindingKind =
   | "missing_episodes"
   | "missing_tracks"
   | "missing_volumes"
+  | "suspect_flac"
   | "unidentified"
   | "not_compared";
 
@@ -48,6 +49,14 @@ export interface MissingEpisode {
   air_date: string;
 }
 
+/** Why a track is a suspect FLAC (trueflac): its highs cut at cutoff_hz,
+ * or the block grid of an encoder named by codec. */
+export interface FlacClue {
+  clue: "cut" | "grid" | null;
+  codec?: string;
+  cutoff_hz?: number;
+}
+
 export interface MissingTrack {
   disc: number;
   number: number;
@@ -61,6 +70,15 @@ export interface Details {
   items?: string[][];
   keep?: number | null;
   same_data?: boolean;
+  /** duplicate: the copies that are suspect FLAC, by path.
+   * suspect_flac: each suspect track of the album. */
+  suspect?: Record<string, FlacClue> | (FlacClue & { path: string })[];
+  /** suspect_flac: the lossless tracks of the album checked, and the clue
+   * the most suspect tracks share. */
+  tracks?: number;
+  clue?: "cut" | "grid" | null;
+  codec?: string;
+  cutoff_hz?: number;
   /** formats: "EPUB", "PDF". */
   formats?: string[];
   /** name_format: the format the name should follow. */
@@ -119,7 +137,7 @@ export interface LibraryReport {
 export interface Running {
   started: string;
   auto: boolean;
-  phase: "purge" | "read" | "online";
+  phase: "purge" | "read" | "flac" | "online";
   folder: string | null;
   folders: number;
   media_type: string | null;

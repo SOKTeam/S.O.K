@@ -31,6 +31,7 @@ from sok.library.report import (
     MUSIC,
     NAME_FORMAT,
     NO_MEDIA_FOLDER,
+    SUSPECT_FLAC,
     TV,
     WRONG_SEASON_FOLDER,
 )
@@ -142,6 +143,97 @@ def test_music(tmp_path):
     # A "CD1" folder is not the album folder.
     assert [names(f) for f in findings(report, NAME_FORMAT)] == [["loose.mp3"]]
     assert report.counts.tracks == 6
+
+
+def _verdicts(suspect):
+    """A fake FLAC check: the tracks named in `suspect` (name -> Verdict
+    fields) are suspect, the other lossless ones ok."""
+    from trueflac import Status, Verdict
+
+    def check(paths):
+        found = {}
+        for path in paths:
+            if path.suffix != ".flac":
+                continue
+            fields = suspect.get(path.name)
+            found[path] = (
+                Verdict(path=str(path), status=Status.SUSPECT, **fields)
+                if fields
+                else Verdict(path=str(path), status=Status.OK)
+            )
+        return found
+
+    return check
+
+
+def test_suspect_flac_is_one_point_per_album(tmp_path):
+    from trueflac import Clue
+
+    write(tmp_path, "Massive Attack - Mezzanine/01 - Angel.flac")
+    write(tmp_path, "Massive Attack - Mezzanine/04 - Inertia Creeps.flac")
+    write(tmp_path, "Massive Attack - Mezzanine/07 - Black Milk.flac")
+    write(tmp_path, "Pink Floyd - The Wall/CD1/01 - In the Flesh.flac")
+    write(tmp_path, "Pink Floyd - The Wall/CD2/01 - Hey You.flac")
+    write(tmp_path, "Air - Talkie Walkie/01 - Venus.flac")
+    cut = {"clue": Clue.CUT, "cutoff_hz": 16418.7}
+    grid = {"clue": Clue.GRID, "codec": "MP3", "cutoff_hz": 21900.0}
+    check = _verdicts(
+        {
+            "04 - Inertia Creeps.flac": cut,
+            "07 - Black Milk.flac": cut,
+            "01 - In the Flesh.flac": grid,
+            "01 - Hey You.flac": grid,
+        }
+    )
+
+    report = check_library({MUSIC: [tmp_path]}, {}, flac=check)
+
+    mezzanine, wall = sorted(findings(report, SUSPECT_FLAC), key=lambda f: f.title)
+    assert mezzanine.title == "Massive Attack - Mezzanine"
+    assert mezzanine.folder == str(tmp_path / "Massive Attack - Mezzanine")
+    assert names(mezzanine) == ["04 - Inertia Creeps.flac", "07 - Black Milk.flac"]
+    assert mezzanine.details["tracks"] == 3
+    assert mezzanine.details["clue"] == "cut"
+    assert mezzanine.details["cutoff_hz"] == 16419
+    assert [Path(t["path"]).name for t in mezzanine.details["suspect"]] == names(
+        mezzanine
+    )
+    # The discs of an album make one point.
+    assert wall.title == "Pink Floyd - The Wall"
+    assert wall.details["tracks"] == 2
+    assert (wall.details["clue"], wall.details["codec"]) == ("grid", "MP3")
+    # Nothing suspect, nothing said; and nothing is ready to fix.
+    assert len(findings(report, SUSPECT_FLAC)) == 2
+
+
+def test_a_suspect_flac_is_not_kept_by_default(tmp_path):
+    from trueflac import Clue
+
+    write(tmp_path, "Daft Punk - Discovery/01 - One More Time.mp3")
+    write(tmp_path, "Daft Punk - Discovery/01 - One More Time.flac")
+    write(tmp_path, "Daft Punk - Discovery/02 - Aerodynamic.mp3")
+    write(tmp_path, "Daft Punk - Discovery/02 - Aerodynamic.flac")
+    check = _verdicts(
+        {"01 - One More Time.flac": {"clue": Clue.CUT, "cutoff_hz": 16000.0}}
+    )
+
+    report = check_library({MUSIC: [tmp_path]}, {}, flac=check)
+
+    by_title = {f.title: f for f in findings(report, DUPLICATE)}
+    one = by_title["Daft Punk - Discovery · 01 One More Time"]
+    two = by_title["Daft Punk - Discovery · 02 Aerodynamic"]
+    # The FLAC is the best copy, but a suspect one: the user picks.
+    assert one.details["keep"] is None
+    [flagged] = one.details["suspect"]
+    assert flagged.endswith("01 - One More Time.flac")
+    assert one.details["suspect"][flagged]["cutoff_hz"] == 16000
+    assert two.details["keep"] is not None and "suspect" not in two.details
+
+
+def test_without_the_fake_flac_check_nothing_is_suspect(tmp_path):
+    write(tmp_path, "Air - Talkie Walkie/01 - Venus.flac")
+    report = check_library({MUSIC: [tmp_path]}, {})
+    assert findings(report, SUSPECT_FLAC) == []
 
 
 def test_books(tmp_path):

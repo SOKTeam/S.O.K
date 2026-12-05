@@ -45,6 +45,7 @@ from sok.library.actions import (
 )
 from sok.library.choices import CHOICES_FILE, LibraryChoices
 from sok.library.counts import count_library, counts_of, history_mark
+from sok.library.flac_check import checker
 from sok.library.online import CACHE_FILE, LookupCache, ServiceLookup, check_item
 from sok.library.report import UNIDENTIFIED, LibraryReport
 from sok.server.db import Database
@@ -73,6 +74,7 @@ PROGRESS_EVERY = 0.25
 # Phases of a running check.
 PURGE = "purge"
 READ = "read"
+FLAC = "flac"
 ONLINE = "online"
 
 
@@ -319,8 +321,18 @@ class Library:
                 folders += 1
                 self._progress(folder=str(folder), folders=folders)
 
+            flac = (
+                checker(
+                    self._folder,
+                    lambda done, total: self._progress(
+                        phase=FLAC, folder=None, done=done, total=total
+                    ),
+                )
+                if self._settings.value("find_suspect_flac")
+                else None
+            )
             report = await asyncio.to_thread(
-                check_library, roots, self._settings.values(), read
+                check_library, roots, self._settings.values(), read, flac
             )
             self._progress(phase=ONLINE, folder=None)
             await check_online(

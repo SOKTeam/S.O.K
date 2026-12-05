@@ -40,6 +40,7 @@ from sok.library.actions import (
 from sok.library.checks import check_library
 from sok.library.choices import CHOICES_FILE, LibraryChoices
 from sok.library.counts import count_library, counts_of, history_mark
+from sok.library.flac_check import checker
 from sok.library.online import CACHE_FILE, LookupCache, check_item, check_online
 from sok.library.report import (
     BOOKS,
@@ -60,6 +61,7 @@ WEEK = timedelta(days=7)
 # Phases of a running check.
 PURGE = "purge"
 READ = "read"
+FLAC = "flac"
 ONLINE = "online"
 
 # The settings of the desktop app that hold the destination folders. TV
@@ -311,7 +313,8 @@ class LibraryStore:
 
         Args:
             progress: Called with the phase and how far it is (phase, folder,
-                folders, media_type, done, total); it may raise Stopped.
+                folders, media_type, done, total; FLAC gives done and total
+                tracks); it may raise Stopped.
             auto: Started by the app (at launch or at the first folders).
 
         Raises:
@@ -332,7 +335,16 @@ class LibraryStore:
             folders += 1
             progress(phase=READ, folder=str(folder), folders=folders)
 
-        report = check_library(roots, self._settings(), read)
+        settings = self._settings()
+        flac = (
+            checker(
+                self.folder,
+                lambda done, total: progress(phase=FLAC, done=done, total=total),
+            )
+            if settings.get("find_suspect_flac", True)
+            else None
+        )
+        report = check_library(roots, settings, read, flac)
         progress(phase=ONLINE, folder=None)
         await check_online(
             report,

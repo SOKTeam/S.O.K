@@ -86,6 +86,11 @@ SERVER_SETTINGS: Dict[str, Any] = {
     # Music: a track in a lossless format (FLAC) replaces the same track in
     # a lossy one (MP3) the library has, as a better version; off, both stay.
     "music_better_version": False,
+    # Music: read the sound of each FLAC, WAV and AIFF with trueflac
+    # (library/flac_check.py), at the analysis and at the library check; a
+    # suspect one (likely made from a lossy file) is flagged, never a better
+    # version.
+    "find_suspect_flac": True,
     # Write the artist, album, title, numbers, year, genre, cover and
     # MusicBrainz ids of the album found into the music tracks, in copy or
     # move mode only (file_operations/album_tags.py): the empty fields, or
@@ -397,6 +402,7 @@ class Settings:
                         "library_weekly",
                         "auto_replace",
                         "music_better_version",
+                        "find_suspect_flac",
                         "music_write_tags",
                         "music_replace_tags",
                         "book_write_series",

@@ -35,6 +35,7 @@ import string
 from collections import defaultdict
 from pathlib import Path
 from typing import (
+    Any,
     Callable,
     Dict,
     Iterable,
@@ -86,6 +87,7 @@ from sok.library.report import (
     FileInfo,
     Finding,
     LibraryReport,
+    SUSPECT_FLAC,
     SeriesItem,
 )
 
@@ -127,8 +129,14 @@ def _duplicates(
     media_type: str,
     groups: Dict[tuple, List[List[LibraryFile]]],
     titles: Dict[tuple, str],
+    suspect: Optional[Dict[str, Dict[str, Any]]] = None,
 ) -> List[Finding]:
-    """A DUPLICATE finding for each key that has more than one item."""
+    """A DUPLICATE finding for each key that has more than one item.
+
+    A copy in `suspect` (a FLAC likely made from a lossy file) is never kept
+    by default: the user picks.
+    """
+    suspect = suspect or {}
     findings = []
     for key, items in groups.items():
         if len(items) < 2:
@@ -136,20 +144,29 @@ def _duplicates(
         files = [file for item in items for file in item]
         inodes = {file.inode for item in items for file in item[:1]}
         paths = [[str(file.path) for file in item] for item in items]
+        # The copy kept by default: the best quality, or None when the names
+        # do not tell or when it is a suspect FLAC (the user picks).
+        keep = best_copy(paths)
+        if keep is not None and paths[keep][0] in suspect:
+            keep = None
+        details: Dict[str, Any] = {
+            "items": paths,
+            # Hard links of one file: removing one frees no space.
+            "same_data": len(inodes) < len(items),
+            "keep": keep,
+        }
+        flagged = {
+            path: suspect[path] for item in paths for path in item if path in suspect
+        }
+        if flagged:
+            details["suspect"] = flagged
         findings.append(
             Finding(
                 kind=DUPLICATE,
                 media_type=media_type,
                 title=titles[key],
                 files=[_info(file) for file in files],
-                details={
-                    "items": paths,
-                    # Hard links of one file: removing one frees no space.
-                    "same_data": len(inodes) < len(items),
-                    # The copy kept by default: the best quality, or None
-                    # when the names do not tell (the user picks).
-                    "keep": best_copy(paths),
-                },
+                details=details,
             )
         )
     return findings
@@ -409,9 +426,63 @@ def _album_item(folder: Path, root: Path) -> Optional[AlbumItem]:
     return AlbumItem(artist=artist, album=album, folder=str(folder))
 
 
+def _clue_of(verdict: Any) -> Dict[str, Any]:
+    """What the screens say of a suspect track: its clue, and the cut or the
+    encoder it found."""
+    clue: Dict[str, Any] = {"clue": str(verdict.clue.value) if verdict.clue else None}
+    if verdict.codec:
+        clue["codec"] = verdict.codec
+    if verdict.cutoff_hz:
+        clue["cutoff_hz"] = round(float(verdict.cutoff_hz))
+    return clue
+
+
+def _suspect_albums(
+    files: List[LibraryFile],
+    verdicts: Mapping[Path, Any],
+    albums: Dict[Path, Optional[AlbumItem]],
+) -> List[Finding]:
+    """A SUSPECT_FLAC finding for each album folder with suspect tracks."""
+    checked: Dict[Path, List[LibraryFile]] = defaultdict(list)
+    for file in files:
+        if file.path in verdicts:
+            disc = DISC_FOLDER_PATTERN.match(file.path.parent.name)
+            checked[file.path.parent.parent if disc else file.path.parent].append(file)
+    findings = []
+    for folder, tracks in checked.items():
+        suspect = [f for f in tracks if verdicts[f.path].status == "suspect"]
+        if not suspect:
+            continue
+        suspect.sort(key=lambda f: str(f.path))
+        clues = [_clue_of(verdicts[f.path]) for f in suspect]
+        album = albums.get(folder)
+        # The clue the most tracks share, for the row.
+        common = max(clues, key=clues.count)
+        findings.append(
+            Finding(
+                kind=SUSPECT_FLAC,
+                media_type=MUSIC,
+                title=f"{album.artist} - {album.album}" if album else folder.name,
+                files=[_info(f) for f in suspect],
+                folder=str(folder),
+                details={
+                    "tracks": len(tracks),
+                    **common,
+                    "suspect": [
+                        {"path": str(f.path), **clue} for f, clue in zip(suspect, clues)
+                    ],
+                },
+            )
+        )
+    return findings
+
+
 def _check_music(
-    files: List[LibraryFile], fmt: str
+    files: List[LibraryFile],
+    fmt: str,
+    verdicts: Optional[Mapping[Path, Any]] = None,
 ) -> Tuple[List[Finding], List[AlbumItem]]:
+    verdicts = verdicts or {}
     ops = MusicFileOperations()
     groups: Dict[tuple, List[List[LibraryFile]]] = defaultdict(list)
     titles: Dict[tuple, str] = {}
@@ -458,7 +529,17 @@ def _check_music(
         if finding:
             findings.append(finding)
     found = [album for album in albums.values() if album is not None]
-    return _duplicates(MUSIC, groups, titles) + findings, found
+    suspect = {
+        str(path): _clue_of(verdict)
+        for path, verdict in verdicts.items()
+        if verdict.status == "suspect"
+    }
+    return (
+        _duplicates(MUSIC, groups, titles, suspect)
+        + findings
+        + _suspect_albums(files, verdicts, albums),
+        found,
+    )
 
 
 def _check_books(files: List[LibraryFile], fmt: str) -> List[Finding]:
@@ -652,6 +733,7 @@ def check_library(
     roots: Mapping[str, Iterable[Union[str, os.PathLike]]],
     settings: Dict[str, str],
     progress: Optional[Callable[[Path], None]] = None,
+    flac: Optional[Callable[[List[Path]], Mapping[Path, Any]]] = None,
 ) -> LibraryReport:
     """Check the destination folders.
 
@@ -661,6 +743,9 @@ def check_library(
         settings: The settings, for the name formats (movie_format…).
         progress: Called with each folder before it is read; it may raise
             to stop the check.
+        flac: The fake FLAC check (flac_check.check_files with its cache),
+            given the music files once they are all read; it returns the
+            trueflac verdict of each lossless track. None: not checked.
 
     Returns:
         The report. A destination folder that is gone is listed as not
@@ -700,8 +785,9 @@ def check_library(
     tv_findings, report.series = _check_tv(files[TV], format_of(TV, settings))
     counts.series = len(report.series)
     report.findings.extend(tv_findings)
+    verdicts = flac([f.path for f in files[MUSIC]]) if flac else None
     music_findings, report.albums = _check_music(
-        files[MUSIC], format_of(MUSIC, settings)
+        files[MUSIC], format_of(MUSIC, settings), verdicts
     )
     report.findings.extend(music_findings)
     report.findings.extend(_check_books(files[BOOKS], format_of(BOOKS, settings)))

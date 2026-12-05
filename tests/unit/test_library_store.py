@@ -18,7 +18,9 @@ import pytest
 
 from sok.core import name_patterns
 from sok.core.history import HistoryStore
+from sok.library.flac_check import CHECKS_FILE
 from sok.library.store import (
+    FLAC,
     ONLINE,
     PURGE,
     READ,
@@ -258,3 +260,65 @@ def test_a_check_counts_the_library_too(store):
     run_check(store)
     assert store.counts()["counts"]["movies"] == 1
     assert not store.counts_due()
+
+
+def _write_flac(path, cutoff_hz=None, seconds=4.0):
+    """Music-like noise, its highs cut above cutoff_hz like an encoder does."""
+    import numpy as np
+    import soundfile as sf
+
+    rate = 44100
+    count = int(rate * seconds)
+    spec = np.fft.rfft(np.random.default_rng(1).standard_normal(count))
+    freqs = np.fft.rfftfreq(count, 1 / rate)
+    spec /= 1 + freqs / 2000
+    if cutoff_hz:
+        spec[freqs > cutoff_hz] = 0
+    out = np.fft.irfft(spec)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    sf.write(path, 0.3 * out / np.abs(out).max(), rate, subtype="PCM_16")
+
+
+@pytest.fixture
+def music(tmp_path, settings):
+    album = tmp_path / "Music" / "Air - Moon Safari"
+    _write_flac(album / "01 - La femme d'argent.flac", cutoff_hz=16000)
+    _write_flac(album / "02 - Sexy Boy.flac")
+    settings["default_music_path"] = str(tmp_path / "Music")
+    return album
+
+
+def test_the_check_finds_suspect_flac_and_keeps_the_verdicts(store, music):
+    phases = run_check(store)
+
+    assert phases.index(READ) < phases.index(FLAC) < phases.index(ONLINE)
+    found = by_kind(store.summary())
+    suspect = found["suspect_flac"]
+    assert suspect["title"] == "Air - Moon Safari"
+    assert suspect["ready"] is False
+    assert suspect["details"]["tracks"] == 2
+    assert suspect["details"]["clue"] == "cut"
+    assert [f["path"] for f in suspect["files"]] == [
+        str(music / "01 - La femme d'argent.flac")
+    ]
+    kept = json.loads((store.folder / CHECKS_FILE).read_text())["files"]
+    assert len(kept) == 2
+
+
+def test_the_fake_flac_check_can_be_turned_off(store, music, settings):
+    settings["find_suspect_flac"] = False
+    phases = run_check(store)
+    assert FLAC not in phases
+    assert "suspect_flac" not in by_kind(store.summary())
+    assert not (store.folder / CHECKS_FILE).exists()
+
+
+def test_a_check_stopped_while_reading_flac_keeps_the_verdicts(store, music):
+    def stop(**values):
+        if values.get("phase") == FLAC and values.get("done"):
+            raise Stopped()
+
+    with pytest.raises(Stopped):
+        asyncio.run(store.check(stop))
+    kept = json.loads((store.folder / CHECKS_FILE).read_text())["files"]
+    assert 1 <= len(kept) <= 2

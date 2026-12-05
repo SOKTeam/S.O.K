@@ -24,6 +24,7 @@
     loadLibrary,
     startCheck,
     stopCheck,
+    type FlacClue,
     type Finding,
     type FixResult,
     type MissingEpisode,
@@ -91,6 +92,16 @@
         ),
   );
   const ready = $derived(shown.filter((f) => statusOf(f) === "ready"));
+
+  // The FLAC step reads the sound of the lossless tracks (find_suspect_flac).
+  const flacStep = $derived(settings.data?.settings.find_suspect_flac !== false);
+  const steps = $derived([
+    ["purge", t("web_library_step_trash", "Trash")],
+    ["read", t("web_library_step_folders", "Folders")],
+    ...(flacStep ? [["flac", t("web_library_step_flac", "FLAC")]] : []),
+    ["online", t("web_library_step_online", "Online")],
+  ]);
+  const measured = (phase: string) => phase === "online" || phase === "flac";
   const open = $derived(
     findings.find((f) => f.id === openId) ?? (done ? null : (visible[0] ?? null)),
   );
@@ -273,6 +284,47 @@
     return t("web_library_season", "Season {n}", { n });
   }
 
+  /** Why a track is a suspect FLAC: "highs cut at 16.4 kHz", "MP3 encoder traces". */
+  function clueText(clue: FlacClue): string {
+    if (clue.clue === "grid" && clue.codec) {
+      return t("web_flac_grid", "{codec} encoder traces", { codec: clue.codec });
+    }
+    if (clue.cutoff_hz) {
+      const khz = new Intl.NumberFormat(i18n.language, {
+        minimumFractionDigits: 1,
+        maximumFractionDigits: 1,
+      }).format(clue.cutoff_hz / 1000);
+      return t("web_flac_cut", "highs cut at {khz} kHz", { khz });
+    }
+    return "";
+  }
+
+  /** The suspect copies of a duplicate, by path. */
+  function suspectCopies(finding: Finding): Record<string, FlacClue> {
+    const suspect = finding.details.suspect;
+    return suspect && !Array.isArray(suspect) ? suspect : {};
+  }
+
+  /** The suspect tracks of a suspect_flac album. */
+  function suspectTracks(finding: Finding): (FlacClue & { path: string })[] {
+    const suspect = finding.details.suspect;
+    return Array.isArray(suspect) ? suspect : [];
+  }
+
+  const TRACK_NUMBER = /^\s*(?:\d+-)?(\d{1,3})\b\s*[-._]?\s*/;
+
+  /** The number of a track from its name: "04" for "04 - Inertia Creeps". */
+  function trackCode(path: string): string {
+    const found = TRACK_NUMBER.exec(name(path));
+    return found ? found[1].padStart(2, "0") : "";
+  }
+
+  /** The name of a track without its number and extension: "Inertia Creeps". */
+  function trackTitle(path: string): string {
+    const bare = name(path).replace(/\.[^.]+$/, "");
+    return bare.replace(TRACK_NUMBER, "") || bare;
+  }
+
   function rowSub(finding: Finding): string {
     const d = finding.details;
     switch (finding.kind) {
@@ -324,6 +376,16 @@
         return reasonText(finding);
       case "not_compared":
         return t("web_library_not_compared_sub", "numbered otherwise: not compared");
+      case "suspect_flac": {
+        const count = tn(
+          "web_library_suspect_sub",
+          suspectTracks(finding).length,
+          "{n} track of {total} suspect",
+          "{n} tracks of {total} suspect",
+        ).replace("{total}", new Intl.NumberFormat(i18n.language).format(d.tracks ?? 0));
+        const clue = clueText(d as FlacClue);
+        return clue ? `${count} · ${clue}` : count;
+      }
       default:
         return finding.folder ?? "";
     }
@@ -722,6 +784,13 @@
             <span class="mt-1 flex flex-wrap gap-2.5 text-[12.5px] text-muted">
               <span class="tag">{extensionOf(copy[0])}</span>
               <span>{sizeOf(f, copy[0])}</span>
+              {#if suspectCopies(f)[copy[0]]}
+                <span class="text-caution">
+                  {t("web_library_suspect_copy", "suspect: {clue}", {
+                    clue: clueText(suspectCopies(f)[copy[0]]),
+                  })}
+                </span>
+              {/if}
               {#if kept === i}
                 <span class="text-ink">
                   {i === f.details.keep
@@ -737,16 +806,21 @@
       {/each}
     </div>
     {@render say(
-      kept === null
+      kept === null && Object.keys(suspectCopies(f)).length
         ? t(
-            "web_library_dup_pick",
-            "Pick the copy to keep. The other goes to the S.O.K trash, on the same disk.",
+            "web_library_dup_suspect",
+            "S.O.K usually keeps the FLAC. This one is suspect: you pick. The other copy goes to the S.O.K trash, on the same disk.",
           )
-        : t(
-            "web_library_dup_say",
-            "The other copy goes to the S.O.K trash, on the same disk. It is emptied after {days} days: until then, the History puts it back.",
-            { days: Number(settings.data?.settings.library_trash_days ?? 30) },
-          ),
+        : kept === null
+          ? t(
+              "web_library_dup_pick",
+              "Pick the copy to keep. The other goes to the S.O.K trash, on the same disk.",
+            )
+          : t(
+              "web_library_dup_say",
+              "The other copy goes to the S.O.K trash, on the same disk. It is emptied after {days} days: until then, the History puts it back.",
+              { days: Number(settings.data?.settings.library_trash_days ?? 30) },
+            ),
     )}
     {#if f.details.same_data}
       {@render say(
@@ -827,6 +901,39 @@
         "web_library_tracks_say",
         "The album is known for sure ({source}): with editions that differ, S.O.K says nothing.",
         { source: f.details.source === "musicbrainz" ? "MusicBrainz" : "Deezer" },
+      ),
+    )}
+  {:else if f.kind === "suspect_flac"}
+    {@const tracks = suspectTracks(f)}
+    {@const rest = (f.details.tracks ?? 0) - tracks.length}
+    <div class="mt-5 grid w-full">
+      {#each tracks as track (track.path)}
+        <div
+          class="grid grid-cols-[40px_minmax(0,1fr)_auto] gap-3 border-t border-line py-[7px] text-[13px] first:border-0"
+        >
+          <span class="font-mono text-faint">{trackCode(track.path)}</span>
+          <span class="truncate" title={track.path}>{trackTitle(track.path)}</span>
+          <span class="text-caution">{clueText(track)}</span>
+        </div>
+      {/each}
+      {#if rest > 0}
+        <div class="border-t border-line py-[7px] text-[13px] text-faint">
+          {tn(
+            "web_library_suspect_rest",
+            rest,
+            "{n} other track, nothing suspect",
+            "{n} other tracks, nothing suspect",
+          )}
+        </div>
+      {/if}
+    </div>
+    <p class="mt-3 w-full font-mono text-[12.5px] [overflow-wrap:anywhere] text-faint">
+      {f.folder ?? ""}
+    </p>
+    {@render say(
+      t(
+        "web_library_suspect_say",
+        "These tracks were likely made from a compressed file (MP3, AAC…). Nothing moves: it is for info.",
       ),
     )}
   {:else if f.kind === "missing_volumes"}
@@ -1030,10 +1137,15 @@
         <span class="text-muted">{t("web_library_running_2", "the library.")}</span>
       </h1>
       <p class="mt-3 text-[15px] leading-[1.45] text-muted">
-        {t(
-          "web_library_running_text",
-          "Names and sizes only: no file is opened or changed. Then the services say what the series and albums lack.",
-        )}
+        {flacStep
+          ? t(
+              "web_library_running_text_flac",
+              "No file is changed. S.O.K reads the names and sizes, then the sound of the FLAC (long the first time), then the services say what the series and albums lack.",
+            )
+          : t(
+              "web_library_running_text",
+              "Names and sizes only: no file is opened or changed. Then the services say what the series and albums lack.",
+            )}
       </p>
       <div
         class="mt-4 h-[3px] w-[420px] max-w-full overflow-hidden rounded-sm bg-line-strong"
@@ -1043,9 +1155,9 @@
         <div
           class={[
             "h-full rounded-sm bg-accent transition-[width]",
-            !(running.phase === "online" && running.total) && "w-1/3 animate-pulse",
+            !(measured(running.phase) && running.total) && "w-1/3 animate-pulse",
           ]}
-          style:width={running.phase === "online" && running.total
+          style:width={measured(running.phase) && running.total
             ? `${(100 * running.done) / running.total}%`
             : undefined}
         ></div>
@@ -1060,13 +1172,18 @@
             "{n} folder read",
             "{n} folders read",
           )}
+        {:else if running.phase === "flac"}
+          {t("web_library_phase_flac", "Sound of the FLAC · {done} / {total}", {
+            done: running.done,
+            total: running.total,
+          })}
         {:else}
           {TYPE_NAMES[running.media_type ?? ""] ?? ""} · {running.done} / {running.total}
         {/if}
       </p>
       <div class="mt-7 grid max-w-[520px]">
-        {#each [["purge", t("web_library_step_trash", "Trash")], ["read", t("web_library_step_folders", "Folders")], ["online", t("web_library_step_online", "Online")]] as [phase, label], i (phase)}
-          {@const now = ["purge", "read", "online"].indexOf(running.phase)}
+        {#each steps as [phase, label], i (phase)}
+          {@const now = steps.findIndex(([step]) => step === running.phase)}
           <div
             class="grid grid-cols-[1fr_auto] border-t border-line py-2.5 text-[14px] first:border-0"
           >

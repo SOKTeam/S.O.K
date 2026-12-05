@@ -22,6 +22,7 @@ itself is sok.library.store, run by a worker.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -53,6 +54,7 @@ from sok.config.config_manager import data_dir
 from sok.library.names import FORMATS
 from sok.library.store import (
     FOLDER_KEYS,
+    FLAC,
     ONLINE,
     PURGE,
     READ,
@@ -66,6 +68,7 @@ from sok.ui.components.scene import _Sheet
 from sok.ui.components.search import load_poster
 from sok.ui.components.thin_scroll_bar import thin_scroll_bar
 from sok.ui.controllers.worker_runner import WorkerRunner
+from sok.ui.i18n import number as number_text
 from sok.ui.i18n import tr, trn
 from sok.ui.pages.batch_page import (
     display_path,
@@ -84,6 +87,7 @@ from sok.ui.pages.library_texts import (
     READY,
     act_text,
     candidate_title,
+    clue_text,
     done_parts,
     kept_of,
     lead_counts,
@@ -94,6 +98,7 @@ from sok.ui.pages.library_texts import (
     row_title,
     season_word,
     status_of,
+    stem,
     warnings_of,
 )
 from sok.ui.platform import file_manager_key, reveal_in_file_manager
@@ -440,29 +445,33 @@ class _Bar(QWidget):
 
 
 class _Steps(QWidget):
-    """The three steps of a check: trash, folders, online."""
+    """The steps of a check: trash, folders, FLAC (with find_suspect_flac),
+    online."""
 
     ROW = 41
 
     def __init__(self):
         super().__init__()
         self._now = 0
+        self._phases: Tuple[str, ...] = (PURGE, READ, ONLINE)
         self.setFixedSize(520, self.ROW * 3)
 
-    def set_phase(self, phase: str) -> None:
-        self._now = (
-            (PURGE, READ, ONLINE).index(phase) if phase in (PURGE, READ, ONLINE) else 0
-        )
+    def set_phase(self, phase: str, flac: bool = False) -> None:
+        self._phases = (PURGE, READ, FLAC, ONLINE) if flac else (PURGE, READ, ONLINE)
+        self.setFixedSize(520, self.ROW * len(self._phases))
+        self._now = self._phases.index(phase) if phase in self._phases else 0
         self.update()
 
     def paintEvent(self, e):  # noqa: N802 - Qt API
         c = _palette(self)
         p = QPainter(self)
-        labels = (
-            tr("web_library_step_trash", "Trash"),
-            tr("web_library_step_folders", "Folders"),
-            tr("web_library_step_online", "Online"),
-        )
+        names = {
+            PURGE: tr("web_library_step_trash", "Trash"),
+            READ: tr("web_library_step_folders", "Folders"),
+            FLAC: tr("web_library_step_flac", "FLAC"),
+            ONLINE: tr("web_library_step_online", "Online"),
+        }
+        labels = [names[phase] for phase in self._phases]
         for i, label in enumerate(labels):
             y = i * self.ROW
             if i:
@@ -733,14 +742,33 @@ class _Dots(QWidget):
         p.end()
 
 
+_TRACK_NUMBER = re.compile(r"^\s*(?:\d+-)?(\d{1,3})\b\s*[-._]?\s*")
+
+
+def _track_code(path: str) -> str:
+    """The number of a track from its name: "04" for "04 - Inertia Creeps"."""
+    found = _TRACK_NUMBER.match(name(path))
+    return found.group(1).zfill(2) if found else ""
+
+
+def _track_title(path: str) -> str:
+    """The name of a track without its number and extension: "Inertia Creeps"."""
+    return _TRACK_NUMBER.sub("", stem(path), count=1) or stem(path)
+
+
 class _Missing(QWidget):
-    """What a series, an album or a book series lacks: code, title, date."""
+    """What a series, an album or a book series lacks: code, title, date.
+
+    With `suspect`, the suspect tracks of an album: the code in grey, the
+    clue in the caution color (a row with no clue stays grey).
+    """
 
     ROW = 37
 
-    def __init__(self, rows: List[Tuple[str, str, str]]):
+    def __init__(self, rows: List[Tuple[str, str, str]], suspect: bool = False):
         super().__init__()
         self._rows = rows
+        self._suspect = suspect
         self.setFixedHeight(self.ROW * len(rows))
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
 
@@ -755,15 +783,22 @@ class _Missing(QWidget):
                 p.drawLine(QPointF(0, y + 0.5), QPointF(self.width(), y + 0.5))
             box = QRectF(0, y, self.width(), self.ROW)
             p.setFont(mono)
-            p.setPen(parse_color(c["accent-text"]))
+            p.setPen(parse_color(c["ink-faint" if self._suspect else "accent-text"]))
             p.drawText(box, Qt.AlignmentFlag.AlignVCenter, code)
-            extra_w = QFontMetrics(mono).horizontalAdvance(extra)
-            p.setPen(parse_color(c["ink-faint"]))
+            if self._suspect:
+                p.setFont(text)
+            extra_w = QFontMetrics(p.font()).horizontalAdvance(extra)
+            p.setPen(
+                parse_color(c["caution" if self._suspect and code else "ink-faint"])
+            )
             p.drawText(
                 box, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, extra
             )
             p.setFont(text)
-            p.setPen(parse_color(c["ink"]))
+            # The tracks with nothing suspect are summed up in grey.
+            p.setPen(
+                parse_color(c["ink-faint" if self._suspect and not code else "ink"])
+            )
             # No code column when no row has a code (what a folder holds).
             left = 76 if any(row[0] for row in self._rows) else 0
             width = int(self.width() - left - extra_w - 12)
@@ -977,6 +1012,13 @@ class LibraryScene(QWidget):
                 path = copy[0]
                 extension = path.rsplit(".", 1)[-1].upper() if "." in name(path) else ""
                 words = [extension, human_size(sizes.get(path, 0))]
+                clue = (details.get("suspect") or {}).get(path)
+                if clue:
+                    words.append(
+                        tr("web_library_suspect_copy", "suspect: {clue}").format(
+                            clue=clue_text(clue)
+                        )
+                    )
                 if kept == index:
                     words.append(
                         tr("web_library_kept_best", "kept, best quality")
@@ -990,7 +1032,14 @@ class LibraryScene(QWidget):
                 pick.setToolTip(path)
                 pick.clicked.connect(lambda i=index: self.keep.emit(f["id"], i))
                 self._body.addWidget(pick)
-            if kept is None:
+            if kept is None and details.get("suspect"):
+                self._say(
+                    tr(
+                        "web_library_dup_suspect",
+                        "S.O.K usually keeps the FLAC. This one is suspect: you pick. The other copy goes to the S.O.K trash, on the same disk.",
+                    )
+                )
+            elif kept is None:
                 self._say(
                     tr(
                         "web_library_dup_pick",
@@ -1097,6 +1146,33 @@ class LibraryScene(QWidget):
                     "The album is known for sure ({source}): with editions that differ, S.O.K says nothing.",
                 ).format(source=source)
             )
+        elif kind == "suspect_flac":
+            tracks = details.get("suspect") or []
+            rows = [
+                (_track_code(t["path"]), _track_title(t["path"]), clue_text(t))
+                for t in tracks
+            ]
+            rest = (details.get("tracks") or 0) - len(tracks)
+            if rest > 0:
+                rows.append(
+                    (
+                        "",
+                        trn(
+                            "web_library_suspect_rest",
+                            rest,
+                            "{n} other track, nothing suspect",
+                            "{n} other tracks, nothing suspect",
+                        ),
+                        "",
+                    )
+                )
+            self._body.addWidget(_Missing(rows, suspect=True))
+            self._say(
+                tr(
+                    "web_library_suspect_say",
+                    "These tracks were likely made from a compressed file (MP3, AAC…). Nothing moves: it is for info.",
+                )
+            )
         elif kind == "missing_volumes":
             self._caption(tr("web_library_missing", "Missing"), top=0)
             self._body.addWidget(
@@ -1193,7 +1269,11 @@ class LibraryScene(QWidget):
 
         keys = []
         # The file manager shows what Fix would move; not what is missing.
-        where = (f["files"][0]["path"] if f.get("files") else None) or f.get("folder")
+        where = (
+            f.get("folder")
+            if kind == "suspect_flac"
+            else (f["files"][0]["path"] if f.get("files") else None) or f.get("folder")
+        )
         if where and kind not in ("missing_episodes", "missing_tracks", "unidentified"):
             key, default = file_manager_key()
             reveal = KeyButton(tr(key, default), small=True)
@@ -1517,20 +1597,26 @@ class LibraryPage(QWidget):
                 + " "
                 + self._muted(tr("web_library_running_2", "the library."))
             )
+            flac = bool(get_config_manager().get("find_suspect_flac", True))
             self._lead.setText(
                 _html(
                     tr(
+                        "web_library_running_text_flac",
+                        "No file is changed. S.O.K reads the names and sizes, then the sound of the FLAC (long the first time), then the services say what the series and albums lack.",
+                    )
+                    if flac
+                    else tr(
                         "web_library_running_text",
                         "Names and sizes only: no file is opened or changed. Then the services say what the series and albums lack.",
                     )
                 )
             )
             phase = running.get("phase", PURGE)
-            self._steps.set_phase(phase)
+            self._steps.set_phase(phase, flac)
             total = running.get("total") or 0
             self._bar.set_value(
                 (running.get("done") or 0) / total
-                if phase == ONLINE and total
+                if phase in (ONLINE, FLAC) and total
                 else None
             )
             if phase == PURGE:
@@ -1547,6 +1633,15 @@ class LibraryPage(QWidget):
                 folder = running.get("folder")
                 self._where.setText(
                     f"{display_path_text(folder)} · {folders}" if folder else folders
+                )
+            elif phase == FLAC:
+                self._where.setText(
+                    tr(
+                        "web_library_phase_flac", "Sound of the FLAC · {done} / {total}"
+                    ).format(
+                        done=number_text(running.get("done") or 0),
+                        total=number_text(total),
+                    )
                 )
             else:
                 kind = type_names().get(running.get("media_type") or "", "")
