@@ -429,12 +429,10 @@ def _album_item(folder: Path, root: Path) -> Optional[AlbumItem]:
 def _clue_of(verdict: Any) -> Dict[str, Any]:
     """What the screens say of a suspect track: its clue, and the cut or the
     encoder it found."""
-    clue: Dict[str, Any] = {"clue": str(verdict.clue.value) if verdict.clue else None}
-    if verdict.codec:
-        clue["codec"] = verdict.codec
-    if verdict.cutoff_hz:
-        clue["cutoff_hz"] = round(float(verdict.cutoff_hz))
-    return clue
+    # Read only when there are verdicts: trueflac brings numpy.
+    from sok.library.flac_check import clue
+
+    return clue(verdict)
 
 
 def _suspect_albums(

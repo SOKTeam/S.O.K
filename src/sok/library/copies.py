@@ -22,6 +22,10 @@ is in one of these states:
   unless the user taps "Replace anyway";
 - PARTIAL: a season pack whose files the library lacks go, the others
   (already there, as good) stay.
+
+With the fake FLAC check (setting find_suspect_flac), a lossless track that
+would be better waits as UNSURE while its sound is not read, or when it is
+suspect (flac_rule): a suspect FLAC never replaces anything on its own.
 """
 
 from pathlib import Path
@@ -29,7 +33,10 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from sok.library.better_version import (
     BETTER,
+    CHECKING,
+    MISSING_INFO,
     NOT_BETTER,
+    SUSPECT,
     UNSURE,
     Quality,
     Verdict,
@@ -48,6 +55,7 @@ __all__ = [
     "files_to_sort",
     "replacing",
     "compare_pairs",
+    "flac_rule",
     "needs_file",
     "sure",
     "verdict_to_dict",
@@ -125,13 +133,49 @@ def sure(copies: Optional[Copies]) -> bool:
     return BETTER in kinds and UNSURE not in kinds
 
 
+def flac_rule(verdict: Verdict, source: Path, checks: Any) -> None:
+    """Apply the fake FLAC check to the verdict of a new track.
+
+    A lossless track read by the check gets its result in verdict.flac. One
+    that would be better becomes UNSURE: SUSPECT when it is, CHECKING while
+    its sound is not read yet, MISSING_INFO when it cannot be read.
+
+    Args:
+        verdict: The verdict of the track, changed in place.
+        source: The new track.
+        checks: The verdicts of the check (flac_check.FlacChecks).
+    """
+    from sok.library.flac_check import clue, is_checked
+    from trueflac import Status
+
+    if not is_checked(source):
+        return
+    known = checks.get(source)
+    reason = CHECKING
+    if known is not None:
+        verdict.flac = {"status": known.status.value}
+        if known.status == Status.SUSPECT:
+            verdict.flac.update(clue(known))
+            reason = SUSPECT
+        elif known.status == Status.UNREADABLE:
+            reason = MISSING_INFO
+        else:
+            return
+    if verdict.verdict == BETTER:
+        verdict.verdict, verdict.reason = UNSURE, reason
+
+
 def compare_pairs(
-    pairs: Sequence[Tuple[Path, Path]], history: Any, read_file: bool
+    pairs: Sequence[Tuple[Path, Path]],
+    history: Any,
+    read_file: bool,
+    flac: Any = None,
 ) -> List[Optional[Verdict]]:
     """A Verdict per (source file, target): the copy the library has at or
     near the target against the file; None when it has none. With
     read_file, the files are read too (mkvmerge): the qualities and the
-    subtitle tracks of the new file."""
+    subtitle tracks of the new file. With flac (flac_check.FlacChecks), a
+    new lossless track follows flac_rule."""
     from sok.file_operations.subtitles import plan_subtitles
     from sok.file_operations.track_languages import read_tracks
     from sok.file_operations.video_operations import VideoFileOperations
@@ -146,7 +190,10 @@ def compare_pairs(
         if is_audio(source):
             # A track has no subtitles; its header is read whatever
             # read_file says (quick, no MKVToolNix).
-            verdicts.append(judge(source, old, history, True))
+            found = judge(source, old, history, True)
+            if flac is not None:
+                flac_rule(found, source, flac)
+            verdicts.append(found)
             continue
         verdict = judge(source, old, history, read_file)
         languages = subtitle_languages(
@@ -215,6 +262,7 @@ def verdict_to_dict(verdict: Optional[Verdict]) -> Optional[Dict[str, Any]]:
         "new_size": verdict.new_size,
         "old_size": verdict.old_size,
         "kept_subtitles": list(verdict.kept_subtitles),
+        "flac": verdict.flac,
     }
 
 
@@ -231,4 +279,5 @@ def verdict_from_dict(data: Optional[Dict[str, Any]]) -> Optional[Verdict]:
         new_size=data.get("new_size"),
         old_size=data.get("old_size"),
         kept_subtitles=list(data.get("kept_subtitles") or []),
+        flac=data.get("flac"),
     )

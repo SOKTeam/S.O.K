@@ -14,6 +14,7 @@
   import Facts, { type Fact } from "../components/scene/Facts.svelte";
   import Fan from "../components/scene/Fan.svelte";
   import TrackLanguages from "../components/scene/TrackLanguages.svelte";
+  import { clueText, type FlacSummary } from "../lib/flac";
   import { ApiError } from "../lib/api";
   import { posterColor } from "../lib/color";
   import {
@@ -815,6 +816,55 @@
     return packText(row);
   }
 
+  // ------------------------------------------------------ Suspect FLAC
+
+  /** Whether the FLAC of a row wait to be read before they replace
+   * anything (a verdict "checking"). */
+  function flacChecking(row: Row): boolean {
+    return (row.copies?.files ?? []).some((v) => v?.reason === "checking");
+  }
+
+  /** The line of a music tile with suspect FLAC, or whose FLAC are read:
+   * [text, tone]; null for none. */
+  function flacTile(row: Row): [string, "caution" | "faint"] | null {
+    if (row.status !== "ok") return null;
+    if (flacChecking(row)) return [t("flac_tile_checking", "Reading the sound…"), "faint"];
+    if (!row.flac?.suspect.length) return null;
+    return row.copies_pending
+      ? [t("flac_tile_pick", "Suspect FLAC · to pick"), "caution"]
+      : [t("flac_tile_ready", "Suspect FLAC · ready"), "caution"];
+  }
+
+  /** Why a suspect FLAC waits, or is sorted as it is; "" for none. */
+  function flacNote(row: Row): string {
+    if (row.status !== "ok") return "";
+    if (flacChecking(row)) {
+      return t(
+        "flac_note_checking",
+        "S.O.K reads the sound of these FLAC before it compares them: a few seconds.",
+      );
+    }
+    if (!row.flac?.suspect.length) return "";
+    if ((row.copies?.files ?? []).some((v) => v?.reason === "suspect")) {
+      return t(
+        "flac_note_pick",
+        "This FLAC was likely made from a compressed file (MP3, AAC…): it does not count as a better version. <b>Your call.</b>",
+      );
+    }
+    return t(
+      "flac_note_ready",
+      "This FLAC was likely made from a compressed file (MP3, AAC…). Your library does not have this album: <b>it is sorted like the others</b>, and the library check will point it out.",
+    );
+  }
+
+  /** The number and the title of a track from its file name. */
+  function suspectLine(path: string): [string, string] {
+    const bare = (path.split(/[\\/]/).pop() ?? path).replace(/\.[^.]+$/, "");
+    const found = /^\s*(?:\d+-)?(\d{1,3})\b\s*[-._]?\s*/.exec(bare);
+    if (!found) return ["", bare];
+    return [found[1].padStart(2, "0"), bare.slice(found[0].length) || bare];
+  }
+
   /** The word at the right of a row the library has, while it waits. */
   function copiesWord(row: Row): string {
     switch (copiesStatus(row)) {
@@ -1158,6 +1208,43 @@
   ]);
 </script>
 
+{#snippet suspectList(flac: FlacSummary)}
+  {@const hidden = flac.suspect.length - 3}
+  {@const clean = flac.tracks - flac.suspect.length}
+  <!-- Three suspect tracks are enough to see the clue; the others are counted. -->
+  <div class="mt-[18px] grid w-full">
+    {#each flac.suspect.slice(0, 3) as track (track.path)}
+      {@const [number, title] = suspectLine(track.path)}
+      <div
+        class="grid grid-cols-[30px_minmax(0,1fr)_auto] gap-2 border-t border-line py-[7px] text-[14px]"
+      >
+        <span class="font-mono text-[12.5px] text-faint">{number || "·"}</span>
+        <span class="truncate">{title}</span>
+        <span class="text-[13px] text-caution">{clueText(track)}</span>
+      </div>
+    {/each}
+    {#if hidden > 0 || clean > 0}
+      <div class="border-t border-line py-[7px] text-[13px] text-muted">
+        {[
+          hidden > 0
+            ? tn("flac_more_suspect", hidden, "+ {n} suspect track", "+ {n} suspect tracks")
+            : "",
+          clean > 0
+            ? tn(
+                "web_library_suspect_rest",
+                clean,
+                "{n} other track, nothing suspect",
+                "{n} other tracks, nothing suspect",
+              )
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
 {#snippet languageQuestion(row: Row)}
   <!-- It waits for the languages of its tracks: the question first. -->
   <div class="mt-6 w-full">
@@ -1486,7 +1573,18 @@
                   {tn("web_n_tracks", row.files.length, "{n} track", "{n} tracks")}
                 {/if}
               </div>
-              {#if row.status === "ok" && row.copies}
+              {#if flacTile(row)}
+                {@const [text, tone] = flacTile(row) ?? ["", "faint"]}
+                <!-- Suspect FLAC, or read before they replace anything. -->
+                <div
+                  class={[
+                    "mt-0.5 truncate text-[12.5px]",
+                    tone === "caution" ? "text-caution" : "text-faint",
+                  ]}
+                >
+                  {text}
+                </div>
+              {:else if row.status === "ok" && row.copies}
                 <!-- An album the library has: its verdict, short. -->
                 <div
                   class={[
@@ -2096,9 +2194,13 @@
             <!-- An album or a track the library has: its before / after
                  instead of its tracks. -->
             <div class="mt-[26px] w-full"><CompareTable {verdict} /></div>
+            {#if open.flac?.suspect.length}{@render suspectList(open.flac)}{/if}
             {#if packFacts.length}
               <div class="mt-[18px] w-full"><Facts facts={packFacts} /></div>
             {/if}
+          {:else if open.flac?.suspect.length}
+            <!-- The suspect tracks instead of the tracks. -->
+            {@render suspectList(open.flac)}
           {:else if openTags}
             <!-- What S.O.K writes into the tracks (music_write_tags). -->
             <div class="mt-[26px] w-full"><TagsTable table={tracksTable(openTags)} /></div>
@@ -2124,6 +2226,12 @@
                 </div>
               {/if}
             </div>
+          {/if}
+          {#if flacNote(open)}
+            {@const [before, bold, after] = boldParts(flacNote(open))}
+            <p class="mt-4 w-full text-[13px] leading-normal text-muted">
+              {before}<b class="font-medium text-ink">{bold}</b>{after}
+            </p>
           {/if}
         {:else}
           <p class="mt-[26px] text-center text-[30px] leading-[1.1] font-[650] tracking-[-0.035em]">

@@ -311,9 +311,10 @@ class CopiesWorker(BaseWorker):
 
     finished = Signal(object)
 
-    def __init__(self, jobs: Sequence[CopiesJob], config=None):
+    def __init__(self, jobs: Sequence[CopiesJob], config=None, flac: Any = None):
         super().__init__(config)
         self._jobs = list(jobs)
+        self._flac = flac
 
     def execute(self):
         # sok.library reads the library with the file operations.
@@ -323,5 +324,41 @@ class CopiesWorker(BaseWorker):
         history = get_history()
         results: Dict[Path, Any] = {}
         for key, checked_for, pairs in self._jobs:
-            results[key] = (checked_for, compare_pairs(pairs, history, True))
+            results[key] = (
+                checked_for,
+                compare_pairs(pairs, history, True, self._flac),
+            )
         self.finished.emit(results)
+
+
+class FlacWorker(BaseWorker):
+    """Worker that reads the sound of new lossless tracks: the fake FLAC
+    check (sok.library.flac_check), a second and a half a track, 4 at once.
+
+    The verdicts go into the shared cache, saved at the end, a stopped
+    reading included.
+
+    Signals:
+        finished (list): The tracks read.
+    """
+
+    finished = Signal(object)
+
+    def __init__(self, paths: Sequence[Path], checks: Any, config=None):
+        super().__init__(config)
+        self._paths = list(paths)
+        self._checks = checks
+        self._stopped = False
+
+    def cancel(self) -> None:
+        """Stop the reading within about a second (WorkerRunner.stop)."""
+        self._stopped = True
+
+    def execute(self):
+        from sok.library.flac_check import check_files
+
+        try:
+            found = check_files(self._paths, self._checks, cancel=lambda: self._stopped)
+        finally:
+            self._checks.save()
+        self.finished.emit(list(found))

@@ -19,12 +19,14 @@ the cover and the tracks of the album, with their length.
 from __future__ import annotations
 
 import dataclasses
+import logging
 import os
 import re
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from PySide6.QtWidgets import QWidget
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 from sok.core.batch import (
     candidate_year,
@@ -34,13 +36,14 @@ from sok.core.batch import (
     same_track,
 )
 from sok.config import get_config_manager
+from sok.config.config_manager import data_dir
 from sok.core.history import LINK, MOVE
 from sok.core.interfaces import ContentType, MediaType
 from sok.file_operations import MusicFileOperations
 from sok.file_operations.album_tags import preview_tags
 from sok.file_operations.detection import detect_sources
 from sok.ui.components.organize import copies as copies_ui
-from sok.ui.components.organize.media_list import Entry
+from sok.ui.components.organize.media_list import STATUS_OK, Entry
 from sok.ui.components.organize.tags_table import tracks_table
 from sok.ui.components.organize.track_list import TrackLine, TrackList
 from sok.ui.components.scene import Shape
@@ -48,9 +51,13 @@ from sok.ui.controllers.worker_runner import WorkerRunner
 from sok.ui.i18n import tr, trn
 from sok.ui.pages.batch_page import BatchPage, SearchSpec, human_size
 from sok.ui.workers import DetailsWorker
+from sok.ui.workers.batch_worker import FlacWorker
 
 ALBUM = SearchSpec(ContentType.ALBUM, parse_album, same_album, False, "album")
 TRACK = SearchSpec(ContentType.TRACK, parse_track, same_track, False, "track")
+
+
+logger = logging.getLogger(__name__)
 
 
 def describe_track(candidate: Dict[str, Any]) -> str:
@@ -96,6 +103,12 @@ class MusicPage(BatchPage):
         self._details_queue: List[str] = []
         super().__init__(parent)
         self._details_runner = WorkerRunner(self)
+        # The sound of the new FLAC, read in the background (flac_check).
+        self._flac_runner = WorkerRunner(self)
+        # Asked while a reading runs: read again once it ends.
+        self._flac_again = False
+        # Set by stop_workers (the app closes): no reading starts again.
+        self._flac_stopped = False
         # The tracks the library has, with the setting music_better_version.
         self.compares_copies = self._wants_copies()
 
@@ -123,6 +136,87 @@ class MusicPage(BatchPage):
     def stop_workers(self) -> None:
         super().stop_workers()
         self._details_runner.stop()
+        self._flac_stopped = True
+        self._flac_runner.stop(cancel=True)
+
+    # -------------------------------------------------------- Suspect FLAC
+
+    def flac_checks(self) -> Any:
+        """The fake FLAC verdicts of the data folder, shared with the
+        library check; None with the setting find_suspect_flac off."""
+        if not get_config_manager().get("find_suspect_flac", True):
+            return None
+        from sok.library.flac_check import shared
+
+        return shared(data_dir())
+
+    def _flac_summary(self, entry: Entry) -> Optional[Dict[str, Any]]:
+        """What the check says of the lossless tracks of an item
+        (flac_check.summary); None without any or with the setting off."""
+        checks = self.flac_checks()
+        if checks is None:
+            return None
+        from sok.library.flac_check import summary
+
+        return summary(entry.files, checks)
+
+    def _check_copies(self) -> None:
+        super()._check_copies()
+        self._read_flac()
+
+    def _read_flac(self) -> None:
+        """Read the sound of the tracks of the Ready items not read yet,
+        in the background; the items are compared again after."""
+        if self._flac_runner.is_running():
+            self._flac_again = True
+            return
+        if self._phase == "running" or self._flac_stopped:
+            return
+        checks = self.flac_checks()
+        if checks is None:
+            return
+        from sok.library.flac_check import is_checked
+
+        paths = [
+            file
+            for entry in self._list.entries()
+            if entry.status == STATUS_OK and entry.candidate
+            for file in entry.files
+            if is_checked(file) and checks.get(file) is None
+        ]
+        if paths:
+            self._flac_runner.run(
+                FlacWorker(paths, checks), self._on_flac, self._on_flac_error
+            )
+
+    def _on_flac(self, paths: List[Path]) -> None:
+        read = set(paths)
+        for entry in self._list.entries():
+            if read.intersection(entry.files):
+                # Compared again with what the sound said.
+                entry.copies_for = ()
+        # The runner ends once this returns.
+        QTimer.singleShot(0, self._after_flac)
+
+    def _on_flac_error(self, error: str) -> None:
+        logger.warning("The sound of the FLAC was not read: %s", error)
+
+    def _after_flac(self) -> None:
+        if self._flac_stopped:
+            return
+        if self._flac_runner.is_running():
+            # Its thread ends just after its last signal.
+            QTimer.singleShot(50, self._after_flac)
+            return
+        if self._phase == "running":
+            return
+        self._refresh_previews_and_action()
+        if self._flac_again:
+            self._flac_again = False
+            self._read_flac()
+        current = self._list.current()
+        if current is not None and self._list.entry(current) is not None:
+            self._show_scene(current)
 
     # ------------------------------------------------------------ Tags
 
@@ -269,7 +363,102 @@ class MusicPage(BatchPage):
         data.by, data.year = "", ""
         if data.verdict or data.verdict_ink:
             data.verdict, data.verdict_ink = self._tile_verdict(entry, data.status), ""
+        self._flac_tile(entry, data)
         return data
+
+    def _flac_tile(self, entry: Entry, data: Any) -> None:
+        """The line of a tile with suspect FLAC ("Suspect FLAC · ready"), or
+        whose FLAC wait to be read before they replace anything."""
+        if entry.status != STATUS_OK:
+            return
+        if any(v.reason == "checking" for v in copies_ui.verdicts(entry)):
+            data.verdict, data.verdict_ink = (
+                tr("flac_tile_checking", "Reading the sound…"),
+                "",
+            )
+            data.status_tone = "ink-faint"
+            return
+        flac = self._flac_summary(entry)
+        if not flac or not flac["suspect"]:
+            return
+        waits = copies_ui.waits(entry)
+        data.verdict = (
+            tr("flac_tile_pick", "Suspect FLAC · to pick")
+            if waits
+            else tr("flac_tile_ready", "Suspect FLAC · ready")
+        )
+        data.verdict_ink, data.status_tone = "", "caution"
+
+    def _suspect_list(self, entry: Entry) -> Optional[TrackList]:
+        """The suspect tracks of an item, with their clue."""
+        flac = self._flac_summary(entry)
+        if not flac or not flac["suspect"]:
+            return None
+        comma = get_config_manager().get("language", "en") != "en"
+        lines = []
+        # Three are enough to see the clue; the others are counted.
+        for track in flac["suspect"][:3]:
+            path = Path(track["path"])
+            found = re.match(r"\s*(?:\d+-)?(\d{1,3})\b\s*[-._]?\s*", path.stem)
+            number = f"{int(found.group(1)):02d}" if found else ""
+            title = path.stem[found.end() :] if found else path.stem
+            lines.append(
+                TrackLine(
+                    number,
+                    title or path.stem,
+                    copies_ui.clue_text(track, comma),
+                    "caution",
+                )
+            )
+        hidden = len(flac["suspect"]) - len(lines)
+        clean = flac["tracks"] - len(flac["suspect"])
+        parts = []
+        if hidden > 0:
+            parts.append(
+                trn(
+                    "flac_more_suspect",
+                    hidden,
+                    "+ {n} suspect track",
+                    "+ {n} suspect tracks",
+                )
+            )
+        if clean > 0:
+            parts.append(
+                trn(
+                    "web_library_suspect_rest",
+                    clean,
+                    "{n} other track, nothing suspect",
+                    "{n} other tracks, nothing suspect",
+                )
+            )
+        return TrackList(lines, limit=len(lines), rest=" · ".join(parts))
+
+    def scene_note(self, entry: Entry) -> str:
+        """Why a suspect FLAC waits, or is sorted as it is."""
+        if entry.status != STATUS_OK:
+            return ""
+        found = copies_ui.verdicts(entry)
+        if any(v.reason == "checking" for v in found):
+            return tr(
+                "flac_note_checking",
+                "S.O.K reads the sound of these FLAC before it compares them: "
+                "a few seconds.",
+            )
+        flac = self._flac_summary(entry)
+        if not flac or not flac["suspect"]:
+            return ""
+        if any(v.reason == "suspect" for v in found):
+            return tr(
+                "flac_note_pick",
+                "This FLAC was likely made from a compressed file (MP3, AAC…): "
+                "it does not count as a better version. <b>Your call.</b>",
+            )
+        return tr(
+            "flac_note_ready",
+            "This FLAC was likely made from a compressed file (MP3, AAC…). "
+            "Your library does not have this album: <b>it is sorted like the "
+            "others</b>, and the library check will point it out.",
+        )
 
     @staticmethod
     def _tile_verdict(entry: Entry, status: str) -> str:
@@ -328,9 +517,19 @@ class MusicPage(BatchPage):
                 new_size=sum(v.new_size or 0 for v in found) or None,
             )
         comma = get_config_manager().get("language", "en") != "en"
-        return copies_ui.CompareTable(
+        table = copies_ui.CompareTable(
             shown, lambda size: human_size(size) if size else "—", comma
         )
+        suspect = self._suspect_list(entry)
+        if suspect is None:
+            return table
+        both = QWidget()
+        layout = QVBoxLayout(both)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(18)
+        layout.addWidget(table)
+        layout.addWidget(suspect)
+        return both
 
     def _show_scene(self, key: Path) -> None:
         super()._show_scene(key)
@@ -341,6 +540,12 @@ class MusicPage(BatchPage):
             return
         if self.compares_copies and copies_ui.verdicts(entry):
             # The before / after replaces the tracks (copies_extra).
+            return
+        suspect = self._suspect_list(entry)
+        if suspect is not None:
+            # The suspect tracks replace the list of the tracks.
+            self._scene.set_extra(suspect)
+            self._fit_after_extra()
             return
         if self.writes_tags():
             table = self._tags_table(entry)

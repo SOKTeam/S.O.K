@@ -67,25 +67,48 @@ class FakeConfig:
         self._values[key] = value
 
 
-@pytest.fixture
-def library_page(qtbot, tmp_path, monkeypatch):
-    """Discovery arrives in FLAC; the library has two of its tracks in MP3."""
+def _noise(cutoff_hz=None, seconds=4.0):
+    """Music-like noise, its highs cut above cutoff_hz like an encoder does."""
+    import numpy as np
+
+    rate = 44100
+    count = int(rate * seconds)
+    spec = np.fft.rfft(np.random.default_rng(1).standard_normal(count))
+    freqs = np.fft.rfftfreq(count, 1 / rate)
+    spec /= 1 + freqs / 2000
+    if cutoff_hz:
+        spec[freqs > cutoff_hz] = 0
+    out = np.fft.irfft(spec)
+    return 0.3 * out / np.abs(out).max()
+
+
+def _album_page(qtbot, tmp_path, monkeypatch, sound=None):
+    """Discovery arrives in FLAC; the library has two of its tracks in MP3.
+
+    Without sound, the FLAC are not real sound and the fake FLAC check is
+    off; with sound ("genuine" or a cutoff in Hz), it is on, its verdicts
+    in tmp_path."""
     from sok.ui import i18n
     from sok.ui.pages import music_page
 
     monkeypatch.setattr(i18n._translator_instance, "_translations", {})
     monkeypatch.setattr(i18n._translator_instance, "_loaded", True)
-    monkeypatch.setattr(
-        music_page,
-        "get_config_manager",
-        lambda: FakeConfig(music_better_version=True, language="en"),
+    config = FakeConfig(
+        music_better_version=True, language="en", find_suspect_flac=bool(sound)
     )
+    monkeypatch.setattr(music_page, "get_config_manager", lambda: config)
     files = touch(
         tmp_path / "dl" / "Daft Punk - Discovery (2001)",
         "01 - One More Time.flac",
         "02 - Aerodynamic.flac",
         "03 - Digital Love.flac",
     )
+    if sound:
+        import soundfile as sf
+
+        cutoff = None if sound == "genuine" else sound
+        for file in files:
+            sf.write(file, _noise(cutoff), 44100, subtype="PCM_16")
     dest = tmp_path / "Music"
     dest.mkdir()
     page = MusicPage()
@@ -108,6 +131,45 @@ def library_page(qtbot, tmp_path, monkeypatch):
     entry.copies_for = ()
     page._refresh_previews_and_action()
     return page, entry
+
+
+@pytest.fixture
+def library_page(qtbot, tmp_path, monkeypatch):
+    return _album_page(qtbot, tmp_path, monkeypatch)
+
+
+def _read(qtbot, page, entry):
+    """Once the sound of the FLAC is read and the album compared again."""
+    qtbot.waitUntil(
+        lambda: entry.copies
+        and all(v is None or v.reason != "checking" for v in entry.copies),
+        timeout=30000,
+    )
+
+
+def test_a_flac_waits_to_be_read_then_is_better(qtbot, tmp_path, monkeypatch):
+    page, entry = _album_page(qtbot, tmp_path, monkeypatch, sound="genuine")
+    assert [v and v.reason for v in entry.copies][:2] == ["checking", "checking"]
+    assert page._row_data(entry).verdict == "Reading the sound…"
+
+    _read(qtbot, page, entry)
+
+    assert [v and v.verdict for v in entry.copies] == ["better", "better", None]
+    assert entry.copies[0].flac == {"status": "ok"}
+    assert (tmp_path / "data" / "flac-checks.json").exists()
+
+
+def test_a_suspect_flac_waits_for_the_user(qtbot, tmp_path, monkeypatch):
+    page, entry = _album_page(qtbot, tmp_path, monkeypatch, sound=16000)
+    _read(qtbot, page, entry)
+
+    assert [v and v.reason for v in entry.copies] == ["suspect", "suspect", None]
+    data = page._row_data(entry)
+    assert data.verdict == "Suspect FLAC · to pick"
+    assert data.status_tone == "caution"
+    assert "does not count as a better version" in page.scene_note(entry)
+    table = page.copies_extra(entry)
+    assert table is not None
 
 
 def test_an_album_in_flac_is_a_better_version_of_the_mp3(library_page):
@@ -150,3 +212,14 @@ def test_the_number_of_a_track_that_stays(qtbot):
     qtbot.addWidget(page)
 
     assert page.copy_code(Path("/dl/3 - Digital Love.flac")) == "03"
+
+
+def test_no_reading_starts_once_stopped(qtbot, tmp_path, monkeypatch):
+    page, entry = _album_page(qtbot, tmp_path, monkeypatch, sound="genuine")
+    page.stop_workers()
+    assert not page._flac_runner.is_running()
+
+    entry.copies_for = ()
+    page._refresh_previews_and_action()
+
+    assert not page._flac_runner.is_running()

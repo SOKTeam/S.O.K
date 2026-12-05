@@ -10,6 +10,7 @@
   import Split from "../components/layout/Split.svelte";
   import Facts, { type Fact } from "../components/scene/Facts.svelte";
   import { ApiError } from "../lib/api";
+  import { clueText } from "../lib/flac";
   import { posterColor } from "../lib/color";
   import { sizeText } from "../lib/disks";
   import { errorText } from "../lib/errors";
@@ -282,21 +283,6 @@
 
   function seasonWord(n: number): string {
     return t("web_library_season", "Season {n}", { n });
-  }
-
-  /** Why a track is a suspect FLAC: "highs cut at 16.4 kHz", "MP3 encoder traces". */
-  function clueText(clue: FlacClue): string {
-    if (clue.clue === "grid" && clue.codec) {
-      return t("web_flac_grid", "{codec} encoder traces", { codec: clue.codec });
-    }
-    if (clue.cutoff_hz) {
-      const khz = new Intl.NumberFormat(i18n.language, {
-        minimumFractionDigits: 1,
-        maximumFractionDigits: 1,
-      }).format(clue.cutoff_hz / 1000);
-      return t("web_flac_cut", "highs cut at {khz} kHz", { khz });
-    }
-    return "";
   }
 
   /** The suspect copies of a duplicate, by path. */

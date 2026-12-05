@@ -2,6 +2,7 @@
 // its row and its scene say. The server compares (server/copies.py); these
 // helpers only read its answer, as the desktop app writes it.
 
+import type { FlacVerdict } from "./flac";
 import type { Row, RowFile } from "./rows";
 
 /** What is known of the quality of a video: ranks, 0 or null unknown; of
@@ -26,7 +27,8 @@ export interface Quality {
 export interface Verdict {
   verdict: "better" | "not_better" | "unsure";
   /** The criterion that decided (resolution, image, codec, source), same,
-   * or why it is unsure (unknown_resolution, missing_info). */
+   * or why it is unsure (unknown_resolution, missing_info; for a lossless
+   * track: suspect, or checking while its sound is not read). */
   reason: string;
   new: Quality;
   old: Quality;
@@ -37,6 +39,8 @@ export interface Verdict {
   old_size: number | null;
   /** The subtitles of the old copy kept for the new one. */
   kept_subtitles: string[];
+  /** The fake FLAC check of a new lossless track; null when not read. */
+  flac?: FlacVerdict | null;
 }
 
 export interface Copies {

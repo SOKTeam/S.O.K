@@ -119,11 +119,12 @@ def checked_for(destination: str, targets: List[str]) -> List[Any]:
 
 
 def compare(
-    pairs: List[Tuple[Path, Path]], history: Any, can_read: bool
+    pairs: List[Tuple[Path, Path]], history: Any, can_read: bool, flac: Any = None
 ) -> List[Optional[Verdict]]:
     """The verdicts of the pairs: from the names and the History, then from
-    the files (mkvmerge) when a name does not tell the resolution."""
-    found = rules.compare_pairs(pairs, history, False)
+    the files (mkvmerge) when a name does not tell the resolution. With
+    flac (the fake FLAC verdicts), a lossless track follows rules.flac_rule."""
+    found = rules.compare_pairs(pairs, history, False, flac)
     if can_read and rules.needs_file(found):
-        found = rules.compare_pairs(pairs, history, True)
+        found = rules.compare_pairs(pairs, history, True, flac)
     return found

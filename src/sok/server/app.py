@@ -44,6 +44,7 @@ from sok.server.api import (
 from sok.server.auth import Accounts, auth_disabled
 from sok.server.db import Database
 from sok.server.events import EventBus
+from sok.server.flac import FlacReader
 from sok.server.history import History
 from sok.server.jobs import Jobs
 from sok.server.library import Library
@@ -121,6 +122,9 @@ def create_app(folder: Optional[Path] = None) -> FastAPI:
         app.state.accounts.reset_from_env()
         if auth_disabled():
             logger.warning("SOK_AUTH=none: the login is turned off")
+        # The sound of the new FLAC, read after each comparison of copies.
+        app.state.flac = FlacReader(db, app.state.searcher, app.state.events)
+        app.state.flac.attach()
         tasks = [
             asyncio.create_task(app.state.watcher.run()),
             asyncio.create_task(app.state.library.run()),
@@ -128,6 +132,7 @@ def create_app(folder: Optional[Path] = None) -> FastAPI:
         try:
             yield
         finally:
+            await app.state.flac.stop()
             for task in tasks:
                 task.cancel()
             for task in tasks:
