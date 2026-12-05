@@ -172,3 +172,25 @@ def test_progress_counts_known_files_first(tracks, tmp_path):
     )
     assert seen[0] == (1, 2)
     assert seen[-1] == (2, 2)
+
+
+class _Stop(Exception):
+    pass
+
+
+def test_a_progress_that_raises_stops_and_keeps_the_verdicts(tracks, tmp_path):
+    copies = []
+    for index in range(6):
+        path = tmp_path / f"{index}.flac"
+        path.write_bytes(tracks[0].read_bytes())
+        copies.append(path)
+    checks = FlacChecks(None)
+
+    def progress(done, total):
+        if done >= 1:
+            raise _Stop()
+
+    with pytest.raises(_Stop):
+        check_files(copies, checks, progress=progress, workers=2)
+    kept = [path for path in copies if checks.get(path) is not None]
+    assert 1 <= len(kept) < len(copies)

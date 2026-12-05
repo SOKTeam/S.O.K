@@ -46,6 +46,10 @@ MISSING_TRACKS = "missing_tracks"
 """Tracks of an album that the library lacks (Deezer, MusicBrainz)."""
 MISSING_VOLUMES = "missing_volumes"
 """Volumes of a numbered series of books between those of the library."""
+SUSPECT_FLAC = "suspect_flac"
+"""Lossless tracks of an album likely made from a lossy file (trueflac): one
+finding per album folder, for info. Never "fake": an old recording or a
+filtered master can look the same."""
 UNIDENTIFIED = "unidentified"
 """A series or album the online check is not sure of: the user picks it."""
 NOT_COMPARED = "not_compared"
@@ -71,6 +75,7 @@ FINDING_KINDS = (
     MISSING_EPISODES,
     MISSING_TRACKS,
     MISSING_VOLUMES,
+    SUSPECT_FLAC,
     UNIDENTIFIED,
     NOT_COMPARED,
 )

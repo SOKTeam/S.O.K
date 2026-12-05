@@ -370,6 +370,11 @@ class AppConfig:
     # Music: a track in a lossless format (FLAC) replaces the same track in
     # a lossy one (MP3) the library has; off, both stay side by side.
     music_better_version: bool = False
+    # Music: read the sound of each FLAC, WAV and AIFF with trueflac
+    # (library/flac_check.py), at the analysis and at the library check; a
+    # suspect one (likely made from a lossy file) is flagged, never a better
+    # version.
+    find_suspect_flac: bool = True
     # Music: write the tags of the album found into the tracks sorted (never
     # with hard links): the empty fields, or all of them with
     # music_replace_tags (file_operations/album_tags.py).

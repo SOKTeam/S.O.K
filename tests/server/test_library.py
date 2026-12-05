@@ -318,7 +318,7 @@ def test_a_stopped_check_keeps_the_report_before(client, monkeypatch):
     first = check(client)
     library = client.app.state.library
 
-    def stopped(roots, settings, progress):
+    def stopped(roots, settings, progress, flac=None):
         library.stop()
         progress(Path("/somewhere"))
 
@@ -349,3 +349,38 @@ def test_a_fix_makes_the_count_due_again(client):
     assert not library.counts_due()
     client.post("/api/library/fix", json={"ids": [found["name_format"]["id"]]})
     assert library.counts_due()
+
+
+def test_the_check_flags_suspect_flac_albums(client, tmp_path):
+    import numpy as np
+    import soundfile as sf
+
+    album = tmp_path / "music" / "Air - Moon Safari"
+    album.mkdir(parents=True)
+    rate, count = 44100, 44100 * 4
+    spec = np.fft.rfft(np.random.default_rng(1).standard_normal(count))
+    freqs = np.fft.rfftfreq(count, 1 / rate)
+    spec /= 1 + freqs / 2000
+    spec[freqs > 16000] = 0
+    out = np.fft.irfft(spec)
+    sf.write(album / "01 - Sexy Boy.flac", 0.3 * out / np.abs(out).max(), rate)
+    client.patch(
+        "/api/settings", json={"folders": {"music": [str(tmp_path / "music")]}}
+    )
+
+    found = {f["kind"]: f for f in check(client)["report"]["findings"]}
+
+    suspect = found["suspect_flac"]
+    assert suspect["title"] == "Air - Moon Safari"
+    assert suspect["details"]["clue"] == "cut"
+    assert suspect["ready"] is False
+
+
+def test_the_fake_flac_check_is_a_setting(client):
+    settings = client.get("/api/settings").json()["settings"]
+    assert settings["find_suspect_flac"] is True
+    response = client.patch(
+        "/api/settings", json={"settings": {"find_suspect_flac": False}}
+    )
+    assert response.status_code == 200
+    assert client.get("/api/settings").json()["settings"]["find_suspect_flac"] is False

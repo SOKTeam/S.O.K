@@ -207,7 +207,9 @@ def check_files(
         checks: The verdicts already known.
         cancel: Asked between steps; when it returns True, the analyses stop
             within about a second and the verdicts found so far are returned.
-        progress: Called with (done, total) after each file.
+        progress: Called with (done, total) after each file. It may raise to
+            stop the check: the analyses running stop within about a second,
+            then the exception goes on to the caller.
         workers: Analyses at once.
 
     Returns:
@@ -242,6 +244,7 @@ def check_files(
         return stopped.is_set()
 
     queue = iter(todo)
+    error: Optional[BaseException] = None
     with ThreadPoolExecutor(
         max_workers=max(1, workers), thread_name_prefix="flac-check"
     ) as pool:
@@ -266,7 +269,37 @@ def check_files(
                     continue
                 verdicts[path] = verdict
                 checks.put(path, verdict)
-                if progress is not None:
-                    progress(len(verdicts), total)
+                if progress is not None and error is None:
+                    try:
+                        progress(len(verdicts), total)
+                    except BaseException as exc:  # the caller's stop
+                        error = exc
+                        stopped.set()
                 submit()
+    if error is not None:
+        raise error
     return verdicts
+
+
+def checker(
+    folder: Path, progress: Optional[Callable[[int, int], None]] = None
+) -> Callable[[List[Path]], Dict[Path, Verdict]]:
+    """The fake FLAC step of the library check, for check_library(flac=).
+
+    It reads the verdicts kept in `folder`, checks the tracks not checked
+    before, and saves the verdicts, a stopped check included: the next one
+    goes on from there.
+
+    Args:
+        folder: The data folder, where `flac-checks.json` is kept.
+        progress: Called with (done, total); it may raise to stop.
+    """
+
+    def check(paths: List[Path]) -> Dict[Path, Verdict]:
+        checks = FlacChecks(folder / CHECKS_FILE)
+        try:
+            return check_files(paths, checks, progress=progress)
+        finally:
+            checks.save()
+
+    return check
