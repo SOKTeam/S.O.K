@@ -34,7 +34,6 @@ nav:
   - { label: Download, link: https://sok.opalehq.dev/download }
 social:
   github: https://github.com/opalehq/S.O.K
-editLink: https://github.com/opalehq/S.O.K/edit/develop/
 sidebar:
   - { slug: index, label: Overview }
   - label: Getting started
