@@ -11,10 +11,12 @@
 """Music section for settings page.
 
 Whether a track in a lossless format (FLAC) replaces the same track in a
-lossy one (MP3) the library has (music_better_version), and whether a sort
-writes the tags of the album into the tracks (music_write_tags, with
-music_replace_tags): all off by default. The tags are never written with
-hard links: their switches are greyed then (follow_mode).
+lossy one (MP3) the library has (music_better_version), whether the library
+check reads the sound of the FLAC to find suspect ones (find_suspect_flac,
+on by default), and whether a sort writes the tags of the album into the
+tracks (music_write_tags, with music_replace_tags), off by default. The tags
+are never written with hard links: their switches are greyed then
+(follow_mode).
 """
 
 from __future__ import annotations
@@ -28,7 +30,8 @@ from sok.ui.theme import ui_font
 
 
 class MusicSection(QWidget):
-    """Replacing an MP3 with a FLAC, and the tags of the tracks."""
+    """Replacing an MP3 with a FLAC, finding suspect FLAC, and the tags of
+    the tracks."""
 
     def __init__(self, config, parent=None):
         super().__init__(parent)
@@ -53,6 +56,22 @@ class MusicSection(QWidget):
         better_layout.addWidget(self._better)
         better_layout.addWidget(self._better_hint)
         lines.add(better)
+
+        self._suspect = SwitchLine()
+        self._suspect.box.toggled.connect(
+            lambda on: self._config.set("find_suspect_flac", on)
+        )
+        self._suspect_hint = QLabel()
+        self._suspect_hint.setObjectName("SettingHint")
+        self._suspect_hint.setFont(ui_font(13))
+        self._suspect_hint.setWordWrap(True)
+        suspect = QWidget()
+        suspect_layout = QVBoxLayout(suspect)
+        suspect_layout.setContentsMargins(0, 0, 0, 0)
+        suspect_layout.setSpacing(6)
+        suspect_layout.addWidget(self._suspect)
+        suspect_layout.addWidget(self._suspect_hint)
+        lines.add(suspect)
 
         self._tags = SwitchLine()
         self._tags.box.toggled.connect(self._on_tags)
@@ -98,6 +117,9 @@ class MusicSection(QWidget):
         self._better.box.blockSignals(True)
         self._better.box.setChecked(bool(self._config.get("music_better_version")))
         self._better.box.blockSignals(False)
+        self._suspect.box.blockSignals(True)
+        self._suspect.box.setChecked(bool(self._config.get("find_suspect_flac", True)))
+        self._suspect.box.blockSignals(False)
         for line, key in (
             (self._tags, "music_write_tags"),
             (self._replace, "music_replace_tags"),
@@ -118,6 +140,16 @@ class MusicSection(QWidget):
                 "music_better_version_hint",
                 "An album in FLAC replaces the same album in MP3, once you tap "
                 "Replace. Off: both stay.",
+            )
+        )
+        self._suspect.label.setText(tr("find_suspect_flac", "Find suspect FLAC"))
+        self._suspect_hint.setText(
+            tr(
+                "find_suspect_flac_hint",
+                "S.O.K reads the sound of each FLAC, WAV and AIFF when it checks "
+                "the library. The first time takes a while, about a second and a "
+                "half per track; then only new tracks are read. A suspect FLAC "
+                "never replaces anything on its own.",
             )
         )
         self._tags.label.setText(

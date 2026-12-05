@@ -21,7 +21,7 @@ import re
 from pathlib import PurePath
 from typing import Any, Dict, List, Optional
 
-from sok.ui.i18n import number, tr, trn
+from sok.ui.i18n import decimal, number, tr, trn
 
 # The state of a finding on the screen.
 READY = "ready"
@@ -132,6 +132,32 @@ def reason_text(finding: Dict[str, Any]) -> str:
     return tr("web_library_reason_unknown_series", "series not found")
 
 
+def clue_text(clue: Dict[str, Any]) -> str:
+    """Why a track is a suspect FLAC: "highs cut at 16.4 kHz", "MP3 encoder
+    traces"."""
+    if clue.get("clue") == "grid" and clue.get("codec"):
+        return tr("web_flac_grid", "{codec} encoder traces").format(codec=clue["codec"])
+    if clue.get("cutoff_hz"):
+        return tr("web_flac_cut", "highs cut at {khz} kHz").format(
+            khz=decimal(clue["cutoff_hz"] / 1000)
+        )
+    return ""
+
+
+def suspect_sub(finding: Dict[str, Any]) -> str:
+    """The row of a suspect_flac finding: "3 tracks of 11 suspect · highs cut
+    at 16.4 kHz"."""
+    details = finding["details"]
+    count = trn(
+        "web_library_suspect_sub",
+        len(details.get("suspect") or []),
+        "{n} track of {total} suspect",
+        "{n} tracks of {total} suspect",
+    ).replace("{total}", number(details.get("tracks") or 0))
+    clue = clue_text(details)
+    return f"{count} · {clue}" if clue else count
+
+
 def row_sub(finding: Dict[str, Any], keep: Dict[str, int]) -> str:
     details = finding["details"]
     kind = finding["kind"]
@@ -189,6 +215,8 @@ def row_sub(finding: Dict[str, Any], keep: Dict[str, int]) -> str:
         return reason_text(finding)
     if kind == "not_compared":
         return tr("web_library_not_compared_sub", "numbered otherwise: not compared")
+    if kind == "suspect_flac":
+        return suspect_sub(finding)
     return finding.get("folder") or ""
 
 

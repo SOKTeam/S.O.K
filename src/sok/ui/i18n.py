@@ -124,6 +124,15 @@ def number(n: int) -> str:
     return QLocale(get_config_manager().get("language", "en")).toString(n)
 
 
+def decimal(value: float, places: int = 1) -> str:
+    """A number with decimals written as in the language of the app: "16,4"."""
+    from PySide6.QtCore import QLocale
+
+    return QLocale(get_config_manager().get("language", "en")).toString(
+        float(value), "f", places
+    )
+
+
 def trn(key: str, n: int, one: str, other: str, shown: Optional[str] = None) -> str:
     """Translate a text that depends on a number, and put the number in it.
 

@@ -51,6 +51,7 @@ report = check_library(
     {"movies": ["/media/Movies"], "tv": ["/media/TV"], "music": [...]},
     settings,  # the name formats: movie_format, video_format…
     progress=on_folder,  # called with each folder; may raise to stop
+    flac=checker(data_folder, on_track),  # optional: the fake FLAC check
 )
 await check_online(report, progress=on_item)  # (media type, done, total)
 ```
@@ -92,19 +93,20 @@ Each `Finding` has a `kind`, a `media_type`, a `title` for the screens, the
 changed), and for some a `folder`, a `target` and `details`. Its `id` is
 the same in the next check while the same files are concerned.
 
-| Kind                  | When                                                                                                                                                |
-| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `duplicate`           | Several files are one item; `details.items` lists them, `details.same_data` says when some are hard links of one file (removing one frees no space) |
-| `formats`             | One book in several formats (EPUB and PDF): shown, no choice asked                                                                                  |
-| `name_format`         | A name does not follow the name format of the settings; `details.format` is the format                                                              |
-| `wrong_season_folder` | An episode in the folder of another season; `target` is where it belongs                                                                            |
-| `empty_folder`        | A folder with nothing in it, or only junk files                                                                                                     |
-| `no_media_folder`     | A folder with side files (a poster, a `.nfo`) but no media file                                                                                     |
-| `missing_volumes`     | Volumes missing between the first and the last of a book series in one folder; `details.owned`, `details.missing`                                   |
-| `missing_episodes`    | Aired episodes a series lacks (online); `details.missing`, and `details.seasons` with what aired and what the library holds                         |
-| `missing_tracks`      | Tracks an album lacks (online); `details.missing`, `details.total`, `details.source` (`deezer` or `musicbrainz`)                                    |
-| `unidentified`        | A series or album the online check is not sure of; `details.reason`, `details.query`, `details.candidates` for the user to pick                     |
-| `not_compared`        | Seasons no service numbers as the library does; `details.not_compared` (also set on a `missing_episodes` finding)                                   |
+| Kind                  | When                                                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `duplicate`           | Several files are one item; `details.items` lists them, `details.same_data` says when some are hard links of one file (removing one frees no space)  |
+| `formats`             | One book in several formats (EPUB and PDF): shown, no choice asked                                                                                   |
+| `name_format`         | A name does not follow the name format of the settings; `details.format` is the format                                                               |
+| `wrong_season_folder` | An episode in the folder of another season; `target` is where it belongs                                                                             |
+| `empty_folder`        | A folder with nothing in it, or only junk files                                                                                                      |
+| `no_media_folder`     | A folder with side files (a poster, a `.nfo`) but no media file                                                                                      |
+| `missing_volumes`     | Volumes missing between the first and the last of a book series in one folder; `details.owned`, `details.missing`                                    |
+| `missing_episodes`    | Aired episodes a series lacks (online); `details.missing`, and `details.seasons` with what aired and what the library holds                          |
+| `missing_tracks`      | Tracks an album lacks (online); `details.missing`, `details.total`, `details.source` (`deezer` or `musicbrainz`)                                     |
+| `unidentified`        | A series or album the online check is not sure of; `details.reason`, `details.query`, `details.candidates` for the user to pick                      |
+| `not_compared`        | Seasons no service numbers as the library does; `details.not_compared` (also set on a `missing_episodes` finding)                                    |
+| `suspect_flac`        | An album with lossless tracks likely made from a lossy file, one finding per album folder, for info: see [The fake FLAC check](#the-fake-flac-check) |
 
 **Duplicates.** The items are compared by what their names say, with
 `normalize_title`:
@@ -122,7 +124,9 @@ the best one by what its name says (`best_copy()`): definition first
 (`2160p`, `1080p`…), then HDR and codec (`AV1`, `HEVC`, `x264`), then source
 (`REMUX`, `BluRay`, `WEB-DL`…); for music, a lossless format (FLAC, ALAC,
 WAV) before a lossy one. It is `None` when a name says nothing of its
-quality or the best copies tie: the user picks.
+quality or the best copies tie: the user picks. It is `None` too when that
+best copy is a suspect FLAC, listed in `details.suspect` (path: clue): a
+suspect FLAC never replaces an MP3 on its own.
 
 **Names.** `follows_format()` checks that a name has the shape of the format,
 not that its title is right: the check asks no online service. A value S.O.K
@@ -394,7 +398,21 @@ can look the same, so a suspect track is only flagged.
   between steps of well under a second: a stopped check returns the
   verdicts found so far. It stores the verdicts in `checks` but does not
   save: the caller saves once, at the end. An error trueflac does not catch
-  itself gives an `unreadable` verdict, never an exception.
+  itself gives an `unreadable` verdict, never an exception. A `progress`
+  that raises (the stop of a check) stops the analyses running, then the
+  exception goes on.
+- **In the library check.** `checker(folder, progress)` gives the step
+  `check_library(flac=)` calls with the music files: it reads the cache,
+  checks the tracks, and saves, a stopped check included. The app and the
+  server pass it when `find_suspect_flac` is on (the default), with the
+  `flac` phase of the progress between `read` and `online`. The suspect
+  tracks of one album folder (its `CD1` folders included) make one
+  `suspect_flac` finding: `files` are the suspect tracks, `folder` the
+  album, `details.tracks` the lossless tracks checked, `details.suspect`
+  each suspect track with its clue (`clue`, `codec`, `cutoff_hz` in Hz),
+  and `details.clue`, `codec`, `cutoff_hz` the clue they share, if any.
+  It is never ready: "Fix" leaves it, the user can leave it as it is or
+  open its folder. Nothing moves.
 
 ## In the desktop app
 

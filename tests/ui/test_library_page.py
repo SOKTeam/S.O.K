@@ -102,6 +102,63 @@ def test_the_words_of_a_row():
     )
 
 
+def test_the_words_of_a_suspect_album(monkeypatch):
+    monkeypatch.setattr(texts, "decimal", lambda value: f"{value:.1f}")
+    cut = finding(
+        "suspect_flac",
+        media_type="music",
+        details={
+            "tracks": 11,
+            "clue": "cut",
+            "cutoff_hz": 16400,
+            "suspect": [
+                {"path": f"/a/0{n} - T.flac", "clue": "cut"} for n in (1, 4, 7)
+            ],
+        },
+    )
+    assert texts.status_of(cut, {}) == texts.INFO
+    assert texts.row_sub(cut, {}) == "3 tracks of 11 suspect · highs cut at 16.4 kHz"
+    grid = {"clue": "grid", "codec": "MP3"}
+    assert texts.clue_text(grid) == "MP3 encoder traces"
+    # Tracks with different clues: the row gives the count only.
+    mixed = finding("suspect_flac", details={"tracks": 2, "suspect": [{"path": "a"}]})
+    assert texts.row_sub(mixed, {}) == "1 track of 2 suspect"
+
+
+def test_the_scene_of_a_suspect_album_and_a_suspect_copy(qtbot):
+    from sok.ui.pages.library_page import LibraryScene
+
+    scene = LibraryScene()
+    qtbot.addWidget(scene)
+    album = finding(
+        "suspect_flac",
+        media_type="music",
+        folder="/music/Album",
+        details={
+            "tracks": 5,
+            "clue": "grid",
+            "codec": "MP3",
+            "suspect": [
+                {"path": "/music/Album/04 - T.flac", "clue": "grid", "codec": "MP3"}
+            ],
+        },
+    )
+    shown = []
+    scene.reveal.connect(shown.append)
+    scene.show_finding(album, {}, 30)
+    dup = finding(
+        "duplicate",
+        media_type="music",
+        files=[{"path": "/m/a.flac", "size": 2}, {"path": "/m/a.mp3", "size": 1}],
+        details={
+            "items": [["/m/a.flac"], ["/m/a.mp3"]],
+            "keep": None,
+            "suspect": {"/m/a.flac": {"clue": "cut", "cutoff_hz": 16000}},
+        },
+    )
+    scene.show_finding(dup, {}, 30)
+
+
 def test_a_partial_check_says_why():
     report = {
         "roots": [{"path": "/gone", "available": False}],
